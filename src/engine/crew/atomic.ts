@@ -1,6 +1,7 @@
 // v0.14.1 copies of the game state: previews (Crew Control dry runs) and an all-or-nothing wrapper for crew changes
 // the player or the engine applies (a change that throws half-way is undone, never left half-applied).
 
+import { markPreview } from '../core/cues';
 import { flightsReplaced } from '../core/entities';
 import { safetyTrip } from '../core/safety';
 import type { GameState } from '../core/types';
@@ -19,6 +20,7 @@ export function previewCopy(g: GameState): GameState {
     h.crew[id] = { ...copyData(c), log: log?.slice() ?? log };
   }
   h.messages = messages.slice();
+  markPreview(h);
   return h;
 }
 

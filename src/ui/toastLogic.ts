@@ -33,11 +33,15 @@ export const toastsFreeze = (hasGame: boolean, paused: boolean, over: boolean): 
 /** v0.24 after a pause a toast carries on with what it had left (a second at least, to see it go). */
 export const resumeAfterPause = (left: number): number => Math.max(1000, left);
 
-export interface StackToast { id: number; sticky?: boolean; leaving?: boolean }
+export interface StackToast { id: number; sticky?: boolean; leaving?: boolean; title?: string; body?: string }
 
-/** The stack after a new toast: at most STACK_MAX, the oldest that may go first (a sticky one only when all are). */
+/**
+ * The stack after a new toast: at most STACK_MAX, the oldest that may go first (a sticky one only when all are).
+ * v0.26 the same news again (same title and text) replaces the one on screen: never two alike in the stack.
+ */
 export function pushStack<T extends StackToast>(list: T[], t: T, max = STACK_MAX): T[] {
-  const out = [...list.filter((x) => !x.leaving), t];
+  const same = (x: T) => t.title !== undefined && x.title === t.title && (x.body ?? '') === (t.body ?? '');
+  const out = [...list.filter((x) => !x.leaving && !same(x)), t];
   while (out.length > max) {
     const i = out.findIndex((x) => !x.sticky && x !== t);
     out.splice(i >= 0 ? i : 0, 1);
