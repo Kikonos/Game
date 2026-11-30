@@ -6,6 +6,7 @@ import { typeOf } from '../core/perf';
 import { DAY, fmtDateTime, fmtDay, fmtDuration } from '../core/time';
 import type { ContractOffer, GameState, Message } from '../core/types';
 import { counterView } from '../contracts/counter';
+import { fmtPrice } from '../contracts/offers';
 import { type FeasibilityCheck, type FeasibilityReport, quickReports } from '../contracts/feasibility';
 import { jobName } from '../contracts/flavor';
 import { bestByRank, reasonText, sortChecks } from '../contracts/blockers';
@@ -105,11 +106,14 @@ export function counterExpiryCard(g: GameState, offerId: string): ProblemCard | 
   const v = o ? counterView(g, o.id) : null;
   if (!o || !v) return null;
   const name = clientName(g, o);
-  if (v.state === 'halfway' && o.status === 'open' && o.expires - g.now <= 24 * 60) {
+  // v0.26 any proposal of theirs on the table: partway, a yes with a condition, or a rival's deadline.
+  if ((v.state === 'halfway' || v.state === 'condition' || v.state === 'threat') && o.status === 'open' && o.expires - g.now <= 24 * 60) {
+    const what = v.state === 'threat' ? `${name}'s deadline` : v.state === 'condition' ? `${name}'s conditional yes` : `${name}'s offer`;
+    const price = fmtPrice(o.product);
     return {
-      subject: { kind: 'counterExpiry', ref: { kind: 'offer', id: o.id } }, severity: o.expires - g.now <= 6 * 60 ? 'red' : 'amber',
-      title: `${name}'s halfway offer expires in ${fmtDuration(o.expires - g.now)}`, what: `${name}'s halfway offer expires in ${fmtDuration(o.expires - g.now)}`,
-      why: `They met us at ${v.text.replace(/^.*met us halfway: /, '').replace(/ · accept by.*$/, '')}; after ${fmtDateTime(o.expires)} UTC the job goes to a rival.`,
+      subject: { kind: 'counterExpiry', ref: { kind: 'offer', id: o.id } }, severity: o.expires - g.now <= 6 * 60 || v.state === 'threat' ? 'red' : 'amber',
+      title: `${what} expires in ${fmtDuration(o.expires - g.now)}`, what: `${what} expires in ${fmtDuration(o.expires - g.now)}`,
+      why: `They offer ${price}; after ${fmtDateTime(o.expires)} UTC the job goes to ${o.counter?.threat ?? 'a rival'}.`,
       hurt: mkHurt({ money: o.estValue, what: 'of work' }),
       actions: [{ id: 'review', label: 'Review offer', open: { modal: 'offer', id: o.id }, primary: true }], details: [v.text], visuals: {}, terms: [], by: o.expires,
     };
@@ -118,7 +122,7 @@ export function counterExpiryCard(g: GameState, offerId: string): ProblemCard | 
     return {
       subject: { kind: 'counterExpiry', ref: { kind: 'offer', id: o.id } }, severity: 'amber',
       title: `${name} answers our counter by ${fmtDateTime(v.replyBy)}`, what: `${name} answers our counter by ${fmtDateTime(v.replyBy)}`,
-      why: `We asked ${v.text.replace(/^Counter /, '').replace(/ sent.*$/, '')}; a refusal reopens the offer at the asking price.`,
+      why: `We asked ${v.text.replace(/^(Counter|Round \d+:) /, '').replace(/ sent.*$/, '')}. They may say yes, move partway, refuse or walk away.`,
       hurt: mkHurt({ money: o.estValue, what: 'of work' }),
       actions: [{ id: 'review', label: 'Review offer', open: { modal: 'offer', id: o.id }, primary: true }], details: [v.text], visuals: {}, terms: [], by: v.replyBy,
     };

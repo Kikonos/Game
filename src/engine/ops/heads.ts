@@ -22,7 +22,8 @@ import type {
 import { hash, hashUnit } from '../core/util';
 import { feasibility, quickReports } from '../contracts/feasibility';
 import { setCompleteHook, setDepositHook, setSignHook } from '../contracts/accept';
-import { counterBase, counterOdds } from '../contracts/counter';
+import { counterBase } from '../contracts/counter';
+import { moodOf, negOdds, negProfile } from '../contracts/negotiation';
 import { sideRng } from '../contracts/paintTerms';
 import { chainBackward, type ChainLeg } from '../contracts/plan';
 import { bumpClient, LEVEL_NAME, LEVEL_ORDER, levelOf } from '../contracts/relations';
@@ -1093,8 +1094,11 @@ export function analystView(g: GameState, offerId: string): AnalystView | null {
   const marginPct = best ? Math.round((best.margin / best.rev) * (1 + err) * 1000) / 10 : 0;
   const asking = counterBase(o);
   let ratio = 1;
+  // v0.26 the negotiation's odds for a first round (contracts/negotiation.ts), the client's style and mood as now.
+  const pr = negProfile(g, o);
+  const mood = moodOf(g, o);
   for (let k = 1; k <= 40; k++) {
-    if (counterOdds(o, 1 + k / 100).accept >= 0.6) ratio = 1 + k / 100;
+    if (negOdds(pr, 1 + k / 100, mood, 1, { acceptDelta: o.depositAsk?.acceptDelta }).accept >= 0.6) ratio = 1 + k / 100;
     else break;
   }
   const step = o.product.kind === 'wet' ? 5 : o.product.kind === 'charter' ? 1_000 : 50;
