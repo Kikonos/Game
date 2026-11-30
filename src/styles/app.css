@@ -59,6 +59,8 @@ html.touch { --topbar-h: 64px; --ticker-h: 40px; --side-w: 220px; --main-pl: 24p
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+/* v0.26 no double-tap page zoom anywhere (iOS 13+ reads manipulation on the page's ancestors); the map surfaces set none. */
+html, body, #root { touch-action: manipulation; }
 button, a, input, select, textarea, label, summary, [role='button'], [role='tab'] { touch-action: manipulation; }
 body {
   overscroll-behavior: none;
