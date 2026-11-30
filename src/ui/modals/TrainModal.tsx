@@ -15,9 +15,11 @@ import { ROLE_LABEL } from '../screens/screenLogic';
 import { store, useGame } from '../store';
 import { lockOf } from '../../engine/scenario';
 import { LockNote } from '../components/Locked';
+import { CAT_C, CAT_C_QUAL } from '../../data/catC';
+import { catCCity, catCOfPattern, catCWhy } from '../../engine/crew/airportQual';
 
-type Kind = 'convert' | 'remove' | Extract<TrainingKind, 'command' | 'sccm'>;
-const KIND_LABEL: Record<Kind, string> = { convert: 'Type conversion…', command: 'Command upgrade', sccm: 'Purser course', remove: 'Remove a type…' };
+type Kind = 'convert' | 'remove' | Extract<TrainingKind, 'command' | 'sccm' | 'airport'>;
+const KIND_LABEL: Record<Kind, string> = { convert: 'Type conversion…', command: 'Command upgrade', sccm: 'Purser course', remove: 'Remove a type…', airport: 'Airport (Cat C)' };
 
 export function TrainModal({ crewId }: { crewId: string }) {
   const g = useGame();
@@ -25,16 +27,22 @@ export function TrainModal({ crewId }: { crewId: string }) {
   const kinds: Kind[] = ['convert'];
   if (c?.role === 'FO') kinds.push('command');
   if (c?.role === 'CC') kinds.push('sccm');
+  // v0.26 a captain: a Category C airport qualification (briefing and a simulator day).
+  const cats = Object.keys(CAT_C).filter((code) => !c?.airports?.includes(code) && !g.training.some((t) => t.crewId === c?.id && t.kind === 'airport' && t.airport === code));
+  if (c?.role === 'CPT' && cats.length) kinds.push('airport');
+  // The airport first that our work flies to.
+  const work = new Set(Object.values(g.contracts).filter((k) => k.status === 'active' || k.status === 'signed').flatMap((k) => catCOfPattern(k.pattern)));
+  const [airport, setAirport] = useState<string>(() => cats.find((x) => work.has(x)) ?? cats[0] ?? 'FNC');
   // v0.23 cabin crew on two or three types can give one up (a place free for another type).
   if (c && (c.role === 'CC' || c.role === 'PUR') && c.ratings.length > 1) kinds.push('remove');
   const [kind, setKind] = useState<Kind>('convert');
   if (!c) return null;
   const k = classOf(g, c.id);
-  const q = kind === 'command' ? { days: BAL.commandUpgrade.days, cost: BAL.commandUpgrade.cost } : { days: BAL.sccmCourse.days, cost: BAL.sccmCourse.cost };
+  const q = kind === 'airport' ? CAT_C_QUAL : kind === 'command' ? { days: BAL.commandUpgrade.days, cost: BAL.commandUpgrade.cost } : { days: BAL.sccmCourse.days, cost: BAL.sccmCourse.cost };
   const convert = () => store.openModal({ kind: 'convert', crewIds: [c.id] });
   const remove = () => store.openModal({ kind: 'removeRating', crewIds: [c.id], back: { kind: 'person', crewId: c.id } });
   const train = () => {
-    const res = store.act((gg) => trainCrew(gg, c.id, kind as TrainingKind, c.ratings[0] ?? 'A320'));
+    const res = store.act((gg) => trainCrew(gg, c.id, kind as TrainingKind, c.ratings[0] ?? 'A320', kind === 'airport' ? airport : undefined));
     if (res.ok) store.closeModal();
   };
   return (
@@ -64,6 +72,20 @@ export function TrainModal({ crewId }: { crewId: string }) {
             <p>Between the A320 and the A330 it is a CCQ: about {BAL.conv.pilotCcqDays} days for pilots, {BAL.conv.cabinCcqDays} for cabin crew, and they keep the old type.</p>
             <p>To convert several people at once, use Select on the Crew screen.</p>
           </Help></div>
+        ) : kind === 'airport' ? (
+          <>
+            <div className="sc-seg-wrap"><Seg<string> value={airport} onChange={setAirport} options={cats.map((x) => ({ value: x, label: catCCity(x) }))} /></div>
+            <div className="small muted">{catCCity(airport)}: {catCWhy(airport)} <Help title="Category C airports">
+              <p>Some airports need more than the usual briefing: mountains, wind shear, a short or very high runway. EASA calls them Category C (ORO.FC.105).</p>
+              <p>Before a captain flies there, they get a briefing and a simulator session for that airport. The roster only puts qualified captains on those flights.</p>
+              <p>Qualified: {c.airports?.length ? c.airports.map(catCCity).join(', ') : 'none yet'}.</p>
+            </Help></div>
+            <KV rows={[
+              ['Simulator day', fmtDate(dayStart(g.now) + DAY)],
+              ['Cost', money(q.cost)],
+            ]} />
+            <div className="small dim">Rostered duties that day are re-crewed automatically.</div>
+          </>
         ) : (
           <>
             <KV rows={[

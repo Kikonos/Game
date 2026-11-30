@@ -219,11 +219,11 @@ const dutyOver = (g: GameState, f: Flight, d: Duty): boolean => Math.max(d.fdp -
  * v0.12.1 why a held seat's crew member comes off, in a word for the change line: 'on leave', 'sick', 'not at Goma',
  * 'out of hours' (it said 'out of hours' whatever the reason). Pure.
  */
-function offWhy(g: GameState, crewId: string, f: Flight, issue?: { code: string }): string {
+function offWhy(g: GameState, crewId: string, f: Flight, issue?: { code: string; text?: string }): string {
   const c = g.crew[crewId];
   if (issue?.code === 'status' && c) return c.status === 'sick' ? 'sick' : c.status === 'training' ? 'in training' : c.status === 'joining' ? 'not joined yet' : 'on leave';
   if (issue?.code === 'location') return `not at ${city(f.from)}`;
-  if (issue?.code === 'rating') return 'not rated on the type';
+  if (issue?.code === 'rating') return issue.text?.startsWith('Not qualified for ') ? issue.text.replace('Not qualified', 'not qualified') : 'not rated on the type';
   return 'out of hours';
 }
 

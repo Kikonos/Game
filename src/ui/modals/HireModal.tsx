@@ -3,6 +3,8 @@
 
 import { Check, UserPlus } from 'lucide-react';
 import { useState } from 'react';
+import { CAT_C_QUAL } from '../../data/catC';
+import { catCCity, catCOfPattern } from '../../engine/crew/airportQual';
 import { ACMI_TYPES_LIST, type RatingFamily } from '../../data/acmiTypes';
 import { typeOf } from '../../engine/core/perf';
 import { DAY, fmtDate, fmtDay } from '../../engine/core/time';
@@ -56,7 +58,11 @@ export function HireModal({ role: role0, family: fam0, base: base0, count: count
   const [base, setBase] = useState(base0 ?? g.company.homeBase);
   const [count, setCount] = useState(Math.max(1, Math.min(30, Math.round(count0 ?? 1))));
   const pilot = isPilotRole(role);
-  const req: HireRequest = pilot ? { role, family, base, count } : { role, family: ticked[0], base, count, families: ticked };
+  // v0.26 captains for work at a Category C airport: qualified for it during their induction.
+  const catC = [...new Set([...Object.values(g.contracts).filter((k) => k.status === 'active' || k.status === 'signed'), ...Object.values(g.offers).filter((o) => o.status === 'open')].flatMap((k) => catCOfPattern(k.pattern)))];
+  const [quals, setQuals] = useState<string[]>(() => Object.values(g.contracts).filter((k) => k.status === 'active' || k.status === 'signed').flatMap((k) => catCOfPattern(k.pattern)));
+  const qual = role === 'CPT' ? quals.filter((x) => catC.includes(x)) : [];
+  const req: HireRequest = pilot ? { role, family, base, count, ...(qual.length ? { airports: qual } : {}) } : { role, family: ticked[0], base, count, families: ticked };
   const q = hireQuote(g, req);
   const lines = staffing(g);
   const shown = pilot ? [family] : ticked;
@@ -125,6 +131,21 @@ export function HireModal({ role: role0, family: fam0, base: base0, count: count
               {ticked.length >= MAX_TYPES && <div className="tiny dim">Up to 3 types: untick one to pick another.</div>}
             </div>
           </>
+        )}
+        {role === 'CPT' && catC.length > 0 && (
+          <div className="field">
+            <label>Airport qualification <Help title="Category C airports">Some airports (mountains, wind shear, a very high runway) need a briefing and a simulator session before a captain flies there. Ticked: done during the induction, {money(CAT_C_QUAL.cost)} each.</Help></label>
+            <div className="hm-ticks" role="group" aria-label="Airport qualification">
+              {catC.map((code) => {
+                const on = quals.includes(code);
+                return (
+                  <button key={code} className={`chip hm-tick ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => setQuals(on ? quals.filter((x) => x !== code) : [...quals, code])}>
+                    <span className="hm-box" aria-hidden>{on && <Check />}</span>{catCCity(code)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         )}
         {/* Right under the type, so a phone shows why Hire is off without scrolling. */}
         {blocked && <div className="small warn">{blocked}.</div>}

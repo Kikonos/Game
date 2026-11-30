@@ -1,6 +1,7 @@
 // Legality of a crew member on a pairing: status, rating, location (tickets planned in time), then the FTL
 // timeline (rest, FDP, cumulative windows, recovery). Shared by checkAssignment and the auto-roster.
 
+import { airportQualified, catCCity, catCOfDuties, needsAirportQual } from './airportQual';
 import { BAL } from '../core/balance';
 import { typeOf } from '../core/perf';
 import { DAY, fmtDay } from '../core/time';
@@ -100,9 +101,18 @@ function merge(a: Seg[], b: Seg[]): Seg[] {
   return out;
 }
 
-function statusIssues(c: CrewMember, from: number, to: number, family: string, duties: Duty[]): LegalityIssue[] {
+function statusIssues(g: GameState, c: CrewMember, from: number, to: number, family: string, duties: Duty[]): LegalityIssue[] {
   const out: LegalityIssue[] = [];
   if (!c.ratings.includes(family as never)) out.push({ code: 'rating', level: 'illegal', text: `Not rated on ${family}`, dutyId: duties[0].id });
+  // v0.26 a Category C airport: the captain holds its qualification (AMC1 ORO.FC.105(c)).
+  if (needsAirportQual(c)) {
+    for (const code of catCOfDuties(g, duties)) {
+      if (airportQualified(c, code)) continue;
+      const d = duties.find((x) => x.flightIds.some((id) => g.flights[id]?.from === code || g.flights[id]?.to === code)) ?? duties[0];
+      out.push({ code: 'rating', level: 'illegal', text: `Not qualified for ${catCCity(code)} (Category C airport)`, dutyId: d.id });
+      break;
+    }
+  }
   for (const b of c.blocks ?? []) {
     if (b.from < to && b.to > from) {
       // On the first duty the block touches (the earlier ones can still be flown). v0.9 round 5: a block between
@@ -439,7 +449,7 @@ function planOne(g: GameState, c: CrewMember, p: Pairing, base: Seg[], existing:
   }
   const other = otherTrip(g, c, p, segs[0].start, segs[segs.length - 1].end, existing, leaving, also, guest, segs);
   if (other) issues.push({ code: 'overlap', level: 'illegal', text: `On another ${other.tour ? 'tour' : 'trip'} until ${fmtDay(other.end)}`, dutyId: first.id });
-  issues.push(...statusIssues(c, segs[0].start, segs[segs.length - 1].end, typeOf(typeIdOf(g, p)).family, duties));
+  issues.push(...statusIssues(g, c, segs[0].start, segs[segs.length - 1].end, typeOf(typeIdOf(g, p)).family, duties));
   // v0.9 new work on a planned day off (UPDATE-0.9.md §R.3): the roster never takes one; a player change confirms it.
   // A tour (deployment) or a trip of several days moves the days off it lands on to free days later in the month (the
   // planner's own re-plan, crew/dayPlan.ts takeOffDays: no morale): legal when the month keeps its count. A day trip

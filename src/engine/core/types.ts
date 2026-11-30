@@ -1121,6 +1121,8 @@ export interface CrewMember {
   role: Role;
   /** Type-rating families held (cabin crew: at most 3). */
   ratings: RatingFamily[];
+  /** v0.26 Category C aerodromes qualified for (pilots; data/catC.ts, crew/airportQual.ts). */
+  airports?: string[];
   languages: string[];
   base: string;
   /** Where they are now (or will be when the current travel ends). */
@@ -1437,7 +1439,8 @@ export interface HireOrder {
   families?: RatingFamily[];
 }
 
-export type TrainingKind = 'typeRating' | 'command' | 'sccm' | 'conversion';
+/** v0.26 'airport': a Category C aerodrome qualification (TrainingItem.airport). */
+export type TrainingKind = 'typeRating' | 'command' | 'sccm' | 'conversion' | 'airport';
 
 export interface TrainingItem {
   id: string;
@@ -1449,6 +1452,8 @@ export interface TrainingItem {
   cost: number;
   /** v0.6: conversion class this course belongs to. */
   classId?: string;
+  /** v0.26 the Category C aerodrome of an 'airport' qualification. */
+  airport?: string;
 }
 
 /** v0.6: a conversion class (bulk type rating): up to BAL.conv.classMax crew of one group and course. */
@@ -1882,6 +1887,8 @@ export interface Stats {
   /** v0.24 clients met (Client.met) and sold flying (Aircraft.bookDays) are recorded as they happen: an older save is
    *  backfilled once on load, then never again (a reload must play on exactly as the game would have). */
   v024?: { met?: true; booked?: true };
+  /** v0.26 Category C airport qualifications given to the pilots who already flew there (crew/airportQual.ts), once. */
+  v026?: { catC?: true };
   /** v0.18.1 annual leave requests: made, approved, declined (by the peak-month rule, by the share away, by the player), withdrawn. */
   leave?: { asked: number; approved: number; declined: number; peak: number; share: number; byYou: number; withdrawn: number; /** v0.19.3 tickets home / back booked inside annual leave begun away. */ tripsHome?: number; tripsBack?: number };
   /** v0.12.1 approvals at departure: when each job ('<contract>|<aircraft>') last got the 'approvalLate' decision; revenue legs stopped at the gate. */

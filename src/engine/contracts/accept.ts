@@ -14,6 +14,9 @@ import { DAY, fmtDay, fmtDayAt, monthKey, monthStart, fmtDayRange, joinDays } fr
 import { clamp } from '../core/util';
 import type { ActionResult, Contract, ContractOffer, CrewExtra, Flight, GameState, Minute, OfferStatus, Product, Receivable, SimEvent } from '../core/types';
 import { autoRoster, crewExtraFor, flightCrewStatus, onContractDoneMorale } from '../crew';
+import { catCOfPattern } from '../crew/airportQual';
+import { typeOf } from '../core/perf';
+import { qualifyCaptainsFor } from '../crew/hr';
 import { billContractMonth, brokerCut, issueBill, mghFor, mghRemaining } from './billing';
 import { feasibility } from './feasibility';
 import { baseDayOf, flownRotations, programmeOf } from './plan';
@@ -122,8 +125,10 @@ export function acceptOffer(g: GameState, offerId: string, aircraftIds: string[]
   const cabinOn = !!o.cabin && (opts.cabin !== false || o.cabin.required);
   const slots: Record<string, PaintSlot> = {};
   const cabinSlots: Record<string, { label: string; start: Minute; from: string }> = {};
+  let sets = 0;
   for (const id of ids) {
     const rep = feasibility(g, offerId, id, { paint, cabin: cabinOn, crewExtra: opts.crewExtra });
+    sets += rep.crew.setsNeeded || 1;
     const no = firstNo(rep, !paint);
     if (no) return { ok: false, error: `${g.fleet[id].reg}: ${no.label}` };
     if (cabinOn && rep.cabinSlot) cabinSlots[id] = { ...rep.cabinSlot, from: g.fleet[id].cabin.label };
@@ -241,6 +246,8 @@ export function acceptOffer(g: GameState, offerId: string, aircraftIds: string[]
     const rv = g.clients[c.clientId]?.rivalId;
     if (rv) noteHiredUs(g, rv, c.title);
   }
+  // v0.26 a Category C airport: captains qualified for it before the roster runs (the training department books them).
+  for (const code of catCOfPattern(c.pattern)) qualifyCaptainsFor(g, code, typeOf(g.fleet[ids[0]].typeId).family, sets);
   autoRoster(g, { aircraftIds: ids });
   const regs = ids.map((id) => g.fleet[id].reg).join(' + ');
   pushMessage(g, { tone: 'good', cat: 'commercial', title: `Signed: ${c.title}`, body: `${g.clients[c.clientId]?.name ?? 'Client'} · ${regs} · ${jobDayRange(c)}.`, ref: { kind: 'contract', id: c.id }, cue: 'contractSigned' });
