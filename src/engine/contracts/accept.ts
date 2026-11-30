@@ -23,7 +23,8 @@ import { bookPaint, cancelPaintFor } from '../ops/paint';
 import { paintWindow, type PaintSlot } from './paintTerms';
 import { termsProduct } from './cabinTerms';
 import { bookClientCabin, cancelClientCabinFor } from '../ops/clientCabin';
-import { replyTime } from './counter';
+import { counterBase, replyTime } from './counter';
+import { canCounterAgain, hurryReply, MAX_ROUNDS, proposalRatio, type NegTerms } from './negotiation';
 import { bumpClient, markMet, noteJobDone, statsV08 } from './relations';
 import { noteHiredUs } from './rivals';
 import { rollRepeat } from './missions';
@@ -113,7 +114,8 @@ export function acceptOffer(g: GameState, offerId: string, aircraftIds: string[]
   // v0.12.1 the client met our counter halfway: that price is final and holds for the terms we countered with
   // (paint, cabin, extra crew), so no discount is taken a second time.
   const k = o.counter;
-  if (k?.result === 'halfway' && !opts.priced) {
+  // v0.26 any proposal of theirs on the table (partway, a condition, a rival's deadline) holds the same way.
+  if ((k?.result === 'halfway' || (k?.table && k.result !== 'accepted')) && !opts.priced) {
     opts = { ...opts, priced: true, paint: k.paint !== false, cabin: k.cabin, crewExtra: opts.crewExtra ?? k.crewExtra };
   }
   const paint = !!o.paint && opts.paint !== false;
@@ -355,17 +357,42 @@ export const jobDayRange = (x: Parameters<typeof jobDays>[0]): string => {
 /** v0.14.1 the offer a won tender put back on the market (signed at our bid; never countered). Pure. */
 export const isTenderOffer = (g: GameState, offerId: string): boolean => !!g.com?.tenders?.some((t) => t.result?.offerId === offerId);
 
-/** Proposes a different price (rate per BH or charter price); the client replies before the offer lapses (counter.ts). */
-export function counterOffer(g: GameState, offerId: string, price: number, aircraftIds: string[], opts: SignOpts = {}): ActionResult {
+/**
+ * Proposes a different price (rate per BH or charter price) and, v0.26, terms (MGH, positioning, cancellation); the
+ * client replies before the offer lapses (contracts/negotiation.ts). Up to three rounds: a later round keeps the
+ * first one's aircraft, paint, cabin, crew and deposit, and must ask more than the client's proposal on the table.
+ */
+export function counterOffer(g: GameState, offerId: string, price: number, aircraftIds: string[], opts: SignOpts & { terms?: NegTerms } = {}): ActionResult {
   const o = g.offers[offerId];
   if (!o) return { ok: false, error: 'Offer not found' };
   if (o.status !== 'open') return { ok: false, error: o.status === 'countered' ? 'Waiting for the client to answer' : 'This offer is no longer on the market' };
-  if (o.counter) return { ok: false, error: 'The client already answered a counter on this one' };
+  const prev = o.counter;
+  if (prev && !canCounterAgain(o)) return { ok: false, error: (prev.round ?? 1) >= MAX_ROUNDS ? 'Their answer is final: accept it or let it go' : 'The client already answered a counter on this one' };
   const lk = offerLock(g, o);
   if (lk) return { ok: false, error: lk };
   // v0.14.1 a won tender is signed at the bid we sent: no counter (it could raise the price above the winning bid).
   if (isTenderOffer(g, offerId)) return { ok: false, error: 'A won tender is signed at our bid: no counter' };
   if (!(price > 0)) return { ok: false, error: 'Enter a price' };
+  const terms = opts.terms && Object.values(opts.terms).some(Boolean) ? { ...opts.terms } : undefined;
+  if (prev) {
+    // v0.26 a later round: the same aircraft and options, a higher ask than their proposal.
+    if (prev.theirs && proposalRatio(o, price, terms) <= proposalRatio(o, prev.theirs.price, prev.theirs.terms) + 1e-9) return { ok: false, error: 'That is no more than their offer: accept it instead' };
+    const ids = (prev.aircraftIds ?? []).filter((id) => g.fleet[id]);
+    if (!ids.length) return { ok: false, error: 'Choose an aircraft' };
+    const replyAt = hurryReply(g, o, g.now + Math.max(15, Math.round((replyTime(g, o, ids, prev.paint !== false, prev.cabin) - g.now) / 2)));
+    prev.round = (prev.round ?? 1) + 1;
+    prev.price = Math.round(price);
+    prev.at = g.now;
+    prev.replyAt = replyAt;
+    prev.left = Math.max(60, o.expires - g.now);
+    prev.terms = terms;
+    delete prev.result;
+    (prev.log ??= []).push({ t: g.now, who: 'us', price: prev.price, ...(terms ? { terms } : {}) });
+    o.status = 'countered';
+    schedule(g, replyAt, 'offer.reply', o.id);
+    const hrs = Math.max(1, Math.ceil((replyAt - g.now) / 60));
+    return { ok: true, msg: `Round ${prev.round} sent. ${g.clients[o.clientId]?.name ?? 'The client'} answers within ${hrs > 20 ? 'a day' : `${hrs} h`}.` };
+  }
   const ids = aircraftIds.filter((id) => g.fleet[id]);
   if (!ids.length) return { ok: false, error: 'Choose an aircraft' };
   const paint = !!o.paint && opts.paint !== false;
@@ -377,11 +404,17 @@ export function counterOffer(g: GameState, offerId: string, price: number, aircr
   }
   // v0.5.2: the client always answers before the offer lapses (its expiry clock pauses while the counter is
   // pending) and before the job needs to get going (an hour before the positioning leaves).
-  const replyAt = replyTime(g, o, ids, paint, cabinOn);
+  // v0.26 a client with a rival quoting usually answers before the rival decides (negotiation.ts hurryReply).
+  const replyAt = hurryReply(g, o, replyTime(g, o, ids, paint, cabinOn));
   o.counter = { price: Math.round(price), at: g.now, replyAt, aircraftIds: ids, left: Math.max(60, o.expires - g.now) };
   if (o.paint) o.counter.paint = paint;
   if (o.cabin) o.counter.cabin = cabinOn;
   if (opts.crewExtra) o.counter.crewExtra = { cabin: opts.crewExtra.cabin, pilot: opts.crewExtra.pilot ? 1 : 0 };
+  // v0.26 the round, the asking price every round compares against, the terms and the log.
+  o.counter.round = 1;
+  o.counter.base = counterBase(o);
+  if (terms) o.counter.terms = terms;
+  o.counter.log = [{ t: g.now, who: 'us', price: o.counter.price, ...(terms ? { terms } : {}) }];
   // v0.16 the deposit asked with the counter and what it does to the client's answer (counter.ts counterOdds reads it).
   if (o.product.kind === 'charter' && opts.depositPct !== undefined) {
     const d = depositEffect(g, o.id, opts.depositPct);
