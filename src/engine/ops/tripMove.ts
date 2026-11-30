@@ -17,7 +17,7 @@ import { DAY, fmtDateTime, fmtDay, fmtDuration, fmtTime } from '../core/time';
 import type { ActionResult, Aircraft, Contract, Flight, GameState, Minute, Pairing, Role } from '../core/types';
 import { brokerCut } from '../contracts/accept';
 import { SHORT_CYCLE_MIN } from '../contracts/billing';
-import { anchorsOf, chainBackward, chainForward, chainsOf, isSoft, SOFT_AFTER, type Anchor } from '../contracts/plan';
+import { anchorsOf, chainBackward, chainForward, chainsOf, isSoft, noRouteText, SOFT_AFTER, type Anchor } from '../contracts/plan';
 import { crewName, crewRev, dutyNeed, flightCrewStatus, rerosterFrom, restOf, restPlanForFlight, rosterHorizon, type DutyNeed } from '../crew';
 import { settle } from '../sim';
 import { cabinAt, fullLoadReq, layoutName, layoutsOf } from './cabin';
@@ -354,7 +354,7 @@ function planMove(g: GameState, flightId: string, targetId: string): Plan | { er
       if (back && shut(back)) return plan;
       if (!back) {
         const fwd = chainForward(tgt.typeId, X, first.from, earliest, cap);
-        if (!fwd) reasons.push(`${tgt.reg} can't fly from ${X} to ${first.from} (range or runway)`);
+        if (!fwd) reasons.push(`${tgt.reg}: ${noRouteText(tgt.typeId, X, first.from).line}`);
         else if (shut(fwd)) return plan;
         else {
           const arr = fwd[fwd.length - 1].sta;

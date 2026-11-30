@@ -16,7 +16,7 @@ import { minRest, tzDeltaH } from '../crew/rules';
 import { farBase, patternSets, reserveDayCost, reserveRoles } from '../crew/farBase';
 import { crewRev, dhBlock, ticketPrice } from '../crew/timeline';
 import { bestSlip, slipCost, slipDetail, type SlipPlan } from '../crew/slip';
-import { A_CHECK_DAYS, anchorsOf, chainForward, chainsOf, CHARTER_SLACK, DEPLOY_LEAD, gapMoves, longestChains, maxPax, noRouteWhy, programmeOf, route, type Anchor, type ChainLeg, type Programme, type Trip } from './plan';
+import { A_CHECK_DAYS, anchorsOf, chainForward, chainsOf, CHARTER_SLACK, DEPLOY_LEAD, gapMoves, longestChains, maxPax, noRouteText, noRouteWhy, programmeOf, route, type Anchor, type ChainLeg, type Programme, type Trip } from './plan';
 import { etopsCapText, etopsFixText } from '../ops/etops';
 import { afterRefit, cabinAt, cabinFits, cabinOf, fullLoadReq, layoutsOf, refitTip, restAfterRefit, restRefitOptions } from '../ops/cabin';
 import { aircraftGate, APPROVALS, gateApprovals, ratedPilots } from '../ops/company';
@@ -149,6 +149,8 @@ interface TripFit {
   noRoute: boolean;
   /** v0.11 only our ETOPS limit stands in the way (a 60-minute way round does not exist). */
   noRouteEtops?: [string, string];
+  /** v0.26 the empty move with no route (from, to), for the plain reason. */
+  noRouteAt?: [string, string];
   blockedNext: Anchor | null;
 }
 
@@ -202,6 +204,7 @@ function fitTrips(g: GameState, ac: Aircraft, o: ContractOffer, prog: Programme)
         const fwd = chainForward(t.id, prev.to, n.from, earliest, cap, day);
         if (!fwd) {
           fit.noRoute = true;
+          fit.noRouteAt = [prev.to, n.from];
           if (noRouteWhy(t.id, prev.to, n.from, cap) === 'etops') fit.noRouteEtops = [prev.to, n.from];
         }
         else {
@@ -566,7 +569,11 @@ export function feasibility(g: GameState, offerId: string, aircraftId: string, o
     const etopsWall = fits.find((f) => f.noRouteEtops);
     // v0.11 no 60-minute (or within-approval) way to get there: said plainly, with what real operators do.
     if (etopsWall) add('positioning', 'no', `No legal way to position it: every routing crosses water more than ${etopsCapText(g, t.id)} from an airport`, etopsFixText(g, t.id, (c) => !!route(t.id, etopsWall.noRouteEtops![0], etopsWall.noRouteEtops![1], c)));
-    else if (noRoute) add('positioning', 'no', 'No route to position the aircraft (range or runway)');
+    else if (noRoute) {
+      const at = fits.find((f) => f.noRouteAt)?.noRouteAt;
+      const why = at ? noRouteText(t.id, at[0], at[1]) : null;
+      add('positioning', 'no', why?.line ?? 'No way to fly the aircraft there', why?.detail);
+    }
     else if (late) {
       const arr = late.lateArrival!;
       const missBy = arr + turn - late.trip.std;
