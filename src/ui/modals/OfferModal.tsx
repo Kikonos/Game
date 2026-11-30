@@ -734,7 +734,7 @@ export function OfferModal({ offerId }: { offerId: string }) {
           {/* v0.19 our scheduled flights on the chosen aircraft: swap, sub-charter, move or cancel each (§H.2). */}
           {live && sel && g.network && <RouteConflicts g={g} aircraftId={sel.aircraftId} from={o.start - 720} to={o.end + 720} value={routeChoices} onChange={setRouteChoices} earns={o.estValue} />}
           <p className="muted sc-blurb">{blurbOf(o)}</p>
-          <Chips chips={[...v09Chips(o), ...reqChips(o.requirements, o.pattern, { shape: true }), ...riskChips(o.risk), ...effectChips(o)]} />
+          <Chips chips={[...v09Chips(o), ...reqChips(o.requirements, o.pattern, { shape: true }), ...riskChips(o.risk, cl), ...effectChips(o)]} />
           <AnalystBlock g={g} offerId={o.id} fmtP={fmtP} steps={steps} lift={lift} onUse={live && !countered && !o.counter && !tenderWon ? setStep : undefined} />
           {live && <CompetitionLine g={g} o={o} />}
           <ArchPanel g={g} o={o} aircraftId={sel?.aircraftId} />

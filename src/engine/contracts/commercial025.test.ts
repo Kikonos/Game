@@ -228,8 +228,8 @@ describe('v0.25 payment behaviour by country risk', () => {
     expect(govs.length).toBeGreaterThan(0);
     for (const c of govs) {
       expect(c.risk).toBe(riskTier(c.country));
-      if (c.risk === 'low') expect(c.payReliability).toBe(0.85);
-      else expect(c.payReliability).toBe(0.2);
+      if (c.risk === 'low') expect(c.payReliability).toBe(0.93);
+      else expect(c.payReliability).toBe(0.45);
     }
     expect(riskTier('PT')).toBe('low');
     expect(riskTier('NG')).toBe('high');
@@ -240,8 +240,8 @@ describe('v0.25 payment behaviour by country risk', () => {
     c.lateDays = [25, 90];
     seedRisk(c);
     expect(c.risk).toBe('low');
-    expect(c.payReliability).toBe(0.85);
-    expect(c.lateDays).toEqual([0, 15]);
+    expect(c.payReliability).toBe(0.93);
+    expect(c.lateDays).toEqual([1, 12]);
     c.payReliability = 0.5;
     seedRisk(c);
     expect(c.payReliability).toBe(0.5);

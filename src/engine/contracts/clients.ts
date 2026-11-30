@@ -11,7 +11,7 @@ import type { AdhocGroup } from './flavor';
 import { isWideJob } from './pricing';
 import { seedClientStars, seedPrestige } from './prestige';
 
-import { riskPay, riskTier } from './payRisk';
+import { pay, PAY, riskPay, riskTier } from './payRisk';
 export { riskTier, seedRisk, type RiskTier } from './payRisk';
 
 
@@ -22,22 +22,20 @@ function behaviour(s: Pick<ClientSeed, 'kind' | 'country' | 'role'>): Pick<Clien
     case 'airline':
       return { ...riskPay('airline', s.country), cleanSensitivity: low ? 0.5 : 0.4 };
     case 'tourOperator':
-      return { payReliability: 0.85, lateDays: [5, 20], cleanSensitivity: 0.5 };
+      return { ...pay(PAY.tourOperator), cleanSensitivity: 0.5 };
     case 'government':
       // v0.6: governments mostly pay late (RESEARCH §4.3: 30–90 days); v0.25 a low-risk state mostly on time.
       return { ...riskPay('government', s.country), cleanSensitivity: 0.4 };
     case 'agency':
-      return s.role === 'aid'
-        ? { payReliability: 0.4, lateDays: [15, 60], cleanSensitivity: 0.8 }
-        : { payReliability: 0.8, lateDays: [5, 25], cleanSensitivity: 0.4 };
+      return s.role === 'aid' ? { ...pay(PAY.aid), cleanSensitivity: 0.8 } : { ...pay(PAY.agency), cleanSensitivity: 0.4 };
     case 'sports':
-      return { payReliability: 0.9, lateDays: [3, 15], cleanSensitivity: 0.7 };
+      return { ...pay(PAY.sports), cleanSensitivity: 0.7 };
     case 'music':
-      return { payReliability: 0.75, lateDays: [5, 30], cleanSensitivity: 0.3 };
+      return { ...pay(PAY.music), cleanSensitivity: 0.3 };
     case 'corporate':
-      return { payReliability: 0.95, lateDays: [2, 10], cleanSensitivity: 0.8 };
+      return { ...pay(PAY.corporate), cleanSensitivity: 0.8 };
     default:
-      return { payReliability: 0.85, lateDays: [5, 20], cleanSensitivity: 0.5 };
+      return { ...pay(PAY.other), cleanSensitivity: 0.5 };
   }
 }
 

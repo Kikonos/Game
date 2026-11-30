@@ -12,9 +12,10 @@ import { maxPax, seatNeedText } from '../../engine/contracts/plan';
 import type { IdleWindow } from '../../engine/contracts/offers';
 import type { FeasibilityReport } from '../../engine/contracts/feasibility';
 import type {
-  Aircraft, AircraftOffer, Archetype, Contract, Minute, ContractOffer, CrewMember, CrewStatus, GameState, LedgerCat, Message, MessageCat, MonthStatement, Product, Ref, Requirements, Role, SchedulePattern,
+  Aircraft, AircraftOffer, Archetype, Client, Contract, Minute, ContractOffer, CrewMember, CrewStatus, GameState, LedgerCat, Message, MessageCat, MonthStatement, Product, Ref, Requirements, Role, SchedulePattern,
 } from '../../engine/core/types';
 import { money } from '../format';
+import { BAL } from '../../engine/core/balance';
 import type { ModalSpec, Tab } from '../store';
 
 export const ARCH_LABEL: Record<Archetype, string> = {
@@ -195,13 +196,29 @@ export const baseDay = (g: Pick<GameState, 'company'>, t: number) => fmtDay(toLo
 /** '0.75%' / '1.5%': a price share as a short percentage. */
 export const pctLabel = (x: number) => `${Math.round(x * 10_000) / 100}%`;
 
-/** Risk chips for risks of 0.35 or more. */
-export function riskChips(risk: ContractOffer['risk']): Chip[] {
+/**
+ * v0.26 the client's pay record, from how it pays now (its level's boost included): nothing for a good payer (9 in 10
+ * on time or better), 'Pays late sometimes' for a minority late, 'Late payer' when a third or more are late.
+ */
+export function payChip(c: Pick<Client, 'payReliability' | 'lateDays' | 'level'> | undefined): Chip | null {
+  if (!c) return null;
+  const boost = c.level ? BAL.v08.perks[c.level].payBoost : 0;
+  const onTime = boost ? Math.min(0.98, c.payReliability + boost) : c.payReliability;
+  if (onTime >= 0.9) return null;
+  const late = Math.max(1, Math.round((1 - onTime) * 10));
+  const tip = `About ${late} in 10 invoices are paid late, ${c.lateDays[0]}–${c.lateDays[1]} days after the due date`;
+  return onTime > 0.65 ? { label: 'Pays late sometimes', tone: 'warn', tip } : { label: 'Late payer', tone: 'bad', tip };
+}
+
+/** Risk chips for risks of 0.35 or more; v0.26 with the client, its pay record instead of the payment risk. */
+export function riskChips(risk: ContractOffer['risk'], client?: Pick<Client, 'payReliability' | 'lateDays' | 'level'>): Chip[] {
   const out: Chip[] = [];
   const add = (v: number, label: string, tip: string) => {
     if (v >= 0.35) out.push({ label, tone: v >= 0.65 ? 'bad' : 'warn', tip });
   };
-  add(risk.payment, 'Late payer', 'The client often pays after the due date');
+  const pc = client ? payChip(client) : null;
+  if (pc) out.push(pc);
+  else if (!client) add(risk.payment, 'Late payer', 'The client often pays after the due date');
   add(risk.disruption, 'Disruption', 'Delays, diversions and schedule changes likely');
   add(risk.politics, 'Politics', 'Sensitive work: reputation and morale at stake');
   add(risk.permit, 'Permits', 'Overflight and landing permits may come late');
