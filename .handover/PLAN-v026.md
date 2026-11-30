@@ -1,0 +1,4 @@
+# v0.26 (player asked 30 Nov 19:55 UTC): fix Chevron bug report, aviation logos (+migration), re-registration, counter-offer redesign; SHIP TO MAIN (player authorised: "ship it to main"), together with unreleased v0.25 (base origin/v025c).
+Workflow tool is OFF: run lanes as Agents (opus, background), 2 at a time. Each lane: "Read /home/user/work/v026/brief-<lane>.md and carry it out". Lanes resume from STATE-<lane>.txt + worktree /home/user/wt/<lane> if relaunched after a restart.
+Order: [v26-bugs, v26-counter] -> [v26-crew, v26-logos] -> [v26-rereg] -> integrate (brief-integrate.md) -> 3 reviews -> fix (brief-fix.md) -> RELEASE (merge origin/v026 into release branch claude/contrail-airline-game, build, play/, push + HEAD:main, check bundle live).
+Lane reports: /home/user/work/v026/REPORT-<lane>.md

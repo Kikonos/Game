@@ -1,0 +1,24 @@
+
+You work on BLOCK HOURS, a realistic browser ACMI/charter airline sim with scheduled routes (Vite 6, React 19, strict TS, vitest; deterministic engine: no Date.now/Math.random in engine, use the game RNG; money moves ONLY through the ledger; SAVE_VERSION 1 with ??= defaults and onLoad repairs; old saves must keep loading). Live is v0.24.2. Branch v025c (origin/v025c, head 6002f6b1) is the finished, fully checked but not yet released v0.25 (notes: /home/user/wt/notes/.handover/FINAL3-v025.md if present, else git show origin/wip/handover:.handover/FINAL3-v025.md). This round, v0.26, builds on v025c and will be released to main together with v0.25.
+The player (company "Chevron" in the current save) is a working flight attendant; wants realism (real companies, real numbers, real procedures), plain short wording, uncluttered UI, explanations only behind "?" popovers (src/ui/components/Help.tsx). Plays on iPad home-screen PWA (1180x788 touch), iPhone 852x393, Mac 1440x900 (keyboard), Windows.
+Inputs (do not edit): /home/user/work/v026/bugs.json (the player's bug report export from v0.24.2), split into /home/user/work/v026/reports/ (INDEX.txt lists all 67 reports; each NN-id.json = what/expected/context, NN-id.snapshot.lz.txt = the save at the moment of the report, NN-id.jpg = screenshot) and the player's current save /home/user/work/v026/chevron.json (Chevron, 2028). Snapshots and the save load through the engine's deserialize (src/engine/save.ts; it handles the 'lz1:' prefix); copy files before use.
+Tools: bot `npx tsx scripts/acmi-bot.ts <seed> <days> [--wide --inv --routes --det --player --base=X --crewcheck]`; invariants `npx tsx scripts/invariants.ts save <file> <days>`; scripts/crewcheck.ts; scripts/zplay.ts; Playwright (require('playwright'), chromium.launch() with no options; never run playwright install).
+The container restarts every 25–50 minutes: keep your STATE file, commit WIP after each item, push often, and resume from STATE and an existing worktree when present.
+4 CPUs shared with another agent: vitest --maxWorkers=2 on targeted files. Commit messages end with exactly:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RF9bn7dpReK5tAwKUQRQ8G
+(no model names anywhere). Never force-push. Never touch main, claude/contrail-airline-game, v025, v025b or v025c. Do not release. Do not edit src/data/whatsNew.ts except where told.
+
+## Your lane: v26-rereg — Re-register an aircraft
+Setup: `git -C /home/user/Game fetch -q origin v025c && git -C /home/user/Game worktree add -b v26-rereg /home/user/wt/v26-rereg origin/v025c && cp -al /home/user/Game/node_modules /home/user/wt/v26-rereg/node_modules` (if it exists you are resuming). STATE: /home/user/work/v026/STATE-v26-rereg.txt. Push to origin v26-rereg.
+TIME: write `date -u` at your first start in STATE. Budget: about 2.5 hours from your first start. Work in order; with 20 minutes left stop starting items and finish checks, push and report. Revert any unfinished item; never leave half-done code.
+Items:
+Player: "Add an option to re-register an aircraft registration at a realistic price."
+1. On the aircraft (Fleet card / aircraft sheet), add "Re-register": pick a new mark in the company's own state register (keep the country prefix format, e.g. 9H-xxx for Malta, CS-xxx for Portugal; validate the national format and uniqueness against our fleet and the world's known marks in the game; personalised marks allowed where the state allows them). Moving an aircraft to another state's register (e.g. a leased aircraft coming back) only if the game models AOC/state; otherwise keep same state.
+2. Realistic cost and time (cite or mark [E]): registry fees (e.g. Malta TM-CAD, Portugal ANAC, UK CAA ~£ few hundred), reserving a personalised mark, new certificate of registration, radio licence, Mode S code reassignment, repaint of the registration marks (a few thousand $, one night in the hangar), insurance and lessor consent for leased aircraft (lessor fee or refusal). The aircraft is out of service for the repaint window (it must fit a ground gap; reuse the paint/check slot machinery).
+3. Everything that shows the registration (map labels, schedule, crew, contracts, history, reports) follows the new mark; the history keeps the old one ("ex 9H-ABC").
+4. Tests: cost via ledger, validation, uniqueness, downtime, save/load, old saves untouched. Screenshots of the flow on the three devices into /home/user/work/v026/shots/v26-rereg/.
+Checks: tsc, tests, bots 1 365 --wide --inv 0 errors, --det seed 2 identical, invariants on the Chevron save 30 days.
+
+## Final report
+End with a short report: branch, head commit, pushed yes/no, each item done with what the player sees, items not done and why, checks run and results, notes. Also write the same report to /home/user/work/v026/REPORT-v26-rereg.md.

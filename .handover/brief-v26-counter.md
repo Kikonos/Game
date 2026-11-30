@@ -1,0 +1,28 @@
+
+You work on BLOCK HOURS, a realistic browser ACMI/charter airline sim with scheduled routes (Vite 6, React 19, strict TS, vitest; deterministic engine: no Date.now/Math.random in engine, use the game RNG; money moves ONLY through the ledger; SAVE_VERSION 1 with ??= defaults and onLoad repairs; old saves must keep loading). Live is v0.24.2. Branch v025c (origin/v025c, head 6002f6b1) is the finished, fully checked but not yet released v0.25 (notes: /home/user/wt/notes/.handover/FINAL3-v025.md if present, else git show origin/wip/handover:.handover/FINAL3-v025.md). This round, v0.26, builds on v025c and will be released to main together with v0.25.
+The player (company "Chevron" in the current save) is a working flight attendant; wants realism (real companies, real numbers, real procedures), plain short wording, uncluttered UI, explanations only behind "?" popovers (src/ui/components/Help.tsx). Plays on iPad home-screen PWA (1180x788 touch), iPhone 852x393, Mac 1440x900 (keyboard), Windows.
+Inputs (do not edit): /home/user/work/v026/bugs.json (the player's bug report export from v0.24.2), split into /home/user/work/v026/reports/ (INDEX.txt lists all 67 reports; each NN-id.json = what/expected/context, NN-id.snapshot.lz.txt = the save at the moment of the report, NN-id.jpg = screenshot) and the player's current save /home/user/work/v026/chevron.json (Chevron, 2028). Snapshots and the save load through the engine's deserialize (src/engine/save.ts; it handles the 'lz1:' prefix); copy files before use.
+Tools: bot `npx tsx scripts/acmi-bot.ts <seed> <days> [--wide --inv --routes --det --player --base=X --crewcheck]`; invariants `npx tsx scripts/invariants.ts save <file> <days>`; scripts/crewcheck.ts; scripts/zplay.ts; Playwright (require('playwright'), chromium.launch() with no options; never run playwright install).
+The container restarts every 25–50 minutes: keep your STATE file, commit WIP after each item, push often, and resume from STATE and an existing worktree when present.
+4 CPUs shared with another agent: vitest --maxWorkers=2 on targeted files. Commit messages end with exactly:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RF9bn7dpReK5tAwKUQRQ8G
+(no model names anywhere). Never force-push. Never touch main, claude/contrail-airline-game, v025, v025b or v025c. Do not release. Do not edit src/data/whatsNew.ts except where told.
+
+## Your lane: v26-counter — A more fun, dynamic and risky counter-offer
+Setup: `git -C /home/user/Game fetch -q origin v025c && git -C /home/user/Game worktree add -b v26-counter /home/user/wt/v26-counter origin/v025c && cp -al /home/user/Game/node_modules /home/user/wt/v26-counter/node_modules` (if it exists you are resuming). STATE: /home/user/work/v026/STATE-v26-counter.txt. Push to origin v26-counter.
+TIME: write `date -u` at your first start in STATE. Budget: about 2.5 hours from your first start. Work in order; with 20 minutes left stop starting items and finish checks, push and report. Revert any unfinished item; never leave half-done code.
+Items:
+Player: "I rarely used the counter function, but recently I've been using it a lot. Make it more fun and dynamic. Currently airlines mostly decline or go up a little bit. I want it to be actually more useful and fun to use. And risky."
+Find the current counter flow (src/engine/contracts/accept.ts counterOffer, askingPrice, counter.test.ts, the counterReply pop-up in src/ui/store.ts and its modal) and redesign it as a short negotiation, realistic for ACMI/charter brokers and airlines:
+- Clients have a negotiating style and situation that the player can read (hints, not numbers): urgency (AOG cover, days to start), alternatives (rival operators bidding, market tightness by season), budget, relation and history with you, client type (airline, broker, government, tour operator, sports team).
+- More moves than price: the player can trade on price, MGH, start date flexibility, positioning paid, crew rest/hotel terms, cancellation terms, deposit, a second aircraft or extra rotations; the client can answer with a real counter (meet in the middle, accept with a condition, ask for a concession elsewhere, threaten to go to a rival with a deadline, walk away, or occasionally accept a bold ask outright).
+- Real risk and reward: aggressive asks can win big (a rush client pays 20-40% over asking) or lose the deal and dent the relation; a rival can snap it up while you haggle; a counter too low for you can be accepted (and you're bound). Two to three rounds max, each with time pressure in game time.
+- Make it readable and fun in the UI: a compact negotiation sheet with the client's mood/tells, your current proposal vs theirs, a risk meter, and a short log of the rounds; keep wording plain; details behind "?".
+- Deterministic (game RNG), money and contract terms through the existing accept path; save compatible for open offers/counters in old saves.
+- Balance: tune with a bot experiment (a counter policy for the bot: sometimes push, sometimes accept) so that a smart counter adds ~5-15% on average with real variance and a real chance of losing; never strictly dominant. Report the distribution.
+Tests for each outcome type, determinism, save/load mid-negotiation. Screenshots on the three devices into /home/user/work/v026/shots/v26-counter/.
+Checks: tsc, tests, bots 1,2 365 --wide --inv 0 errors, --det seed 2 identical, invariants on the Chevron save 30 days.
+
+## Final report
+End with a short report: branch, head commit, pushed yes/no, each item done with what the player sees, items not done and why, checks run and results, notes. Also write the same report to /home/user/work/v026/REPORT-v26-counter.md.
