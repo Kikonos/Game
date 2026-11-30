@@ -64,7 +64,7 @@ import { complement, typeOf } from '../src/engine/core/perf';
 import { DAY, dayIndex, fmtDateTime, fmtDay, fmtMonth, fromUTC, monthKey, toDate, yearOf } from '../src/engine/core/time';
 import type { RatingFamily } from '../src/data/acmiTypes';
 import type { Archetype, ContractOffer, CrewFix, GameState, LedgerCat, MonthKey, Role } from '../src/engine/core/types';
-import { acceptOffer, counterOffer, feasibility, offerCompetition, type FeasibilityReport } from '../src/engine/contracts';
+import { acceptOffer, askingPrice, counterOffer, feasibility, negProfile, offerCompetition, type FeasibilityReport } from '../src/engine/contracts';
 import { aboveMinimum, applyCrewFix, crewMonth, crewRev, hireQuote, previewCopy, restOf, restPlan, setDutyAugment, classOf, conversionClasses, conversionEarliest, conversionPlan, crewControl, hireCrew, ratedMarket, setCrewExtra, shortFlights, staffing, startConversion, type CrewSolution, type StaffingLine } from '../src/engine/crew';
 import { devAddType, devFleet, devGrantApproval } from '../src/engine/dev';
 import { salaryFor } from '../src/engine/crew/generate';
@@ -274,6 +274,19 @@ const weekOf = (g: GameState) => Math.floor((g.now - g.started) / (7 * DAY));
 const act = (g: GameState, t: Tally, n = 1) => t.actions.set(weekOf(g), (t.actions.get(weekOf(g)) ?? 0) + n);
 
 const isBase = (o: ContractOffer) => o.pattern.kind === 'base' || o.archetype === 'seasonBase' || o.archetype === 'aogCover';
+
+/** v0.26 the bot's counter policy: how far to push (0 = accept), from the hints the player sees; deterministic per offer. */
+const negBase = new Map<string, number>();
+function botPush(g: GameState, o: ContractOffer): number {
+  const p = negProfile(g, o);
+  const score = p.tells.filter((x) => x.tone === 'good').length - p.tells.filter((x) => x.tone === 'bad').length;
+  const coin = [...o.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1000, 7) % 2 === 0;
+  if (p.style === 'rush') return coin ? 0.25 : 0;
+  if (score >= 2) return coin ? 0.15 : 0.075;
+  if (score >= 1) return coin ? 0.1 : 0;
+  if (isBase(o) && o.product.kind === 'wet' && o.start > g.now + 14 * DAY) return 0.05;
+  return 0;
+}
 /** v0.9 round 5: work that wants a widebody (the body asked for, 220+ seats, or the fleet's reading of the job). */
 const wideWork = (o: { requirements: ContractOffer['requirements'] }) => o.requirements.body === 'wide' || o.requirements.minSeats > 220 || isWideJob(o.requirements);
 
@@ -554,10 +567,14 @@ function offers(g: GameState, t: Tally): void {
       pipeNote(o, 'short-notice');
       continue;
     }
-    // A long-lead base deal is worth one counter at +5%; a refusal reopens it at the asking price.
-    if (isBase(o) && !o.counter && o.product.kind === 'wet' && o.start > g.now + 14 * DAY && o.expires > g.now + 36 * 60) {
-      if (counterOffer(g, o.id, o.product.ratePerBH * 1.05, [best.aircraftId], { paint: paintOn(o) }).ok) {
+    // v0.26 counter policy: read the client's tells and sometimes push (a rush client hard, a keen one moderately, a
+    // long-lead base deal by 5 %), sometimes just accept; any answer on the table is then accepted on the next pass.
+    const push = !o.counter && !o.call && o.product.kind !== 'dry' ? botPush(g, o) : 0;
+    if (push > 0 && o.expires > g.now + (o.urgency === 'urgent' ? 90 : 36 * 60)) {
+      const base = askingPrice(o);
+      if (counterOffer(g, o.id, base * (1 + push), [best.aircraftId], { paint: paintOn(o) }).ok) {
         t.countered++;
+        negBase.set(o.id, o.counter?.base ?? base);
         pipeNote(o, 'countered');
         act(g, t);
         continue;
@@ -2875,6 +2892,20 @@ console.log(
     `done ${s.contractsDone}, decisions ${s.decisions ?? 0}, sub-chartered ${s.subchartered ?? 0}, reliable ${g.company.reputation.reliable.toFixed(1)}, ` +
     `fleet ${Object.values(g.fleet).map((a) => typeOf(a.typeId).short).join('+')}, crew ${Object.keys(g.crew).length}, messages ${msgCount}`,
 );
+{
+  // v0.26 the counters' outcomes: signed price over the round-one asking price, and the deals lost while haggling.
+  const won: number[] = [];
+  let lost = 0;
+  for (const [id, base] of negBase) {
+    const k = Object.values(g.contracts).find((c) => c.offerId === id);
+    if (k) won.push((k.product.kind === 'wet' ? k.product.ratePerBH : k.product.kind === 'charter' ? k.product.price : k.product.rentPerMonth) / base);
+    else if (g.offers[id]?.status !== 'open' && g.offers[id]?.status !== 'countered') lost++;
+  }
+  won.sort((a, b) => a - b);
+  const avg = won.reduce((a, b) => a + b, 0) / Math.max(1, won.length);
+  const q = (x: number) => ((won[Math.min(won.length - 1, Math.floor(x * won.length))] ?? 1) - 1) * 100;
+  console.log(`counters: ${negBase.size} sent, ${won.length} signed at avg ${((avg - 1) * 100).toFixed(1)}% (p10 ${q(0.1).toFixed(1)}%, p90 ${q(0.9).toFixed(1)}%), ${lost} lost`);
+}
 console.log(`decisions answered: ${[...tally.decKinds].sort((a, b) => b[1] - a[1]).map(([c, v]) => `${c} ${v}`).join(', ') || 'none'}`);
 console.log(`uncovered at departure (held for crew): ${[...heldBy].map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}`);
 console.log(`cancelled legs by reason: ${[...cancels].sort((a, b) => b[1] - a[1]).map(([c, v]) => `${c} ${v}`).join(', ') || 'none'}`);

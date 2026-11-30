@@ -35,7 +35,7 @@ export function CounterReplyModal({ offerId, contractId, title, body }: { offerI
     const ids = o.counter?.aircraftIds ?? [];
     // v0.12.1 as countered: paint, cabin and extra crew (the price on the table is final).
     const k = o.counter;
-    const r = store.act((gg) => acceptOffer(gg, o.id, ids, { paint: k?.paint !== false, cabin: k?.cabin, crewExtra: k?.crewExtra, priced: k?.result === 'halfway' }));
+    const r = store.act((gg) => acceptOffer(gg, o.id, ids, { paint: k?.paint !== false, cabin: k?.cabin, crewExtra: k?.crewExtra, priced: k?.result === 'halfway' || !!k?.table }));
     if (r.ok) close();
   };
   const decline = () => {
@@ -53,7 +53,7 @@ export function CounterReplyModal({ offerId, contractId, title, body }: { offerI
       open ? (
         <>
           <button className="btn" onClick={decline}><X /> Decline</button>
-          <button className="btn" onClick={look}><Eye /> Open the offer</button>
+          <button className="btn" onClick={look}><Eye /> {o?.counter && (o.counter.round ?? 1) < 3 ? 'Counter again' : 'Open the offer'}</button>
           <button className="btn btn-primary" onClick={accept} disabled={!regs}><Check /> Accept {fmtPrice(liftedProduct(o!))}</button>
         </>
       ) : (
@@ -67,7 +67,8 @@ export function CounterReplyModal({ offerId, contractId, title, body }: { offerI
         <b>{title}</b>
         <p>{body}</p>
         {/* v0.25 r2: the deadline and "let it go" once each: the client's message usually says them already. */}
-        {open && regs && <p className="small muted">On {regs}, as countered. One counter per offer.</p>}
+        {/* v0.26 up to three rounds: what is left, and a rival's deadline. */}
+        {open && regs && <p className="small muted">On {regs}, as countered. {o?.counter && (o.counter.round ?? 1) < 3 && o.counter.result !== 'accepted' ? `Round ${o.counter.round ?? 1} of 3: you can counter again from the offer.` : 'Their answer is final.'}</p>}
         {open && o && !body.includes(`${fmtDay(o.expires)} ${fmtTime(o.expires)} UTC`) && <p className="small muted">Answer by {fmtDay(o.expires)} {fmtTime(o.expires)} UTC.</p>}
       </div>
     </Modal>

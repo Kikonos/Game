@@ -32,7 +32,7 @@ import type { ContractOffer, CrewExtra, GameState } from '../../engine/core/type
 import { BAL } from '../../engine/core/balance';
 import { extraCabinMax, offerExtra } from '../../engine/crew';
 import { cabinCrewSeats, cabinMinimum } from '../../engine/core/perf';
-import type { CounterView } from '../../engine/contracts';
+import type { CounterView, NegTerms } from '../../engine/contracts';
 import { ProblemCardView } from '../components/ProblemCard';
 import { Modal, Stepper, Toggle } from '../components/ui';
 import { money } from '../format';
@@ -42,6 +42,7 @@ import type { RouteChoice } from '../../engine/network/types';
 import { ArchIcon, Chips, Dot, KV } from '../screens/common';
 import { fuelLine } from '../screens/screenLogic';
 import { DepositPicker } from './offer/DepositPicker';
+import { NegotiationSheet, negMinStep, negPrice } from './offer/Negotiation';
 import { OfferVerdictBox } from './offer/Verdict';
 import { bestByRank, offerVerdict, sortChecks, topBlocker } from '../../engine/contracts/blockers';
 import { shapeOf } from '../../engine/contracts/shape';
@@ -540,14 +541,21 @@ function ArchPanel({ g, o, aircraftId }: { g: GameState; o: ContractOffer; aircr
 function CounterStatus({ g, o, cv, fmtP }: { g: GameState; o: ContractOffer; cv: CounterView; fmtP: (v: number) => string }) {
   const client = g.clients[o.clientId]?.name ?? 'The client';
   const when = (t: number) => `${fmtDay(t)} ${fmtTime(t)} UTC`;
+  const by = `Accept by ${when(o.expires)}${cv.again ? ', counter again' : ''} or let it go.`;
   const [head, sub, tone] =
     cv.state === 'pending'
-      ? [`Counter ${fmtP(cv.price)} sent`, `${client} replies by ${when(cv.replyBy ?? g.now)}. The offer's clock is paused until then.`, 'accent']
+      ? [`${cv.round > 1 ? `Round ${cv.round}` : 'Counter'} ${fmtP(cv.price)} sent`, `${client} replies by ${when(cv.replyBy ?? g.now)}. The offer's clock is paused until then.`, 'accent']
       : cv.state === 'halfway'
-        ? [`${client} met us halfway: ${fmtP(cv.asking)}`, `We asked ${fmtP(cv.price)}. Accept by ${when(o.expires)} or let it go; no second counter.`, 'warn']
-        : cv.state === 'refused'
-          ? [`Counter ${fmtP(cv.price)} refused`, `The asking price stands until ${when(o.expires)}.`, 'muted']
-          : [`Counter ${fmtP(cv.price)} accepted`, 'The contract is signed.', 'good'];
+        ? [`${client} met us partway: ${fmtP(cv.asking)}`, `We asked ${fmtP(cv.price)}. ${by}`, 'warn']
+        : cv.state === 'condition'
+          ? [`${client}: yes, with a condition`, `${fmtP(cv.asking)} on their terms. ${by}`, 'warn']
+          : cv.state === 'threat'
+            ? [`${client}: ${fmtP(cv.asking)} or ${o.counter?.threat ?? 'a rival'} gets it`, `Answer by ${when(o.expires)}${cv.again ? ', or risk one more counter' : ''}.`, 'bad']
+            : cv.state === 'refused'
+              ? [`Counter ${fmtP(cv.price)} refused`, `${fmtP(cv.asking)} stands until ${when(o.expires)}.${cv.again ? ' You can try again.' : ''}`, 'muted']
+              : cv.state === 'walked'
+                ? [`${client} walked away`, 'They took another operator.', 'bad']
+                : [`Counter ${fmtP(cv.price)} accepted`, 'The contract is signed.', 'good'];
   return (
     <span className={`col sc-counter-state ${cv.state}`}>
       <b className={`small ${tone}`}>{head}</b>
@@ -615,7 +623,11 @@ export function OfferModal({ offerId }: { offerId: string }) {
   // v0.16 the deposit asked on a charter (null: the offer's own); fixed once a counter carried one.
   const [deposit, setDeposit] = useState<number | null>(null);
   // v0.12.1 met halfway: the price holds for the terms we countered with (paint, cabin), so those are fixed.
-  const met = o?.counter?.result === 'halfway' ? o.counter : null;
+  // v0.26 any client proposal on the table (partway, a condition, a rival's deadline), and every round after the first.
+  const met = o?.counter && o.status === 'open' && (o.counter.result === 'halfway' || o.counter.table) ? o.counter : null;
+  // v0.26 the negotiation sheet: open, and the terms we trade besides the price.
+  const [negOpen, setNegOpen] = useState(false);
+  const [terms, setTerms] = useState<NegTerms>({});
   const paint = !!o?.paint && (met ? met.paint !== false : paintOn);
   const cabin = !!o?.cabin && (met ? met.cabin !== false || o.cabin.required : cabinOn || o.cabin.required);
   const reports = useMemo(() => (o ? feasibilityAll(g, o.id, { paint, cabin, crewExtra: extra ?? undefined }) : []), [g, o, rev, g.now, paint, cabin, extra]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -644,7 +656,6 @@ export function OfferModal({ offerId }: { offerId: string }) {
   const asking = askingPrice(!met && ((o.paint && !paint) || (o.cabin && !cabin)) ? { product: termsProduct(o, { paint, cabin }) } : o);
   const mustPaint = !!o.paint?.required && !paint;
   const steps = counterSteps(asking, o.product.kind === 'wet');
-  const price = steps[step - 1] ?? asking;
   const fmtP = (v: number) => (o.product.kind === 'wet' ? `${usd(v)}/BH` : o.product.kind === 'dry' ? `${money(v)}/month` : money(v, 2));
   // v0.6: extra crew for this contract; the client's paid option raises the price when met (applied at signing).
   const crewed = o.product.kind !== 'dry';
@@ -658,7 +669,13 @@ export function OfferModal({ offerId }: { offerId: string }) {
   const tenderWon = isTenderOffer(g, o.id);
   // v0.15 a scenario's market rules (an offer of another kind of work that reached the desk anyway).
   const scenLock = offerLock(g, o);
-  const canCounter = live && !countered && !o.counter && !tenderWon && !!sel && !blocked(sel) && !scenLock;
+  // v0.26 every round's steps are on the round-one asking price; a later round asks more than their offer.
+  const negBase = o.counter?.base ?? asking;
+  const again = !!cv?.again && live && !countered && !tenderWon && !scenLock;
+  const negStep = again ? Math.max(step, negMinStep(o, negBase)) : step;
+  const price = negPrice(o, negBase, negStep);
+  const canCounter = (live && !countered && !o.counter && !tenderWon && !!sel && !blocked(sel) && !scenLock) || again;
+  const sheet = negOpen && canCounter;
   const canAccept = live && !countered && !!sel && !blocked(sel) && !mustPaint && !scenLock;
   // v0.18 the verdict (contracts/blockers.ts): the chosen aircraft's most important reason, the rest folded beneath;
   // with none of ours the kind the client asked for, the reason on the ones left off.
@@ -679,9 +696,19 @@ export function OfferModal({ offerId }: { offerId: string }) {
     }
   };
   const counter = () => {
-    if (!sel) return;
-    const res = store.act((gg) => counterOffer(gg, o.id, price, [sel.aircraftId], opts));
-    if (res.ok) store.closeModal();
+    const ids = again ? o.counter?.aircraftIds ?? [] : sel ? [sel.aircraftId] : [];
+    if (!ids.length) return;
+    const res = store.act((gg) => counterOffer(gg, o.id, price, ids, { ...opts, terms }));
+    if (res.ok) {
+      setNegOpen(false);
+      store.closeModal();
+    }
+  };
+  const openSheet = (s0?: number) => {
+    if (s0 !== undefined) setStep(s0);
+    else if (again) setStep(negMinStep(o, negBase));
+    if (again && o.counter?.terms) setTerms(o.counter.terms);
+    setNegOpen(true);
   };
   const decline = () => {
     store.act((gg) => declineOffer(gg, o.id), { toastOk: false });
@@ -693,15 +720,15 @@ export function OfferModal({ offerId }: { offerId: string }) {
       <div className="sc-offer-foot">
         <button className="btn btn-ghost" onClick={decline} disabled={!live}><X /> Decline</button>
         <span className="grow" />
-        {cv ? (
-          <CounterStatus g={g} o={o} cv={cv} fmtP={fmtP} />
-        ) : tenderWon ? (
-          <span className="small muted">Won in their tender: signed at our bid</span>
-        ) : (
+        {cv && !sheet && <CounterStatus g={g} o={o} cv={cv} fmtP={fmtP} />}
+        {tenderWon && !cv && <span className="small muted">Won in their tender: signed at our bid</span>}
+        {sheet ? (
           <span className="row gap-8 sc-counter">
-            <Stepper value={step} min={1} max={8} onChange={setStep} format={(v) => <span className="num">{fmtP(steps[v - 1] * lift)} <span className="dim">+{(v * 2.5).toFixed(1)}%</span></span>} />
-            <button className="btn" onClick={counter} disabled={!canCounter}>Counter</button>
+            <button className="btn btn-ghost" onClick={() => setNegOpen(false)}>Back</button>
+            <button className="btn" onClick={counter}><Handshake /> Send {fmtP(price * lift)}</button>
           </span>
+        ) : (!tenderWon && (!cv || again)) && (
+          <button className="btn" onClick={() => openSheet()} disabled={!canCounter}><Handshake /> {again ? 'Counter again' : 'Negotiate'}</button>
         )}
         {scenLock && <LockNote why={scenLock} />}
         <button className="btn btn-primary" onClick={accept} disabled={!canAccept} title={mustPaint ? 'The client requires their livery: counter instead' : scenLock ?? (!canAccept && verdict && verdict.rank <= 2 ? verdict.headline : undefined)}>{!canAccept && verdict?.rank === 0 && !scenLock ? <><CircleSlash /> Not possible</> : <><Check /> Accept {fmtP(asking * lift)}</>}</button>
@@ -735,7 +762,8 @@ export function OfferModal({ offerId }: { offerId: string }) {
           {live && sel && g.network && <RouteConflicts g={g} aircraftId={sel.aircraftId} from={o.start - 720} to={o.end + 720} value={routeChoices} onChange={setRouteChoices} earns={o.estValue} />}
           <p className="muted sc-blurb">{blurbOf(o)}</p>
           <Chips chips={[...v09Chips(o), ...reqChips(o.requirements, o.pattern, { shape: true }), ...riskChips(o.risk), ...effectChips(o)]} />
-          <AnalystBlock g={g} offerId={o.id} fmtP={fmtP} steps={steps} lift={lift} onUse={live && !countered && !o.counter && !tenderWon ? setStep : undefined} />
+          {(sheet || (o.counter && live)) && <NegotiationSheet g={g} o={o} base={negBase} step={negStep} setStep={setStep} terms={terms} setTerms={setTerms} fmtP={fmtP} lift={lift} editable={sheet} />}
+          <AnalystBlock g={g} offerId={o.id} fmtP={fmtP} steps={steps} lift={lift} onUse={live && !countered && !o.counter && !tenderWon ? openSheet : undefined} />
           {live && <CompetitionLine g={g} o={o} />}
           <ArchPanel g={g} o={o} aircraftId={sel?.aircraftId} />
           {sel && !hasPanel(o) && (() => {

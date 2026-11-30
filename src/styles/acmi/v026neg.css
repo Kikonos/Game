@@ -1,0 +1,29 @@
+/* v0.26 the negotiation sheet (modals/offer/Negotiation.tsx). */
+.neg-sheet { gap: 8px; border-color: rgba(var(--accent-rgb, 62, 230, 255), 0.35); }
+.neg-head { align-items: center; }
+.neg-mood.good { color: var(--good); }
+.neg-mood.warn { color: var(--warn); }
+.neg-mood.bad { color: var(--bad); }
+.neg-tells { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.neg-tells li { position: relative; padding-left: 12px; line-height: 1.35; }
+.neg-tells li::before { content: ''; position: absolute; left: 0; top: 0.5em; width: 6px; height: 6px; border-radius: 50%; background: var(--muted, #8a94a6); }
+.neg-tells li.good::before { background: var(--good); }
+.neg-tells li.bad::before { background: var(--bad); }
+.neg-table { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(var(--line-rgb, 255, 255, 255), 0.04); }
+.neg-table .col { gap: 2px; min-width: 0; }
+.neg-price, .neg-risk { align-items: center; }
+.neg-price .stepper .val { min-width: 130px; }
+.neg-terms .btn.on { border-color: var(--accent); color: var(--accent); background: rgba(var(--accent-rgb, 62, 230, 255), 0.1); }
+.neg-meter { display: inline-flex; gap: 3px; }
+.neg-meter i { width: 16px; height: 8px; border-radius: 2px; background: rgba(var(--line-rgb, 255, 255, 255), 0.12); }
+.neg-meter.l1 i.on, .neg-meter.l2 i.on { background: var(--good); }
+.neg-meter.l3 i.on { background: var(--warn); }
+.neg-meter.l4 i.on, .neg-meter.l5 i.on { background: var(--bad); }
+.neg-log { margin: 0; padding: 6px 0 0; list-style: none; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+.neg-sheet .warn { color: var(--warn); }
+.neg-sheet .good { color: var(--good); }
+.neg-sheet .bad { color: var(--bad); }
+@media (max-width: 520px) {
+  .neg-table { grid-template-columns: 1fr; }
+  .neg-price .stepper .val { min-width: 110px; }
+}

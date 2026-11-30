@@ -113,6 +113,15 @@ export function termOptions(o: Pick<ContractOffer, 'product' | 'penalties'>): { 
   };
 }
 
+/** The moves on this offer, from its original terms (a client's proposal on the table may have changed them). Pure. */
+export function offerTermOptions(o: ContractOffer): ReturnType<typeof termOptions> {
+  const k = o.counter;
+  const p = o.product;
+  if (!k?.orig) return termOptions(o);
+  const penalties = { ...o.penalties, cancelScale: k.orig.cancel };
+  return termOptions({ product: p.kind === 'wet' ? { ...p, mghPerMonth: k.orig.mgh ?? p.mghPerMonth, positioningBillable: k.orig.pos ?? p.positioningBillable } : p, penalties });
+}
+
 /** What our terms add to the client's side of the price (asks +, gives −). Pure. */
 export function termsWeight(t: NegTerms | undefined): number {
   if (!t) return 0;
