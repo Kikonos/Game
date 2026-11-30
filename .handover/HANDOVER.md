@@ -851,3 +851,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 18 Nov 09:15: round 2 DONE: v025b bdcfd9a7 VERDICT READY (FINAL2-v025.md) = safe candidate. Round 3 wf_3a9b7d1c-129 (crewplan F1 tuning + balance) -> v025c, hard stop 13:20. Release window 13:30-14:15 ONLY on player's go (v025c if READY else v025b).
 - 18 Nov 11:35: ROUND 3 DONE: v025c 6002f6b1 VERDICT READY (FINAL3-v025.md) = best candidate (v025b fallback). NOT RELEASED: waiting for player's go. Release: merge -X theirs origin/v025c into release branch, build, play/, push main. Open: F1 Planning sizing (needs bot round), mid-summer gaps, margin spread, module cache shared between games.
 - 30 Nov 20:05: NEW REQUEST v0.26 (see PLAN-v026.md). Player authorised shipping to main. Lanes running as Agents (Workflow tool off).
+- 30 Nov 20:42: v26-counter DONE (9c70a847). Running: v26-bugs, v26-crew. Next: v26-logos, v26-rereg.
