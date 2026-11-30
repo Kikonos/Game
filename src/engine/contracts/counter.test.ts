@@ -99,9 +99,10 @@ describe('counter state machine', () => {
     expect(o.counter!.replyAt - g.now).toBeLessThanOrEqual(30 * 60);
   });
 
-  it('all three answers happen, each with an inbox message and card status; halfway can be signed', () => {
+  // v0.26 the answers are the negotiation's (negotiation.test.ts has every kind); these three keep their old meaning.
+  it('accepted, met partway and refused happen, each with an inbox message and card status; partway can be signed', () => {
     const seen = new Set<string>();
-    for (let seed = 1; seed <= 24 && seen.size < 3; seed++) {
+    for (let seed = 1; seed <= 80 && seen.size < 3; seed++) {
       const g = newGame(100 + seed);
       const o = offer(g, 'adhoc');
       o.urgency = 'short';
@@ -113,14 +114,16 @@ describe('counter state machine', () => {
       const at = o.counter!.replyAt;
       run(g, at + 1);
       const k = o.counter!;
+      if (k.result !== 'accepted' && k.result !== 'halfway' && k.result !== 'refused') continue;
       seen.add(k.result!);
       const msg = g.messages.find((m) => m.t >= at && m.cat === 'commercial' && m.body.length > 0 && (m.title.includes(o.title)));
       expect(msg, k.result).toBeTruthy();
       const v = counterView(g, o.id)!;
       expect(v.state).toBe(k.result);
       if (k.result === 'halfway') {
-        expect(askingPrice(o)).toBe(halfwayPrice(o.product, asking, ask));
-        expect(v.text).toMatch(/met us halfway/);
+        expect(askingPrice(o)).toBeGreaterThan(asking);
+        expect(askingPrice(o)).toBeLessThan(ask);
+        expect(v.text).toMatch(/met us partway/);
         const res = acceptOffer(g, o.id, [id]);
         expect(res.ok).toBe(true);
         if (res.ok) expect(askingPrice(g.contracts[res.data!.contractId])).toBe(k.offer);
