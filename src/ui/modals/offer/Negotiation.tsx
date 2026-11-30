@@ -32,10 +32,12 @@ const REPLY_WORD: Record<string, string> = {
   accepted: 'said yes', halfway: 'met us partway', condition: 'yes, with a condition', refused: 'would not move', threat: 'match it or lose it', walked: 'walked away',
 };
 
-export function NegotiationSheet({ g, o, base, step, setStep, terms, setTerms, fmtP, lift, editable }: {
+export function NegotiationSheet({ g, o, base, step, setStep, terms, setTerms, fmtP: fmtP0, lift, editable }: {
   g: GameState; o: ContractOffer; base: number; step: number; setStep: (s: number) => void; terms: NegTerms; setTerms: (t: NegTerms) => void;
   fmtP: (v: number) => string; lift: number; editable: boolean;
 }) {
+  // A charter under $1M in full dollars: the rounds move a few hundred, which '$87K' hides.
+  const fmtP = (v: number) => (o.product.kind === 'charter' && v < 1_000_000 ? `$${Math.round(v).toLocaleString('en-US')}` : fmtP0(v));
   const pr = negProfile(g, o);
   const k = o.counter;
   const round = Math.min(MAX_ROUNDS, (k?.round ?? 0) + (editable ? 1 : 0)) || 1;

@@ -85,7 +85,7 @@ export function negProfile(g: GameState, o: ContractOffer): NegProfile {
   room = clamp(room, 0.04, 0.4);
   const loyal = lvl === 'trusted' || lvl === 'partner';
   const patience = clamp(0.55 + (loyal ? 0.2 : 0) - (broker ? 0.15 : 0) - (rival ? 0.1 : 0) + (kind === 'government' ? 0.1 : 0) - (lvl === 'unhappy' ? 0.15 : 0), 0.15, 0.9);
-  const style: NegStyle = o.urgency === 'urgent' ? 'rush' : broker ? 'shopper' : kind === 'government' ? 'byTheBook' : loyal ? 'loyal' : o.floor < 1.08 || kind === 'tourOperator' ? 'budget' : 'open';
+  const style: NegStyle = o.urgency === 'urgent' ? 'rush' : broker ? 'shopper' : kind === 'government' ? 'byTheBook' : loyal ? 'loyal' : floor < 1.08 ? 'budget' : 'open';
   const tells: Tell[] = [];
   if (o.urgency === 'urgent') tells.push({ text: o.archetype === 'aogCover' ? 'Aircraft on the ground: they need cover now' : `Starts in ${days < 1.5 ? 'a day' : `${Math.round(days)} days`}: little time to look elsewhere`, tone: 'good' });
   else if (o.urgency === 'short') tells.push({ text: `Starts in ${Math.max(1, Math.round(days))} days`, tone: 'good' });
