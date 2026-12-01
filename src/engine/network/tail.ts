@@ -216,8 +216,12 @@ export function reclaimTail(g: GameState, route: Route): number {
   let fees = 0;
   for (const rot of [...route.rotations].sort((x, y) => x.dep - y.dep || (x.id < y.id ? -1 : 1))) {
     const s = seriesOf(route, rot);
-    if (!s?.tail || !withTail.includes(s) || rot.status !== 'flights' || rot.aircraftId === s.tail) continue;
+    if (!s?.tail || !withTail.includes(s) || rot.status !== 'flights') continue;
     if (rot.dep <= g.now + TAIL_LOCK_MIN || !untouched(g, rot)) continue;
+    if (rot.aircraftId === s.tail) {
+      fitCabin(rot, g.fleet[s.tail]);
+      continue;
+    }
     if (rot.operatedBy ? noticeBand(g, rot.dep) >= 2 : !rot.aircraftId || !rot.sectors.every((x) => releasableRouteFlight(g, g.flights[x.flightId!]))) continue;
     const tail = g.fleet[s.tail];
     const { a, b } = rotationWindow(g, route, rot);

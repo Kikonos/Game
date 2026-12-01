@@ -368,3 +368,8 @@
 .nw-cabin-r > span:not(:first-child) { text-align: right; white-space: nowrap; }
 .nw-cabin-r.total { border-top: 1px solid rgba(var(--line-rgb), 0.25); font-weight: 700; }
 @media (max-width: 699.98px), (max-height: 499.98px) { .nw-cabin-r { gap: 6px; } .nw-cabin-cmp { padding: 10px; } }
+/* v0.26 a rotation off its series' chosen aircraft: the why-icon (amber; red with business seats short) and its "?". */
+.nw-offtail { flex-shrink: 0; align-items: center; }
+.nw-offtail-ico { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px; background: rgba(var(--warn-rgb), 0.14); }
+.nw-offtail-ico.bad { background: rgba(var(--bad-rgb), 0.16); }
+.nw-offtail-ico svg { width: 13px; height: 13px; }
