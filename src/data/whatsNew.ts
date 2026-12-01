@@ -19,9 +19,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     version: 'v0.26',
     name: 'Your bug report, new logos, re-registration, tougher haggling',
     features: [
-      'Haggling over an offer now takes up to three rounds. Send a price and, if you like, other terms: more or fewer guaranteed hours, paid positioning, a softer cancellation or a deposit.',
-      'Each client haggles in its own way. Hints show how much room they may have, a client in a rush pays more, and a meter shows how likely you are to lose the deal.',
-      'A client can say yes, meet you partway, say yes with a condition, stand firm, give you a deadline because a rival is waiting, or walk away. Walking away costs some goodwill.',
+      'Haggling over an offer now takes up to three rounds. Send a price and, if you like, other terms: more or fewer guaranteed hours, who pays the positioning, or a softer cancellation.',
+      'Each client haggles in its own way. Hints show how much room they may have, a client in a rush pays more, and a risk meter shows how likely you are to lose the deal.',
+      'A client can say yes, meet you partway, say yes with a condition, stand firm, give you a deadline because a rival is waiting, or walk away. A client who walks away thinks a little less of you.',
       'Re-register an aircraft from its Fleet card. Pick the next free mark or a personalised one in your own state\'s register. Fees, a new radio licence and repainted marks are paid as in real life.',
       'Painting the new marks takes 10 to 14 hours in a hangar, or rides along with a check due within 30 days. The aircraft keeps its history, such as ex 9H-ABC.',
       'The livery editor has 24 new airline-style logos, such as Swoosh, Wind rose, Crane and Roundel. Old logos on your company and your aircraft change to a new one.',
