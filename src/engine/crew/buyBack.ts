@@ -48,10 +48,26 @@ export function buyBackFor(g: GameState, c: CrewMember, plan: CrewPlan, base: Se
   if (!acceptable(g, { ...plan, issues: plan.issues.filter((i) => i.code !== 'daysOff') })) return null;
   if (c.morale < R().minMorale || c.status === 'joining' || c.notice) return null;
   const work = plan.segs.filter((x) => x.kind !== 'log');
-  if (!work.length || (!anyTime && work[0].start > g.now + R().horizonH * 60)) return null;
+  if (!work.length || (!anyTime && !lookAhead && work[0].start > g.now + R().horizonH * 60)) return null;
   const v = buyBackDays(g, c, base, plan.segs);
   if (!v || c.boughtOff?.includes(v.month)) return null;
   return { crewId: c.id, ...v, cost: buyBackPay(c) * v.paid };
+}
+
+/**
+ * v0.26 the early heads-up's question (crew/control.ts rosterBuysBack): would the roster's own re-plan crew the trip
+ * once it is inside the 72 h, buying a day back itself? While `f` runs on a copy of the game, the roster buys days back
+ * whatever the report. Runtime only, never on the game itself.
+ */
+let lookAhead = false;
+export function withLookAhead<T>(f: () => T): T {
+  const was = lookAhead;
+  lookAhead = true;
+  try {
+    return f();
+  } finally {
+    lookAhead = was;
+  }
 }
 
 /** Runtime: who had a day bought back at which minute (a fix's change lines say so; never saved). */

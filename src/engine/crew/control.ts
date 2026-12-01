@@ -53,7 +53,7 @@ export function closureTicketsOnLoad(g: GameState): void {
 import { callFromStandby, calledNow, reserveContact } from './standby';
 import { SBY_LABEL } from './calendar';
 import { dayLabel, offDaysHit, takesPublishedOff, v09Stats } from './dayPlan';
-import { boughtNow, buyBackFor, buyBackMode, repayText, type BuyBack } from './buyBack';
+import { boughtNow, buyBackFor, buyBackMode, repayText, withLookAhead, type BuyBack } from './buyBack';
 import { crewAlertKind, LIMIT_NAME, outOfHours, type CrewAlertKind } from './outOfHours';
 import { confirmAlarm, setAlarmHooks, type CheckHooks } from './selfCheck';
 import { syncDuty } from './duties';
@@ -573,6 +573,10 @@ function earlyShort(g: GameState, reroster: boolean): Flight[] {
       }
       const x = ctxOf(g, f.id);
       if (!x || crewableOnTime(g, x)) continue;
+      // v0.26 (the Chevron report: 21 of 46 alarms) only days off stand in the way and the roster buys them back itself
+      // from 72 h before the report (Settings › Buy back days off: automatically): no heads-up days ahead asking the
+      // player to pay for what the game will do. Read again every 6 h: still short inside 72 h, it warns then.
+      if (rosterBuysBack(g, x)) continue;
       out.push(f);
     }
   }
@@ -634,7 +638,7 @@ function escalate(g: GameState, reroster: boolean, freeFix: boolean): void {
       pushMessage(g, {
         tone: 'info', cat: 'crew', checked: v.evidence,
         title: `Heads-up: ${card.what} (${fmtDay(f.std)})`,
-        body: `${lateChangeNote(g, f)}${card.why} ${days} days to go: hire, fly someone in on a ticket or a private jet, swap crews, sub-lease the trip or move it. ${hurtProse(card)}.${fl.length > 3 && f === fl[0] ? ` Also ${fl.slice(3, 6).map((y) => y.no).join(', ')}.` : ''}`,
+        body: `${lateChangeNote(g, f)}${card.why} ${days} days to go. ${hurtProse(card)}.${fl.length > 3 && f === fl[0] ? ` Also ${fl.slice(3, 6).map((y) => y.no).join(', ')}.` : ''}`,
         ref: card.subject.ref, problem: card.subject, hurt: { money: card.hurt.money, pax: card.hurt.pax, delayMin: card.hurt.delayMin, level: card.hurt.level },
       });
     }
@@ -934,6 +938,8 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
   const details: string[] = [];
   const terms: ProblemCard['terms'] = [];
   let why = '';
+  let step: { fix: CrewFix; label: string } | null = null;
+  let hire = '';
   const fam = typeOf(ac.typeId).family;
   if (!x.missing.length) {
     // An illegal seat, or a duty too long for one crew.
@@ -987,12 +993,14 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
     // v0.12.1 crew already at the departure come first in the story (BLU1570: 'your free captains are in Lisbon' while
     // two pilots sat in Goma): who is there and what holds them back; and whoever only a day off holds back.
     const bbs = buyBackPicks(g, f.id);
-    const here = cands.filter((c) => c.loc === x.dep && c.level === 'illegal' && c.reason && c.crewId !== pick?.crewId && !inTheAir(g, c.crewId) && !bbs.some((y) => y.c.id === c.crewId));
+    // v0.26 (the Chevron report) new hires who join after the trip are not who stands in the way: never listed ("In
+    // Lisbon: Teresa Silva is not joined yet (joins 10 Jul); Diogo Vieira is not joined yet; 9 more" for a 20 Jun trip).
+    const here = cands.filter((c) => c.loc === x.dep && c.level === 'illegal' && c.reason && c.reason.code !== 'joining' && c.crewId !== pick?.crewId && !inTheAir(g, c.crewId) && !bbs.some((y) => y.c.id === c.crewId));
     const hereLine = here.length ? `In ${city(x.dep)}: ${here.slice(0, 2).map((c) => `${c.name} ${isText(c.reason!.text)}`).join('; ')}${here.length > 2 ? `; ${here.length - 2} more` : ''}. ` : '';
     if (bbs.length) {
       const y = bbs[0];
       const mode = buyBackMode(g);
-      why = `${crewName(y.c)} is ${y.here ? `in ${city(x.dep)}` : `in ${city(y.c.loc)}`} and only a day off (${dayLabel(y.bb.worked)}) stands in the way: ${mode === 'auto' && d.report - g.now <= BAL.v09.roster.buyBack.horizonH * 60 ? 'Auto-fix asks them to work it' : 'ask them to work it in Crew Control'} (${usd(y.bb.cost)}, twice a day's pay).${bbs.length > 1 ? ` ${bbs.slice(1).map((z) => crewName(z.c)).join(' and ')} too.` : ''}`;
+      why = `${crewName(y.c)} is ${y.here ? `in ${city(x.dep)}` : `in ${city(y.c.loc)}`} and only a day off (${dayLabel(y.bb.worked)}) stands in the way: ${mode !== 'auto' ? 'ask them to work it in Crew Control' : d.report - g.now <= BAL.v09.roster.buyBack.horizonH * 60 ? 'Auto-fix asks them to work it' : g.company.policies.autoRoster ? `the roster asks them ${BAL.v09.roster.buyBack.horizonH / 24} days before, or ask now in Crew Control` : 'ask them to work it in Crew Control'} (${usd(y.bb.cost)}, twice a day's pay).${bbs.length > 1 ? ` ${bbs.slice(1).map((z) => crewName(z.c)).join(' and ')} too.` : ''}`;
       terms.push('daysOff');
     } else if (free?.standby && !free.travel) {
       why = `${free.name} is on ${SBY_WORD[free.standby.kind]} at ${city(x.dep)} and can take the ${word[0]} seat: call them in (no overtime).`;
@@ -1058,12 +1066,33 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
       terms.push('standby');
     }
     if (hereLine && !free?.standby && !offFree) why = `${hereLine}${why}`;
+    // v0.26 (the Chevron report) every card says what to do, with the button that does it (Crew Control opened on that
+    // row): a day off bought back, a standby called in, Auto-fix, a wait for crew flown in; when none of those is in
+    // sight, the shortage is real: move or sub-charter the trip, and hire for the weeks ahead.
+    const gap = cause === 'place' && cm ? (reaches.get(cm.id)?.gapMin ?? 0) : 0;
+    if (bbs.length) step = { fix: 'buyBack', label: 'Buy back a day off' };
+    else if (free?.standby && !free.travel) step = { fix: 'callIn', label: 'Call in standby' };
+    else if (free) {
+      step = { fix: 'autoFix', label: 'Auto-fix' };
+      why += ' Auto-fix places them.';
+    } else if (r?.code === 'daysOff' || offFree) {
+      // (The day-off story says itself when a day can be bought, and what to do before then.)
+    } else if (gap > 0) {
+      step = { fix: 'delay', label: 'Delay until crew arrives' };
+      why += ' Delay it until they land, or sub-charter it, in Crew Control.';
+    } else {
+      why += ` Delay or sub-charter it in Crew Control; hire ${plur} if this keeps happening.`;
+      hire = `${role}:${fam}:1`;
+    }
     // v0.12.1 (review) the departure airport closed by a world event (no permit): nobody is flown in or rests there
     // first (BLU1574's cards offered "rest in Goma first" during the fighting): the leg waits for the reopening.
     const shut = closedAirport(g, x.dep, Math.max(g.now, f.std), permitOf(g, f));
     // v0.12.1 (Goma) with the event's permit the aircraft may leave, but no airline ticket gets a crew in: the card no
     // longer shows a ride into the closed airport (S1027 BLU1570: 'TAP TP 115 LIS–GOM lands 08:15').
-    const noWayIn = shut ?? closedAirport(g, x.dep, g.now);
+    // v0.26 (the Chevron report, CVE870 KEF–JFK 24 Jun) ... only while it stays closed too late for crew flown in to
+    // land and rest before the report: Keflavík reopening 15 Jun read "no crew can be flown in" for a flight 9 days on.
+    const closedNow = closedAirport(g, x.dep, g.now);
+    const noWayIn = shut ?? (closedNow && closedUntil(closedNow) > (d?.report ?? f.std) - 10 * 60 ? closedNow : null);
     if (shut) {
       why = `${city(x.dep)} is closed (${shut.title}) until ${at(closedUntil(shut), g.now)}: no crew can be flown in or rest there before then. ${f.no} waits for the reopening.`;
       visuals.reach = undefined;
@@ -1081,6 +1110,10 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
       visuals.reach = undefined;
       visuals.minimap = undefined;
     }
+    if (shut || noWayIn) {
+      step = null;
+      hire = '';
+    }
     for (const c of cands.slice(0, 8)) details.push(`${c.name} (${city(c.loc)}): ${c.reason?.text ?? (c.reasons.length ? c.reasons.join('; ') : c.level === 'tight' ? 'legal, close to a limit' : 'legal, free')}`);
   }
   // v0.12.1 (C7) the report and its airport from one source: a duty under way reported at its first airport; the held
@@ -1094,7 +1127,8 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
     subject: { kind: x.missing.length ? 'crewShort' : 'crewIllegal', ref: { kind: 'flight', id: f.id } },
     severity: sev, title: what, what, why, hurt,
     actions: [
-      { id: 'crewControl', label: 'Crew Control', open: { modal: 'crewControl', id: f.id }, primary: true },
+      { id: 'crewControl', label: step?.label ?? 'Crew Control', open: { modal: 'crewControl', id: f.id, ...(step ? { fix: step.fix } : {}) }, primary: true },
+      ...(hire ? [{ id: 'hire', label: 'Hire', open: { modal: 'hire' as const, id: hire } }] : []),
       ...(d ? [{ id: 'adjustCrew', label: 'Adjust crew', open: { modal: 'duty' as const, id: d.id } }] : []),
       // v0.23.1 a short rest or a day over its limit by at most an hour: the roster may show a later report.
       ...logLaterAction(g, f.id),
@@ -1670,6 +1704,29 @@ const REST_SHORT = /^Rest (\d+):(\d\d) < (\d+):(\d\d)$/;
  * BLU1396 round: whether the roster can crew every empty seat of the flight as it stands (a candidate who is not
  * illegal, off no published day, per seat), the condition under which Crew Control may point to Auto-fix. Pure.
  */
+/**
+ * v0.26 the company buys days back automatically and the report is beyond the roster's own 72 h: whether the roster's
+ * re-plan, run on a copy as if it were inside them (days bought back whatever the report), crews the flight. Then it
+ * will do so itself nearer the day, and no heads-up asks the player to act now. The game itself is left as it is.
+ */
+function rosterBuysBack(g: GameState, x: Ctx): boolean {
+  if (buyBackMode(g) !== 'auto' || !g.company.policies.autoRoster || !x.d || x.d.report - g.now <= BAL.v09.roster.buyBack.horizonH * 60) return false;
+  const h = previewCopy(g);
+  const f = h.flights[x.f.id];
+  if (!f) return false;
+  previewing++;
+  try {
+    return isolatePauses(() => {
+      withLookAhead(() => planNow(h, f));
+      return !!h.flights[x.f.id] && !BAD(flightCrewStatus(h, x.f.id, { live: false }).level);
+    });
+  } catch {
+    return false;
+  } finally {
+    previewing--;
+  }
+}
+
 function crewableOnTime(g: GameState, x: Ctx): boolean {
   const { d } = x;
   if (!d) return false;
