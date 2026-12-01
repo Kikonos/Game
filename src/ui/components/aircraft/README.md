@@ -85,7 +85,7 @@ kept per sprite/width for the last 4.
 | `sprites.gen.ts` | Generated layout data (do not edit) |
 | `stickers.ts` | Sticker frames, fitting, layout, the tail schemes on the fin (`finSecondAreas`) — pure, tested |
 | `ink.ts` | Colour helpers and auto ink (`autoFinInk`, `autoBodyInk`, `contrast`) |
-| `fontMetrics.ts`, `logos.ts` | Text fitting without a DOM; the 15 logos |
+| `fontMetrics.ts`, `logos.ts` | Text fitting without a DOM; the 24 aviation logos and the old shapes as client marks ('cm-') |
 | `../../../data/variants.ts` | Airframe variants (engines, door layout) → sprite, engines text, exit limit |
 
 Size: the 1024 asset for cards and rows, the 2048 once the drawn width passes 1100 device px (never steps down).

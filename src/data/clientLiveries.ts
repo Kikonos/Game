@@ -1,12 +1,12 @@
 // v0.11 client liveries as data: each client that can ask for its colours, painted the way its real aircraft (or, for
 // governments, agencies, clubs and companies, its real identity) looks in 2025–2026 -- base colours, belly split,
 // cheatlines, fin colours and pattern, engines, titles in the client's own lettering, and a tail mark. The marks are
-// our own simple shapes (logos.ts) or lettering: recognisable by colour, layout and lettering, never traced artwork.
+// our own simple shapes (logos.ts, the 'cm-' client marks) or lettering: recognisable by colour, layout and lettering, never traced artwork.
 // `basis` says what a recipe follows; `approx` marks the ones only approximated (patterns we cannot paint, details
 // we could not confirm). Resolved by the client's name at render time (engine/ops/paint.ts clientLivery). Pure data.
 
 import type { LiveryBody, LiveryLogo, TailStyle } from '../engine/core/types';
-import type { LogoId } from './livery';
+import type { ClientMarkId, LogoId } from './livery';
 
 export interface ClientLiveryRecipe {
   basis: string;
@@ -18,7 +18,7 @@ export interface ClientLiveryRecipe {
   /** Titles as printed (upper case), colour, weight. */
   titles: [string, string, (500 | 700)?];
   /** Tail mark: a logo [id, colour, second colour] or lettering [text, colour]. */
-  mark: { logo: [LogoId | 'mono', string, string?, string?] } | { code: [string, string] };
+  mark: { logo: [LogoId | ClientMarkId | 'mono', string, string?, string?] } | { code: [string, string] };
   /** Decals-only (white aircraft): the lettering and mark colour when it differs from the titles'. */
   decalInk?: string;
   /** The client repeats a short fleet code at the top of the fin (the registration's last three). */
@@ -65,7 +65,7 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   'Aer Lingus': {
     basis: 'Aer Lingus 2019: white top, teal belly, tail and engines, light-green ring at the tail base, light-green shamrock on the fin, the registration\'s last letters at the fin top',
     fin: ['#006272', '#006272', 'solid'], body: { belly: under('#006272'), finRoot: '#7ac143' },
-    titles: ['AER LINGUS', '#006272', 500], mark: { logo: ['trefoil', '#7ac143', W] }, fleet: true,
+    titles: ['AER LINGUS', '#006272', 500], mark: { logo: ['cm-trefoil', '#7ac143', W] }, fleet: true,
   },
   airBaltic: {
     basis: 'airBaltic: white fuselage, lime-green tail and engines, grey titles',
@@ -77,7 +77,7 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   },
   'LOT Polish Airlines': {
     basis: 'LOT: white fuselage, navy tail with the white roundel (here a plain ring), navy engines, large LOT titles',
-    fin: ['#102b5c', '#102b5c', 'solid'], body: { engines: '#102b5c' }, titles: ['LOT POLISH AIRLINES', '#102b5c', 700], mark: { logo: ['ring', W, '#102b5c'] },
+    fin: ['#102b5c', '#102b5c', 'solid'], body: { engines: '#102b5c' }, titles: ['LOT POLISH AIRLINES', '#102b5c', 700], mark: { logo: ['cm-ring', W, '#102b5c'] },
   },
   Condor: {
     basis: 'Condor 2022 stripes ("Sunshine" yellow variant): vertical stripes over fuselage and fin, black lettering',
@@ -90,7 +90,7 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   Lufthansa: {
     basis: 'Lufthansa 2018: all-white fuselage and engines, dark blue tail running onto the rear fuselage, white roundel (a plain ring here)',
     fin: ['#05164d', '#05164d', 'solid'], body: { engines: W, tailWrap: '#05164d' },
-    titles: ['LUFTHANSA', '#05164d', 500], mark: { logo: ['ring', W, '#05164d'] },
+    titles: ['LUFTHANSA', '#05164d', 500], mark: { logo: ['cm-ring', W, '#05164d'] },
   },
   'TAP Air Portugal': {
     basis: 'TAP: white fuselage and engines, fin white with green and red sweeps, green TAP lettering, titles TAP AIR PORTUGAL',
@@ -98,32 +98,32 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   },
   'Royal Air Maroc': {
     basis: 'Royal Air Maroc: white fuselage, red and green cheatlines, red tail with the green star, red titles',
-    fin: ['#c1272d', '#c1272d', 'solid'], body: { stripes: cheat('#c1272d', '#006233'), engines: W }, titles: ['ROYAL AIR MAROC', '#c1272d', 700], mark: { logo: ['star', '#006233'] },
+    fin: ['#c1272d', '#c1272d', 'solid'], body: { stripes: cheat('#c1272d', '#006233'), engines: W }, titles: ['ROYAL AIR MAROC', '#c1272d', 700], mark: { logo: ['cm-star', '#006233'] },
   },
   'Royal Jordanian': {
     basis: 'Royal Jordanian: white fuselage, charcoal tail with the gold crown, charcoal engines and titles',
-    fin: ['#2b2b2b', '#2b2b2b', 'solid'], body: { engines: '#2b2b2b' }, titles: ['ROYAL JORDANIAN', '#2b2b2b', 700], mark: { logo: ['crown', '#c6a15b', '#c6a15b'] }, approx: true,
+    fin: ['#2b2b2b', '#2b2b2b', 'solid'], body: { engines: '#2b2b2b' }, titles: ['ROYAL JORDANIAN', '#2b2b2b', 700], mark: { logo: ['cm-crown', '#c6a15b', '#c6a15b'] }, approx: true,
   },
   'Air Sénégal': {
     basis: 'Air Sénégal: white fuselage, tail in the flag\'s green, yellow and red, the same on the engines',
     fin: ['#00853f', '#00853f', 'solid'], body: { finBands: [{ color: '#fdef42', t0: 0.45, t1: 0.62 }, { color: '#e31b23', t0: 0.62, t1: 0.8 }], engines: '#00853f' },
-    titles: ['AIR SÉNÉGAL', '#00853f', 700], mark: { logo: ['star', '#00853f'] }, approx: true,
+    titles: ['AIR SÉNÉGAL', '#00853f', 700], mark: { logo: ['cm-star', '#00853f'] }, approx: true,
   },
   'TAAG Angola Airlines': {
     basis: 'TAAG: white fuselage, red tail (the palanca reduced to a star), red titles',
-    fin: ['#e30613', '#1d1d1b', 'solid'], body: { engines: '#e30613', stripes: cheat('#e30613', '#1d1d1b') }, titles: ['TAAG ANGOLA AIRLINES', '#e30613', 700], mark: { logo: ['star', '#ffcd00'] }, approx: true,
+    fin: ['#e30613', '#1d1d1b', 'solid'], body: { engines: '#e30613', stripes: cheat('#e30613', '#1d1d1b') }, titles: ['TAAG ANGOLA AIRLINES', '#e30613', 700], mark: { logo: ['cm-star', '#ffcd00'] }, approx: true,
   },
   Airlink: {
     basis: 'Airlink 2020: white fuselage, tail with a sunbird on a sunrise sky (here sun on orange and navy), navy titles',
-    fin: ['#1b2b5e', '#f28c28', 'split'], body: { engines: '#1b2b5e' }, titles: ['AIRLINK', '#1b2b5e', 700], mark: { logo: ['sun', '#ffcd00', '#f28c28'] }, approx: true,
+    fin: ['#1b2b5e', '#f28c28', 'split'], body: { engines: '#1b2b5e' }, titles: ['AIRLINK', '#1b2b5e', 700], mark: { logo: ['cm-sun', '#ffcd00', '#f28c28'] }, approx: true,
   },
   'LATAM Brasil': {
     basis: 'LATAM: white fuselage, indigo tail with a coral sweep, indigo titles',
-    fin: ['#1b0088', '#ed1650', 'sweep'], body: { engines: '#1b0088' }, titles: ['LATAM', '#1b0088', 700], mark: { logo: ['star', W] },
+    fin: ['#1b0088', '#ed1650', 'sweep'], body: { engines: '#1b0088' }, titles: ['LATAM', '#1b0088', 700], mark: { logo: ['cm-star', W] },
   },
   'LATAM Perú': {
     basis: 'LATAM: white fuselage, indigo tail with a coral sweep, indigo titles',
-    fin: ['#1b0088', '#ed1650', 'sweep'], body: { engines: '#1b0088' }, titles: ['LATAM', '#1b0088', 700], mark: { logo: ['star', W] },
+    fin: ['#1b0088', '#ed1650', 'sweep'], body: { engines: '#1b0088' }, titles: ['LATAM', '#1b0088', 700], mark: { logo: ['cm-star', W] },
   },
   'GOL Linhas Aéreas': {
     basis: 'GOL: white fuselage, orange tail and engines with the GOL lettering, orange titles',
@@ -135,15 +135,15 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   },
   'Air Canada': {
     basis: 'Air Canada 2017: white top, black belly, tail and engines, the red leaf on the fin, black titles, a fin number (ours: the registration\'s last three)',
-    fin: ['#000000', '#000000', 'solid'], body: { belly: under('#000000') }, titles: ['AIR CANADA', '#000000', 700], mark: { logo: ['leaf', '#d22630', '#d22630'] }, fleet: true,
+    fin: ['#000000', '#000000', 'solid'], body: { belly: under('#000000') }, titles: ['AIR CANADA', '#000000', 700], mark: { logo: ['cm-leaf', '#d22630', '#d22630'] }, fleet: true,
   },
   'Vietnam Airlines': {
     basis: 'Vietnam Airlines: white fuselage, teal tail with the gold lotus, teal engines and titles',
-    fin: ['#006885', '#006885', 'solid'], body: { engines: '#006885' }, titles: ['VIETNAM AIRLINES', '#006885', 700], mark: { logo: ['lotus', '#d4a843', '#d4a843'] },
+    fin: ['#006885', '#006885', 'solid'], body: { engines: '#006885' }, titles: ['VIETNAM AIRLINES', '#006885', 700], mark: { logo: ['cm-lotus', '#d4a843', '#d4a843'] },
   },
   Saudia: {
     basis: 'Saudia 2023: white fuselage, green and blue cheatline under the windows, green tail with the sand palm, green titles',
-    fin: ['#00703c', '#00703c', 'solid'], body: { stripes: cheat('#00703c', '#0067b1'), engines: W }, titles: ['SAUDIA', '#00703c', 700], mark: { logo: ['palm', '#d6c49b', '#d6c49b'] },
+    fin: ['#00703c', '#00703c', 'solid'], body: { stripes: cheat('#00703c', '#0067b1'), engines: W }, titles: ['SAUDIA', '#00703c', 700], mark: { logo: ['cm-palm', '#d6c49b', '#d6c49b'] },
   },
   flynas: {
     basis: 'flynas: white fuselage, teal tail and lettering',
@@ -163,7 +163,7 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   },
   'TUI fly Belgium': {
     basis: 'TUI: white fuselage, light-blue tail and engines with the red smile, blue titles',
-    fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['smile', '#d40e14', '#d40e14'] },
+    fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['cm-smile', '#d40e14', '#d40e14'] },
   },
   'Corendon Airlines': {
     basis: 'Corendon: white fuselage, red tail and lettering',
@@ -171,19 +171,19 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   },
   'Aegean Airlines': {
     basis: 'Aegean: white fuselage, dark blue tail with a light-blue mark, blue engines and titles',
-    fin: ['#0d2d6c', '#0d2d6c', 'solid'], body: { engines: '#0d2d6c' }, titles: ['AEGEAN', '#0d2d6c', 700], mark: { logo: ['swift', '#8ec5e8', W] }, approx: true,
+    fin: ['#0d2d6c', '#0d2d6c', 'solid'], body: { engines: '#0d2d6c' }, titles: ['AEGEAN', '#0d2d6c', 700], mark: { logo: ['cm-swift', '#8ec5e8', W] }, approx: true,
   },
   'Garuda Indonesia': {
     basis: 'Garuda: white fuselage, tail in blue with a light-blue sweep, dark blue titles',
-    fin: ['#0d6eb0', '#59c1e8', 'sweep'], body: { engines: W }, titles: ['GARUDA INDONESIA', '#003d79', 700], mark: { logo: ['swift', W, '#59c1e8'] }, approx: true,
+    fin: ['#0d6eb0', '#59c1e8', 'sweep'], body: { engines: W }, titles: ['GARUDA INDONESIA', '#003d79', 700], mark: { logo: ['cm-swift', W, '#59c1e8'] }, approx: true,
   },
   'Biman Bangladesh Airlines': {
     basis: 'Biman: white fuselage, red and green cheatline, red tail, red titles',
-    fin: ['#da291c', '#006a4e', 'solid'], body: { stripes: cheat('#da291c', '#006a4e'), engines: W }, titles: ['BIMAN', '#da291c', 700], mark: { logo: ['swift', W, '#006a4e'] }, approx: true,
+    fin: ['#da291c', '#006a4e', 'solid'], body: { stripes: cheat('#da291c', '#006a4e'), engines: W }, titles: ['BIMAN', '#da291c', 700], mark: { logo: ['cm-swift', W, '#006a4e'] }, approx: true,
   },
   'Air Algérie': {
     basis: 'Air Algérie: white fuselage, red tail with the white mark, red titles',
-    fin: ['#e2001a', '#e2001a', 'solid'], body: { engines: W, stripes: [{ color: '#e2001a', y: 0.58, h: 0.025 }] }, titles: ['AIR ALGÉRIE', '#e2001a', 700], mark: { logo: ['swift', W, W] }, approx: true,
+    fin: ['#e2001a', '#e2001a', 'solid'], body: { engines: W, stripes: [{ color: '#e2001a', y: 0.58, h: 0.025 }] }, titles: ['AIR ALGÉRIE', '#e2001a', 700], mark: { logo: ['cm-swift', W, W] }, approx: true,
   },
 
   // ---------- v0.14 market-presence airlines (approximated) ----------
@@ -222,23 +222,23 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   // ---------- tour operators ----------
   'TUI Deutschland': {
     basis: 'TUI: white fuselage, light-blue tail and engines with the red smile, blue titles',
-    fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['smile', '#d40e14', '#d40e14'] },
+    fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['cm-smile', '#d40e14', '#d40e14'] },
   },
   Jet2holidays: {
     basis: 'Jet2 aircraft with Jet2holidays titles: white fuselage, red tail and engines',
     fin: ['#e3001b', '#e3001b', 'solid'], body: { engines: '#e3001b' }, titles: ['JET2HOLIDAYS', '#e3001b', 700], mark: { code: ['JET2', W] },
   },
-  Sunweb: { basis: 'Sunweb brand: orange and white', fin: ['#f39200', '#f39200', 'solid'], body: { engines: '#f39200' }, titles: ['SUNWEB', '#f39200', 700], mark: { logo: ['sun', W, W] }, approx: true },
+  Sunweb: { basis: 'Sunweb brand: orange and white', fin: ['#f39200', '#f39200', 'solid'], body: { engines: '#f39200' }, titles: ['SUNWEB', '#f39200', 700], mark: { logo: ['cm-sun', W, W] }, approx: true },
   Corendon: { basis: 'Corendon: white fuselage, red tail and lettering', fin: ['#e30613', '#e30613', 'solid'], body: { engines: '#e30613' }, titles: ['CORENDON', '#e30613', 700], mark: { code: ['XC', W] }, approx: true },
   Čedok: { basis: 'Čedok brand: blue with red', fin: ['#0055a4', '#d7141a', 'split'], body: { engines: '#0055a4' }, titles: ['ČEDOK', '#0055a4', 700], mark: { code: ['Č', W] }, approx: true },
-  Novatours: { basis: 'Novatours brand: orange', fin: ['#ef7d00', '#ef7d00', 'solid'], body: { engines: '#ef7d00' }, titles: ['NOVATOURS', '#ef7d00', 700], mark: { logo: ['sun', W, W] }, approx: true },
-  'Schauinsland-Reisen': { basis: 'Schauinsland-Reisen brand: blue and yellow sun', fin: ['#004f9f', '#ffd400', 'split'], body: { engines: '#004f9f' }, titles: ['SCHAUINSLAND-REISEN', '#004f9f', 700], mark: { logo: ['sun', '#ffd400', '#ffd400'] }, approx: true },
+  Novatours: { basis: 'Novatours brand: orange', fin: ['#ef7d00', '#ef7d00', 'solid'], body: { engines: '#ef7d00' }, titles: ['NOVATOURS', '#ef7d00', 700], mark: { logo: ['cm-sun', W, W] }, approx: true },
+  'Schauinsland-Reisen': { basis: 'Schauinsland-Reisen brand: blue and yellow sun', fin: ['#004f9f', '#ffd400', 'split'], body: { engines: '#004f9f' }, titles: ['SCHAUINSLAND-REISEN', '#004f9f', 700], mark: { logo: ['cm-sun', '#ffd400', '#ffd400'] }, approx: true },
   'Sunwing Vacations': {
     basis: 'Sunwing: white fuselage, tail in blue with the orange-yellow sun, blue titles',
-    fin: ['#0a3a7c', '#f7941d', 'sweep'], body: { engines: '#0a3a7c' }, titles: ['SUNWING', '#0a3a7c', 700], mark: { logo: ['sun', '#ffcd00', '#f7941d'] }, approx: true,
+    fin: ['#0a3a7c', '#f7941d', 'sweep'], body: { engines: '#0a3a7c' }, titles: ['SUNWING', '#0a3a7c', 700], mark: { logo: ['cm-sun', '#ffcd00', '#f7941d'] }, approx: true,
   },
   'Abercrombie & Kent': { basis: 'Abercrombie & Kent brand: dark green and gold', fin: ['#1f3b2d', '#b8975a', 'solid'], body: { belly: under('#1f3b2d', ['#b8975a', 0.012]), finRoot: '#b8975a' }, titles: ['ABERCROMBIE & KENT', '#1f3b2d', 500], mark: { code: ['A&K', '#b8975a'] }, approx: true },
-  'White Desert': { basis: 'White Desert brand: white and ice blue', fin: ['#cfe8f3', '#7fa9bd', 'split'], body: { engines: W }, titles: ['WHITE DESERT', '#33424d', 500], mark: { logo: ['peaks', '#33424d', '#7fa9bd'] }, approx: true },
+  'White Desert': { basis: 'White Desert brand: white and ice blue', fin: ['#cfe8f3', '#7fa9bd', 'split'], body: { engines: W }, titles: ['WHITE DESERT', '#33424d', 500], mark: { logo: ['cm-peaks', '#33424d', '#7fa9bd'] }, approx: true },
 
   // ---------- UN and agencies ----------
   'UN Department of Peace Operations (DPO)': {
@@ -248,7 +248,7 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   UNHCR: agency('UNHCR: white with UNHCR blue', 'UNHCR', '#0072bc', 'UN'),
   'International Organization for Migration (IOM)': agency('IOM: white with IOM blue', 'IOM', '#0033a0', 'IOM'),
   'World Health Organization (WHO)': agency('WHO: white with WHO blue', 'WORLD HEALTH ORGANIZATION', '#009ade', 'WHO'),
-  'EU Civil Protection and Humanitarian Aid (ECHO)': { basis: 'EU: white with EU blue and the gold star', fin: ['#003399', '#003399', 'solid'], body: { engines: W, stripes: [{ color: '#003399', y: 0.6, h: 0.02 }] }, titles: ['EUROPEAN UNION', '#003399', 700], mark: { logo: ['star', '#ffcc00'] }, decalInk: '#003399' },
+  'EU Civil Protection and Humanitarian Aid (ECHO)': { basis: 'EU: white with EU blue and the gold star', fin: ['#003399', '#003399', 'solid'], body: { engines: W, stripes: [{ color: '#003399', y: 0.6, h: 0.02 }] }, titles: ['EUROPEAN UNION', '#003399', 700], mark: { logo: ['cm-star', '#ffcc00'] }, decalInk: '#003399' },
   Frontex: agency('Frontex: white with Frontex blue', 'FRONTEX', '#0e47cb', 'FX'),
 
   // ---------- governments ----------
@@ -278,9 +278,9 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   'National Hajj Commission of Nigeria': state('Nigerian state: white and green', 'FEDERAL REPUBLIC OF NIGERIA', ['#008751', '#008751']),
   'Presidency of Nigeria': state('Nigerian presidential fleet: white and green', 'FEDERAL REPUBLIC OF NIGERIA', ['#008751', '#008751']),
   'Pakistan Ministry of Religious Affairs': state('Pakistani state: white and green', 'PAKISTAN', ['#01411c', '#01411c']),
-  'Presidência da República de Angola': state('Angolan state: white, red and black, the gold star', 'REPÚBLICA DE ANGOLA', ['#cc092f', '#000000'], '#1d2433', { logo: ['star', '#ffcb00'] }),
+  'Presidência da República de Angola': state('Angolan state: white, red and black, the gold star', 'REPÚBLICA DE ANGOLA', ['#cc092f', '#000000'], '#1d2433', { logo: ['cm-star', '#ffcb00'] }),
   'Présidence de la République du Sénégal': state('Senegalese state: white, green, yellow, red', 'RÉPUBLIQUE DU SÉNÉGAL', ['#00853f', '#fdef42', '#e31b23']),
-  'Office of the President of Ghana': state('Ghanaian state: white, red, gold, green, the black star', 'REPUBLIC OF GHANA', ['#ce1126', '#fcd116', '#006b3f'], '#1d2433', { logo: ['star', '#000000'] }),
+  'Office of the President of Ghana': state('Ghanaian state: white, red, gold, green, the black star', 'REPUBLIC OF GHANA', ['#ce1126', '#fcd116', '#006b3f'], '#1d2433', { logo: ['cm-star', '#000000'] }),
   'Norwegian Polar Institute (DROMLAN)': state('Norwegian state: white, red and blue', 'NORSK POLARINSTITUTT', ['#ba0c2f', '#00205b']),
 
   // ---------- clubs, companies, promoters (decals) ----------
@@ -310,11 +310,11 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   },
   KLM: {
     basis: 'KLM: light-blue upper fuselage, white belly below the windows, blue tail with the white crown, white KLM titles',
-    fin: ['#00a1de', '#00a1de', 'solid'], body: { color: '#00a1de', belly: under(W), engines: W }, titles: ['KLM', W, 700], mark: { logo: ['crown', W, W] }, approx: true,
+    fin: ['#00a1de', '#00a1de', 'solid'], body: { color: '#00a1de', belly: under(W), engines: W }, titles: ['KLM', W, 700], mark: { logo: ['cm-crown', W, W] }, approx: true,
   },
   'British Airways': {
     basis: 'British Airways Chatham Dockyard: white fuselage, dark-blue belly, the union-flag ribbon in red, white and blue on the fin, dark-blue titles with the red speedmarque',
-    fin: ['#075aaa', '#eb2226', 'sweep'], body: { belly: under('#002a5c'), engines: W }, titles: ['BRITISH AIRWAYS', '#002a5c', 500], mark: { logo: ['ribbon', '#eb2226', W] }, approx: true,
+    fin: ['#075aaa', '#eb2226', 'sweep'], body: { belly: under('#002a5c'), engines: W }, titles: ['BRITISH AIRWAYS', '#002a5c', 500], mark: { logo: ['cm-ribbon', '#eb2226', W] }, approx: true,
   },
   'Virgin Atlantic': {
     basis: 'Virgin Atlantic: white fuselage, red tail with the white Virgin script, red engines, the titles along the fuselage',
@@ -330,11 +330,11 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   },
   'Turkish Airlines': {
     basis: 'Turkish Airlines 2010: white fuselage, light-grey belly, red tail with the white wild goose, red titles',
-    fin: ['#c70a0c', '#c70a0c', 'solid'], body: { belly: under('#c9cdd2'), engines: W }, titles: ['TURKISH AIRLINES', '#c70a0c', 700], mark: { logo: ['swift', W] }, approx: true,
+    fin: ['#c70a0c', '#c70a0c', 'solid'], body: { belly: under('#c9cdd2'), engines: W }, titles: ['TURKISH AIRLINES', '#c70a0c', 700], mark: { logo: ['cm-swift', W] }, approx: true,
   },
   'Air New Zealand': {
     basis: 'Air New Zealand: white fuselage, black tail with the white koru, black titles',
-    fin: ['#000000', '#000000', 'solid'], body: { engines: W }, titles: ['AIR NEW ZEALAND', '#000000', 700], mark: { logo: ['wave', W, W] }, approx: true,
+    fin: ['#000000', '#000000', 'solid'], body: { engines: W }, titles: ['AIR NEW ZEALAND', '#000000', 700], mark: { logo: ['cm-wave', W, W] }, approx: true,
   },
   // v0.19.4
   'Pakistan International Airlines': {
@@ -344,11 +344,11 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   'French bee': simple('French bee: white fuselage, blue tail with the pink bee, blue titles', 'FRENCH BEE', '#0094d4', 'BF', '#e94e8f', 'sweep'),
   'Air Caraïbes': {
     basis: 'Air Caraïbes: white fuselage, blue tail with the sun-and-palm mark in yellow and orange, blue titles',
-    fin: ['#0066b3', '#f59e0b', 'sweep'], body: { engines: '#0066b3' }, titles: ['AIR CARAÏBES', '#0066b3', 700], mark: { logo: ['palm', '#ffd166', '#f59e0b'] }, approx: true,
+    fin: ['#0066b3', '#f59e0b', 'sweep'], body: { engines: '#0066b3' }, titles: ['AIR CARAÏBES', '#0066b3', 700], mark: { logo: ['cm-palm', '#ffd166', '#f59e0b'] }, approx: true,
   },
   'Austrian Airlines': {
     basis: 'Austrian 2015: white fuselage, red tail with the white chevron, red engines and titles',
-    fin: ['#e2001a', '#e2001a', 'solid'], body: { engines: '#e2001a' }, titles: ['AUSTRIAN', '#e2001a', 700], mark: { logo: ['chevrons', W] },
+    fin: ['#e2001a', '#e2001a', 'solid'], body: { engines: '#e2001a' }, titles: ['AUSTRIAN', '#e2001a', 700], mark: { logo: ['cm-chevrons', W] },
   },
   'Brussels Airlines': {
     basis: 'Brussels Airlines 2021: white fuselage, dark-blue tail with the red-dotted b, blue engines and titles',
@@ -369,7 +369,7 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   'Air Serbia': simple('Air Serbia: white fuselage, red and blue tail, blue titles', 'AIR SERBIA', '#d31e36', 'JU', '#003a79', 'split'),
   TAROM: {
     basis: 'TAROM: white fuselage, blue cheatline, dark-blue tail with the white swallow, blue titles',
-    fin: ['#1d3f8c', '#1d3f8c', 'solid'], body: { stripes: cheat('#1d3f8c', '#d22630'), engines: W }, titles: ['TAROM', '#1d3f8c', 700], mark: { logo: ['swift', W] }, approx: true,
+    fin: ['#1d3f8c', '#1d3f8c', 'solid'], body: { stripes: cheat('#1d3f8c', '#d22630'), engines: W }, titles: ['TAROM', '#1d3f8c', 700], mark: { logo: ['cm-swift', W] }, approx: true,
   },
   'KM Malta Airlines': simple('KM Malta Airlines: white fuselage, red tail with the white Maltese cross, red titles', 'KM MALTA AIRLINES', '#c8102e', 'KM'),
   'Cyprus Airways': simple('Cyprus Airways: white fuselage, dark-blue tail with a gold sweep, blue titles', 'CYPRUS AIRWAYS', '#0a3161', 'CY', '#f5b335', 'sweep'),
@@ -380,12 +380,12 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   Aircalin: simple('Aircalin: white fuselage, dark-blue tail with a teal sweep and the white bird, blue titles', 'AIRCALIN', '#004b8d', 'SB', '#00a7b5', 'sweep'),
   'Air Tahiti Nui': {
     basis: 'Air Tahiti Nui: the whole fuselage in Tahitian blue, the white tiare flower on the fin, white titles',
-    fin: ['#1f5aa6', '#2a9fd6', 'solid'], body: { color: '#2a9fd6', engines: '#2a9fd6' }, titles: ['AIR TAHITI NUI', W, 700], mark: { logo: ['lotus', W, W] }, approx: true,
+    fin: ['#1f5aa6', '#2a9fd6', 'solid'], body: { color: '#2a9fd6', engines: '#2a9fd6' }, titles: ['AIR TAHITI NUI', W, 700], mark: { logo: ['cm-lotus', W, W] }, approx: true,
   },
   'Air Austral': simple('Air Austral: white fuselage, dark-blue tail with a light-blue sweep, blue titles', 'AIR AUSTRAL', '#0d2b6b', 'UU', '#00a0e3', 'sweep'),
   'Caribbean Airlines': {
     basis: 'Caribbean Airlines: white fuselage, teal tail with the gold hummingbird, teal titles',
-    fin: ['#006d77', '#d4af37', 'sweep'], body: { engines: W }, titles: ['CARIBBEAN AIRLINES', '#006d77', 700], mark: { logo: ['swift', '#d4af37', '#d4af37'] }, approx: true,
+    fin: ['#006d77', '#d4af37', 'sweep'], body: { engines: W }, titles: ['CARIBBEAN AIRLINES', '#006d77', 700], mark: { logo: ['cm-swift', '#d4af37', '#d4af37'] }, approx: true,
   },
   'Ethiopian Airlines': {
     basis: 'Ethiopian: white fuselage, the fin in green, yellow and red sweeps, green titles',
@@ -399,51 +399,51 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   'Air Seychelles': simple('Air Seychelles: white fuselage, blue tail with red and green stripes, blue titles', 'AIR SEYCHELLES', '#0054a6', 'HM', '#d62828', 'stripe'),
   'Cabo Verde Airlines': {
     basis: 'Cabo Verde Airlines: white fuselage, blue tail with a yellow band and the gold star, blue titles',
-    fin: ['#003f87', '#003f87', 'solid'], body: { engines: W, finBands: [{ color: '#ffd700', t0: 0.46, t1: 0.52 }] }, titles: ['CABO VERDE AIRLINES', '#003f87', 700], mark: { logo: ['star', '#ffd700'] }, approx: true,
+    fin: ['#003f87', '#003f87', 'solid'], body: { engines: W, finBands: [{ color: '#ffd700', t0: 0.46, t1: 0.52 }] }, titles: ['CABO VERDE AIRLINES', '#003f87', 700], mark: { logo: ['cm-star', '#ffd700'] }, approx: true,
   },
   'Air Niugini': {
     basis: 'Air Niugini: white fuselage, red tail with the yellow bird of paradise, red titles',
-    fin: ['#d71920', '#d71920', 'solid'], body: { engines: W }, titles: ['AIR NIUGINI', '#d71920', 700], mark: { logo: ['feather', '#ffd200', '#ffd200'] }, approx: true,
+    fin: ['#d71920', '#d71920', 'solid'], body: { engines: W }, titles: ['AIR NIUGINI', '#d71920', 700], mark: { logo: ['cm-feather', '#ffd200', '#ffd200'] }, approx: true,
   },
   'Solomon Airlines': simple('Solomon Airlines: white fuselage, blue and green tail, blue titles', 'SOLOMON AIRLINES', '#0051ba', 'IE', '#215b33', 'split'),
   'Copa Airlines': {
     basis: 'Copa: white fuselage, dark-blue tail with the white and light-blue globe, blue titles',
-    fin: ['#003d7c', '#003d7c', 'solid'], body: { engines: W }, titles: ['COPA AIRLINES', '#003d7c', 700], mark: { logo: ['globe', W, '#8db9e6'] }, approx: true,
+    fin: ['#003d7c', '#003d7c', 'solid'], body: { engines: W }, titles: ['COPA AIRLINES', '#003d7c', 700], mark: { logo: ['cm-globe', W, '#8db9e6'] }, approx: true,
   },
   Bahamasair: simple('Bahamasair: white fuselage, aquamarine and yellow tail, dark-blue titles', 'BAHAMASAIR', '#00a9ce', 'UP', '#ffc72c', 'split', '#003a70'),
   'Cayman Airways': simple('Cayman Airways: white fuselage, blue tail with a green sweep (the turtle), blue titles', 'CAYMAN AIRWAYS', '#0b3d91', 'KX', '#2bb673', 'sweep'),
   Corsair: simple('Corsair 2019: white fuselage, dark-blue tail with a turquoise sweep, dark-blue titles', 'CORSAIR', '#0b2d5c', 'SS', '#3cc3dc', 'sweep'),
   'TUI Airways': {
     basis: 'TUI: white fuselage, light-blue tail and engines with the red smile, blue titles',
-    fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['smile', '#d40e14', '#d40e14'] },
+    fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['cm-smile', '#d40e14', '#d40e14'] },
   },
   World2fly: simple('World2fly: white fuselage, pink and blue tail, blue titles', 'WORLD2FLY', '#2b6cd9', 'W2', '#ff4f9a', 'sweep'),
   Iberojet: simple('Iberojet: white fuselage, dark-blue tail with an orange sweep, dark-blue titles', 'IBEROJET', '#1c2b6b', 'E9', '#ff7f41', 'sweep'),
   'Edelweiss Air': {
     basis: 'Edelweiss: white fuselage, red tail with the white edelweiss flower, red engines and titles',
-    fin: ['#e2001a', '#e2001a', 'solid'], body: { engines: '#e2001a' }, titles: ['EDELWEISS', '#e2001a', 700], mark: { logo: ['spark', W, W] }, approx: true,
+    fin: ['#e2001a', '#e2001a', 'solid'], body: { engines: '#e2001a' }, titles: ['EDELWEISS', '#e2001a', 700], mark: { logo: ['cm-spark', W, W] }, approx: true,
   },
   'Discover Airlines': {
     basis: 'Discover Airlines: white fuselage, dark-blue tail with the gold compass, dark-blue engines and titles',
-    fin: ['#0a1f44', '#0a1f44', 'solid'], body: { engines: '#0a1f44' }, titles: ['DISCOVER', '#0a1f44', 700], mark: { logo: ['compass', '#f2a900', W] }, approx: true,
+    fin: ['#0a1f44', '#0a1f44', 'solid'], body: { engines: '#0a1f44' }, titles: ['DISCOVER', '#0a1f44', 700], mark: { logo: ['cm-compass', '#f2a900', W] }, approx: true,
   },
   Marabu: simple('Marabu: white fuselage, turquoise and dark-blue tail, dark-blue titles', 'MARABU', '#00b1b0', 'M', '#1a2b4b', 'split', W),
   Neos: simple('Neos: white fuselage, dark-blue tail with a light-blue sweep, dark-blue engines and titles', 'NEOS', '#003b71', 'NEOS', '#56a0d3', 'sweep'),
   'Norse Atlantic Airways': simple('Norse Atlantic: white fuselage, dark-blue tail with the red longship sail, dark-blue titles', 'NORSE', '#0a2240', 'N0', '#c8102e', 'sweep'),
   'Sunclass Airlines': {
     basis: 'Sunclass: white fuselage, dark-blue tail with the orange sun, dark-blue titles',
-    fin: ['#0b2340', '#f5a623', 'sweep'], body: { engines: '#0b2340' }, titles: ['SUNCLASS', '#0b2340', 700], mark: { logo: ['sun', '#f5a623', '#f5a623'] }, approx: true,
+    fin: ['#0b2340', '#f5a623', 'sweep'], body: { engines: '#0b2340' }, titles: ['SUNCLASS', '#0b2340', 700], mark: { logo: ['cm-sun', '#f5a623', '#f5a623'] }, approx: true,
   },
   SunExpress: {
     basis: 'SunExpress: white fuselage, red tail with the yellow sun, red engines and titles',
-    fin: ['#d4002a', '#f6a800', 'sweep'], body: { engines: '#d4002a' }, titles: ['SUNEXPRESS', '#d4002a', 700], mark: { logo: ['sun', '#f6a800', '#f6a800'] }, approx: true,
+    fin: ['#d4002a', '#f6a800', 'sweep'], body: { engines: '#d4002a' }, titles: ['SUNEXPRESS', '#d4002a', 700], mark: { logo: ['cm-sun', '#f6a800', '#f6a800'] }, approx: true,
   },
   'Enter Air': simple('Enter Air: white fuselage, blue and orange tail, blue titles', 'ENTER AIR', '#004a99', 'E4', '#f58220', 'split'),
   Transavia: simple('Transavia: white fuselage, green tail and engines, green titles', 'TRANSAVIA', '#00c66e', 'HV'),
   easyJet: simple('easyJet: white fuselage, orange tail and engines, orange titles', 'EASYJET', '#ff6600', 'U2'),
   Ryanair: {
     basis: 'Ryanair: white upper fuselage, dark-blue belly and tail, the yellow harp on the fin, dark-blue titles',
-    fin: ['#073590', '#073590', 'solid'], body: { belly: under('#073590'), engines: '#073590' }, titles: ['RYANAIR', '#073590', 700], mark: { logo: ['feather', '#f1c933', '#f1c933'] }, approx: true,
+    fin: ['#073590', '#073590', 'solid'], body: { belly: under('#073590'), engines: '#073590' }, titles: ['RYANAIR', '#073590', 700], mark: { logo: ['cm-feather', '#f1c933', '#f1c933'] }, approx: true,
   },
   Vueling: simple('Vueling: white fuselage, yellow tail and engines, grey titles', 'VUELING', '#ffcc00', 'VY', undefined, 'solid', '#4a4a4a'),
   Volotea: simple('Volotea: white fuselage, red tail and engines, red titles', 'VOLOTEA', '#d4002a', 'V7'),
@@ -457,10 +457,10 @@ export const CLIENT_LIVERIES: Record<string, ClientLiveryRecipe> = {
   flyadeal: simple('flyadeal: white fuselage, violet tail with yellow, violet titles', 'FLYADEAL', '#5c2d91', 'F3', '#ffd200', 'sweep'),
 
   // ---------- v0.16 tour operators (brand colours on white) ----------
-  'TUI UK & Ireland': { basis: 'TUI: white fuselage, light-blue tail and engines with the red smile, blue titles', fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['smile', '#d40e14', '#d40e14'] } },
-  'TUI Nederland': { basis: 'TUI: white fuselage, light-blue tail and engines with the red smile, blue titles', fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['smile', '#d40e14', '#d40e14'] } },
-  'TUI France': { basis: 'TUI: white fuselage, light-blue tail and engines with the red smile, blue titles', fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['smile', '#d40e14', '#d40e14'] } },
-  'TUI Nordic': { basis: 'TUI: white fuselage, light-blue tail and engines with the red smile, blue titles', fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['smile', '#d40e14', '#d40e14'] } },
+  'TUI UK & Ireland': { basis: 'TUI: white fuselage, light-blue tail and engines with the red smile, blue titles', fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['cm-smile', '#d40e14', '#d40e14'] } },
+  'TUI Nederland': { basis: 'TUI: white fuselage, light-blue tail and engines with the red smile, blue titles', fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['cm-smile', '#d40e14', '#d40e14'] } },
+  'TUI France': { basis: 'TUI: white fuselage, light-blue tail and engines with the red smile, blue titles', fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['cm-smile', '#d40e14', '#d40e14'] } },
+  'TUI Nordic': { basis: 'TUI: white fuselage, light-blue tail and engines with the red smile, blue titles', fin: ['#70cbf4', '#70cbf4', 'solid'], body: { engines: '#70cbf4' }, titles: ['TUI', '#092a5e', 700], mark: { logo: ['cm-smile', '#d40e14', '#d40e14'] } },
   'DER Touristik': brand('DER Touristik: red lettering', 'DER TOURISTIK', '#e2001a', 'DER'),
   alltours: brand('alltours: blue and yellow', 'ALLTOURS', '#004a99', 'AT', '#ffd500'),
   'Coral Travel': brand('Coral Travel: turquoise and coral', 'CORAL TRAVEL', '#00a3ad', 'CT', '#ff6f61'),

@@ -6,10 +6,10 @@ import type { CabinLayout, RatingFamily } from '../../data/acmiTypes';
 import type { FlightSched, NetworkState } from '../network/types';
 // v0.19 scheduled routes (engine/network, docs/UPDATE-0.19.md §R).
 export type * from '../network/types';
-import type { LogoId } from '../../data/livery';
+import type { ClientMarkId, LogoId } from '../../data/livery';
 import type { CommercialState } from '../commercial/types';
 
-export type { LogoId };
+export type { ClientMarkId, LogoId };
 
 // ======================================================================
 // Time
@@ -55,8 +55,8 @@ export interface LiveryText {
 }
 
 export interface LiveryLogo {
-  /** 'mono' = monogram of `text` (1–3 letters) in a roundel. */
-  id: LogoId | 'mono';
+  /** 'mono' = monogram of `text` (1–3 letters) in a roundel; 'cm-' marks only in client liveries. */
+  id: LogoId | ClientMarkId | 'mono';
   color: string;
   /** Second tone for two-tone logos; default = color. */
   color2?: string;

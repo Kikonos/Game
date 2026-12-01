@@ -7,7 +7,7 @@
 import type { Livery } from '../../../engine/core/types';
 import { bodyLayers, engineColour, filletTakesBody, finBandPoly, finFilletPoly, finRootPoly, tubeAt } from './bodyPaint';
 import { FONT_FAMILY, textInkEm, textWidthEm } from './fontMetrics';
-import { LOGOS, onColor } from './logos';
+import { logoDef, onColor } from './logos';
 import { glossOf, paintRegions, shadingFromField, shadingOf, type Shading } from './paintModel';
 import { flagUrl } from './flags';
 import { finSecondAreas, type StickerBox } from './stickers';
@@ -256,7 +256,7 @@ function paintDecals(c: Ctx, decals: readonly Decal[], lv: Livery, k: number, fl
           c.textAlign = 'center';
           c.fillText(t, 50, 50 + ((ink.asc - ink.desc) / 2) * fs);
         } else {
-          const def = LOGOS[logo.id] ?? LOGOS.arc;
+          const def = logoDef(logo.id);
           for (const p of def.paths) {
             c.fillStyle = p.tone === 2 ? logo.color2 ?? logo.color : logo.color;
             c.fill(new Path2D(p.d));

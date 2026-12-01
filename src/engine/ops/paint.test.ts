@@ -2,7 +2,7 @@
 
 import { CLIENT_LIVERIES } from '../../data/clientLiveries';
 import { describe, expect, it } from 'vitest';
-import { LOGO_IDS, MAX_STICKERS, WHITE_LIVERY } from '../../data/livery';
+import { CLIENT_MARK_IDS, LEGACY_LOGOS, LOGO_IDS, MAX_STICKERS, WHITE_LIVERY } from '../../data/livery';
 import { acceptOffer, feasibility } from '../contracts';
 import { newGame, offer, run } from '../contracts/testkit';
 import { DAY } from '../core/time';
@@ -110,7 +110,7 @@ describe('client liveries', () => {
       const dec = clientLivery(c, 'decals');
       expect(dec).toMatchObject({ primary: '#ffffff', plain: true });
       // a tail mark: a logo of the set or lettering
-      expect(dec.logo ? dec.logo.id === 'mono' || LOGO_IDS.includes(dec.logo.id as never) : dec.code?.text !== undefined, c.name).toBe(true);
+      expect(dec.logo ? dec.logo.id === 'mono' || LOGO_IDS.includes(dec.logo.id as never) || CLIENT_MARK_IDS.includes(dec.logo.id as never) : dec.code?.text !== undefined, c.name).toBe(true);
     }
     // The same client in another game (other ids) looks the same.
     const h = newGame(4);
@@ -170,9 +170,75 @@ describe('v0.11 client livery recipes', () => {
 });
 
 describe('v0.11 removed marks', () => {
-  it('a saved livery with the orbit logo gets the globe; nothing else changes', () => {
+  it('a saved livery with the orbit logo gets the globe\'s counterpart (v0.26 the meridian); nothing else changes', () => {
     const n = normaliseLivery({ primary: '#123456', secondary: '#abcdef', tail: 'solid', logo: { id: 'orbit' as never, color: '#ffffff' } });
-    expect(n.logo).toEqual({ id: 'globe', color: '#ffffff' });
+    expect(n.logo).toEqual({ id: 'meridian', color: '#ffffff' });
     expect(LOGO_IDS).not.toContain('orbit');
+  });
+});
+
+describe('v0.26 aviation logos', () => {
+  const OLD = Object.keys(LEGACY_LOGOS);
+
+  it('an old save: the company livery and each aircraft\'s own livery wear the new counterpart of every old logo', () => {
+    const g = newGame(3);
+    const ids = Object.keys(g.fleet);
+    const file = JSON.parse(serialize(g));
+    const st = file.state;
+    // the company livery on the first old id, the aircraft cycling through the rest (one save per batch of old ids)
+    for (let k = 0; k < OLD.length; k += ids.length) {
+      const batch = OLD.slice(k, k + ids.length);
+      st.company.livery = { ...st.company.livery, logo: { id: batch[0], color: '#ffffff', color2: '#123456' } };
+      ids.forEach((id, i) => {
+        const old = batch[i % batch.length];
+        st.fleet[id].livery = { custom: { primary: '#0b1f4d', secondary: '#f5c451', tail: 'solid', logo: { id: old, color: '#f5c451' }, stickers: [{ id: 'logo', kind: 'logo', side: 'fin', scale: 1 }] } };
+      });
+      const h = deserialize(JSON.stringify(file));
+      expect(h.company.livery.logo?.id).toBe(LEGACY_LOGOS[batch[0]]);
+      ids.forEach((id, i) => {
+        const ref = h.fleet[id].livery;
+        const old = batch[i % batch.length];
+        expect(typeof ref === 'object' && ref.custom.logo, old).toEqual({ id: LEGACY_LOGOS[old], color: '#f5c451' });
+        // the rest of the livery is untouched
+        expect(typeof ref === 'object' && ref.custom.stickers).toEqual([{ id: 'logo', kind: 'logo', side: 'fin', scale: 1 }]);
+      });
+      // idempotent: a second load changes nothing
+      const again = deserialize(serialize(h));
+      expect(again.company.livery).toEqual(h.company.livery);
+      for (const id of ids) expect(again.fleet[id].livery).toEqual(h.fleet[id].livery);
+    }
+    // every old id was covered
+    expect(new Set(OLD.map((o) => LEGACY_LOGOS[o])).size).toBeGreaterThan(20);
+  });
+
+  it('client paint quoted in an old save keeps its shape as the client mark; recipes are unchanged', () => {
+    const g = newGame(3);
+    const c = Object.values(g.clients).find((x) => { const m = CLIENT_LIVERIES[x.name]?.mark; return !!m && 'logo' in m && m.logo[0] !== 'mono'; })!;
+    const lv = clientLivery(c, 'full');
+    expect(lv.logo?.id.startsWith('cm-')).toBe(true);
+    expect(normaliseLivery(lv)).toEqual(lv);
+    const file = JSON.parse(serialize(g));
+    const o = Object.values(file.state.offers as Record<string, { paint?: { livery: Livery } }>)[0];
+    expect(o).toBeDefined();
+    if (o) {
+      o.paint = { ...(o.paint ?? {}), livery: { ...lv, logo: { id: 'star' as never, color: '#ffffff' } } } as never;
+      const h = deserialize(JSON.stringify(file));
+      const back = Object.values(h.offers).find((x) => x.id === (o as unknown as { id: string }).id);
+      expect(back?.paint?.livery.logo?.id).toBe('cm-star');
+    }
+  });
+
+  it('new game, the company picker and an aircraft\'s custom livery only ever keep a new id', () => {
+    const g = createGame({ name: 'Test Air', code: 'TA', base: 'LIS', seed: 5, livery: { primary: '#0b1f4d', secondary: '#f5c451', tail: 'sweep', logo: { id: 'peaks' as never, color: '#ffffff' } } });
+    expect(g.company.livery.logo?.id).toBe('summit');
+    expect(setCompanyLivery(g, { ...g.company.livery, logo: { id: 'sun' as never, color: '#ffffff' } }).ok).toBe(true);
+    expect(g.company.livery.logo?.id).toBe('sunburst');
+    const id = Object.keys(g.fleet)[0];
+    expect(id).toBeDefined();
+    if (id) {
+      expect(setAircraftLivery(g, id, { custom: { ...g.company.livery, logo: { id: 'kite' as never, color: '#ffffff' } } }).ok).toBe(true);
+      const ref = g.fleet[id].livery;
+      expect(typeof ref === 'object' && ref.custom.logo?.id).toBe('dart');
+    }
   });
 });

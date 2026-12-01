@@ -18,7 +18,7 @@ import { dailyDelivery, loadEtopsFerries, onDeliveryArr, onDeliveryDep } from '.
 import { dailyParking } from './parking';
 import { dailyLeases, onReturnEnd, onReturnStart, repairExitPaint } from './leaseReturn';
 import { dailyMarket, loadMarket, onDelivery, onLeaseEnd, refreshMarket } from './market';
-import { dailyPaint, normaliseLivery } from './paint';
+import { dailyPaint, loadLiveryLogos, normaliseLivery } from './paint';
 import { loadRest, loadRest074, rollRestFor } from '../crew/restPlan';
 import { dailyClientCabin } from './clientCabin';
 import { DAY, monthKey } from '../core/time';
@@ -233,6 +233,8 @@ export const opsModule: SimModule = {
     // v0.24 the sold-flying record behind the 'booked' figure (from the legs an older save still holds).
     loadBooked(g);
     g.company.livery = normaliseLivery(g.company.livery);
+    // v0.26 the new aviation logos: every aircraft's own livery too (an old mark becomes its counterpart; idempotent).
+    loadLiveryLogos(g);
     // v0.10 airframe variants (engines, door layout): a stable one for aircraft from before v0.10.
     loadVariants(g);
     // v0.9 heads (locked by default), then achievements: an older save earns what it has silently (one message each).

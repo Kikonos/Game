@@ -5,24 +5,38 @@
 import type { Livery } from '../engine/core/types';
 import { AIRPORT_BY_CODE } from './airports';
 
+// v0.26 aviation marks (the player: "an airline vibe, not a collection of stickers"): the set the livery editor offers.
 export const LOGO_IDS = [
-  'arc', 'swift', 'globe', 'polaris', 'compass', 'sunrise', 'wave', 'peaks', 'chevrons', 'ribbon', 'kite', 'feather', 'spark', 'prism',
-  // v0.11 simple evocative marks for client liveries (none traced from a real mark)
-  'trefoil', 'ring', 'crown', 'star', 'leaf', 'lotus', 'palm', 'smile', 'sun',
+  'swoosh', 'jetstream', 'meridian', 'northstar', 'windrose', 'horizon', 'surf', 'summit', 'formation', 'windsock', 'dart', 'wings',
+  'jet', 'tailfin', 'propeller', 'roundel', 'coronet', 'starband', 'laurel', 'crane', 'sunwave', 'gull', 'sunburst', 'route',
 ] as const;
 export type LogoId = (typeof LOGO_IDS)[number];
 
 export const LOGO_NAMES: Record<LogoId, string> = {
-  arc: 'Arc', swift: 'Swift', globe: 'Globe', polaris: 'Polaris', compass: 'Compass', sunrise: 'Sunrise', wave: 'Wave', peaks: 'Peaks',
-  chevrons: 'Chevrons', ribbon: 'Ribbon', kite: 'Kite', feather: 'Feather', spark: 'Spark', prism: 'Prism',
-  trefoil: 'Trefoil', ring: 'Ring', crown: 'Crown', star: 'Star', leaf: 'Leaf', lotus: 'Lotus', palm: 'Palm', smile: 'Smile', sun: 'Sun',
+  swoosh: 'Swoosh', jetstream: 'Jetstream', meridian: 'Meridian', northstar: 'North star', windrose: 'Wind rose', horizon: 'Horizon',
+  surf: 'Surf', summit: 'Summit', formation: 'Formation', windsock: 'Windsock', dart: 'Dart', wings: 'Wings', jet: 'Jet',
+  tailfin: 'Tail fin', propeller: 'Propeller', roundel: 'Roundel', coronet: 'Coronet', starband: 'Star ribbon', laurel: 'Laurel',
+  crane: 'Crane', sunwave: 'Seaside', gull: 'Gull', sunburst: 'Sunburst', route: 'Route',
 };
 
-/** Logos a client livery may use (picked by client hash). */
-export const CLIENT_LOGOS: readonly LogoId[] = ['globe', 'compass', 'wave', 'peaks', 'prism', 'arc'];
+/** The v0.5.1–v0.25 marks, kept only for the real clients' liveries (data/clientLiveries.ts: a shamrock, a maple leaf,
+ *  a smile...): never offered in the editor. Prefixed so a player's old id is always told apart from a client mark. */
+export const CLIENT_MARK_IDS = [
+  'cm-arc', 'cm-swift', 'cm-globe', 'cm-polaris', 'cm-compass', 'cm-sunrise', 'cm-wave', 'cm-peaks', 'cm-chevrons', 'cm-ribbon', 'cm-kite',
+  'cm-feather', 'cm-spark', 'cm-prism', 'cm-trefoil', 'cm-ring', 'cm-crown', 'cm-star', 'cm-leaf', 'cm-lotus', 'cm-palm', 'cm-smile', 'cm-sun',
+] as const;
+export type ClientMarkId = (typeof CLIENT_MARK_IDS)[number];
 
-/** v0.11 marks no longer in the set and the one a saved livery gets instead. */
-export const REMOVED_LOGOS: Record<string, LogoId> = { orbit: 'globe' };
+/** v0.26 every mark the player could pick before (and the v0.11 orbit) and its new counterpart of a similar shape. */
+export const LEGACY_LOGOS: Record<string, LogoId> = {
+  arc: 'swoosh', swift: 'jetstream', globe: 'meridian', orbit: 'meridian', polaris: 'northstar', compass: 'windrose', sunrise: 'horizon',
+  wave: 'surf', peaks: 'summit', chevrons: 'formation', ribbon: 'windsock', kite: 'dart', feather: 'wings', spark: 'jet', prism: 'tailfin',
+  trefoil: 'propeller', ring: 'roundel', crown: 'coronet', star: 'starband', leaf: 'laurel', lotus: 'crane', palm: 'sunwave', smile: 'gull',
+  sun: 'sunburst',
+};
+
+/** Logos a generated client livery may use (picked by client hash). */
+export const CLIENT_LOGOS: readonly LogoId[] = ['meridian', 'windrose', 'swoosh', 'tailfin', 'northstar', 'dart', 'gull', 'jetstream'];
 
 /** 16 generic primary/secondary pairs for client liveries. */
 export const CLIENT_PALETTE: readonly [string, string][] = [
