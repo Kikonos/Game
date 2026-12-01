@@ -4,7 +4,7 @@
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { typeOf } from '../core/perf';
 import { DAY, fmtDateTime, fmtDay, fmtTime } from '../core/time';
-import type { CrewMember, GameState, Minute, Pairing } from '../core/types';
+import type { CrewMember, Flight, GameState, Minute, Pairing } from '../core/types';
 import { openDuties, otherTrip } from './check';
 import { LIMIT_NAME } from './outOfHours';
 import { LIMITS, type LegalityIssue } from './rules';
@@ -107,9 +107,8 @@ export function rootReason(g: GameState, issues: LegalityIssue[], c: CrewMember,
     // v0.12.1 the rest before their NEXT trip: name it (BLU1570: 'short of rest before it' read as resting now, while the
     // captain was simply rostered on BLU755 that evening).
     const next = /^Rest before next duty (\d+:\d\d) < (\d+:\d\d)/.exec(rest.text);
-    const q = next && p ? nextTrip(g, c, p) : null;
-    const qf = q ? g.flights[openDuties(g, q)[0]?.flightIds[0] ?? ''] : undefined;
-    if (qf && next) set('rest', `rostered next on ${qf.no} ${city(qf.from)}–${city(qf.to)} (${fmtDay(qf.std)}): only ${next[1]} rest before it, ${next[2]} needed`);
+    const qf = next && p ? nextWork(g, c, p, to) : undefined;
+    if (qf && next) set('rest', `rostered next on ${qf.kind === 'deadhead' ? 'a ticket' : qf.no} ${city(qf.from)}–${city(qf.to)} (${fmtDay(qf.std)}): only ${next[1]} rest before it, ${next[2]} needed`);
     else {
       // Crew round (Nov 2026): plain words, not the rule's shorthand ('short of rest before it (rest 0:25 < 12:00)').
       const m = /^Rest (?:before next duty )?(\d+:\d\d) < (\d+:\d\d)$/.exec(rest.text);
@@ -179,12 +178,24 @@ export function offText(text: string): string {
 }
 
 
-/** v0.12.1 c's next trip after p (the one a short rest after p bites on). */
-function nextTrip(g: GameState, c: CrewMember, p: Pairing): Pairing | null {
-  let best: Pairing | null = null;
+/**
+ * v0.12.1 c's next work after p (what a short rest after p bites on). v0.26 (the Chevron report, CVE845 LXR–JED 5 Jun)
+ * the next duty or ticket after p's release, the tour they are on included: the next trip STARTING after p named the
+ * Tenerife trip of 20 Jun ("only 6:10 rest before it") for a captain whose next duty was on his Jeddah tour that day.
+ */
+function nextWork(g: GameState, c: CrewMember, p: Pairing, after: Minute): Flight | undefined {
+  let best: Flight | undefined;
+  let t = Infinity;
   for (const q of crewIx(g).pairingsOf.get(c.id) ?? []) {
-    if (q.id === p.id || q.status === 'done' || q.status === 'broken' || q.start < p.start) continue;
-    if (!best || q.start < best.start) best = q;
+    if (q.id === p.id || q.status === 'done' || q.status === 'broken') continue;
+    for (const d of openDuties(g, q)) {
+      for (const id of d.deadheadIds) {
+        const tk = g.flights[id];
+        if (tk && tk.status === 'scheduled' && tk.crewIds.includes(c.id) && tk.std >= after && tk.std < t) [best, t] = [tk, tk.std];
+      }
+      const f = g.flights[d.flightIds[0] ?? ''];
+      if (f && d.report >= after && d.report < t) [best, t] = [f, d.report];
+    }
   }
   return best;
 }

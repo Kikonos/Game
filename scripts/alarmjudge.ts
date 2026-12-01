@@ -67,7 +67,8 @@ function judge(text: string, flightId: string, kind: string): Omit<Row, 'n' | 'i
     advanceTo(g, Math.min(end, g.now + 60), new Set());
     if (g.selfCheck) g.selfCheck.pending = [];
     alarmsAfter += takeCrewAlarmRecords(g).filter(mine).length;
-    const y = g.flights[flightId];
+    // (A route's legs are planned again now and then under new ids: the same number, the same day.)
+    const y = g.flights[flightId] ?? Object.values(g.flights).find((z) => z.no === f.no && z.from === f.from && z.kind !== 'deadhead' && Math.abs(z.std - f.std) < 12 * 60);
     if (!y) {
       outcome = 'flight gone';
       break;
@@ -78,7 +79,7 @@ function judge(text: string, flightId: string, kind: string): Omit<Row, 'n' | 'i
     }
     if (y.status !== 'scheduled') {
       const late = (y.atd ?? y.std + y.delay) - y.std;
-      outcome = `flew${late >= 15 ? ` ${Math.round(late / 6) / 10} h late` : ' on time'}${y.subcharter ? ' (sub-charter)' : ''}`;
+      outcome = `flew${late >= 15 ? ` ${Math.round(late / 6) / 10} h late` : ' on time'}`;
       break;
     }
   }

@@ -53,7 +53,7 @@ export function closureTicketsOnLoad(g: GameState): void {
 import { callFromStandby, calledNow, reserveContact } from './standby';
 import { SBY_LABEL } from './calendar';
 import { dayLabel, offDaysHit, takesPublishedOff, v09Stats } from './dayPlan';
-import { boughtNow, buyBackFor, buyBackMode, repayText, type BuyBack } from './buyBack';
+import { boughtNow, buyBackFor, buyBackMode, repayText, withLookAhead, type BuyBack } from './buyBack';
 import { crewAlertKind, LIMIT_NAME, outOfHours, type CrewAlertKind } from './outOfHours';
 import { confirmAlarm, setAlarmHooks, type CheckHooks } from './selfCheck';
 import { syncDuty } from './duties';
@@ -573,6 +573,10 @@ function earlyShort(g: GameState, reroster: boolean): Flight[] {
       }
       const x = ctxOf(g, f.id);
       if (!x || crewableOnTime(g, x)) continue;
+      // v0.26 (the Chevron report: 21 of 46 alarms) only days off stand in the way and the roster buys them back itself
+      // from 72 h before the report (Settings › Buy back days off: automatically): no heads-up days ahead asking the
+      // player to pay for what the game will do. Read again every 6 h: still short inside 72 h, it warns then.
+      if (rosterBuysBack(g, x)) continue;
       out.push(f);
     }
   }
@@ -987,12 +991,14 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
     // v0.12.1 crew already at the departure come first in the story (BLU1570: 'your free captains are in Lisbon' while
     // two pilots sat in Goma): who is there and what holds them back; and whoever only a day off holds back.
     const bbs = buyBackPicks(g, f.id);
-    const here = cands.filter((c) => c.loc === x.dep && c.level === 'illegal' && c.reason && c.crewId !== pick?.crewId && !inTheAir(g, c.crewId) && !bbs.some((y) => y.c.id === c.crewId));
+    // v0.26 (the Chevron report) new hires who join after the trip are not who stands in the way: never listed ("In
+    // Lisbon: Teresa Silva is not joined yet (joins 10 Jul); Diogo Vieira is not joined yet; 9 more" for a 20 Jun trip).
+    const here = cands.filter((c) => c.loc === x.dep && c.level === 'illegal' && c.reason && c.reason.code !== 'joining' && c.crewId !== pick?.crewId && !inTheAir(g, c.crewId) && !bbs.some((y) => y.c.id === c.crewId));
     const hereLine = here.length ? `In ${city(x.dep)}: ${here.slice(0, 2).map((c) => `${c.name} ${isText(c.reason!.text)}`).join('; ')}${here.length > 2 ? `; ${here.length - 2} more` : ''}. ` : '';
     if (bbs.length) {
       const y = bbs[0];
       const mode = buyBackMode(g);
-      why = `${crewName(y.c)} is ${y.here ? `in ${city(x.dep)}` : `in ${city(y.c.loc)}`} and only a day off (${dayLabel(y.bb.worked)}) stands in the way: ${mode === 'auto' && d.report - g.now <= BAL.v09.roster.buyBack.horizonH * 60 ? 'Auto-fix asks them to work it' : 'ask them to work it in Crew Control'} (${usd(y.bb.cost)}, twice a day's pay).${bbs.length > 1 ? ` ${bbs.slice(1).map((z) => crewName(z.c)).join(' and ')} too.` : ''}`;
+      why = `${crewName(y.c)} is ${y.here ? `in ${city(x.dep)}` : `in ${city(y.c.loc)}`} and only a day off (${dayLabel(y.bb.worked)}) stands in the way: ${mode !== 'auto' ? 'ask them to work it in Crew Control' : d.report - g.now <= BAL.v09.roster.buyBack.horizonH * 60 ? 'Auto-fix asks them to work it' : `the roster asks them to work it ${BAL.v09.roster.buyBack.horizonH / 24} days before`} (${usd(y.bb.cost)}, twice a day's pay).${bbs.length > 1 ? ` ${bbs.slice(1).map((z) => crewName(z.c)).join(' and ')} too.` : ''}`;
       terms.push('daysOff');
     } else if (free?.standby && !free.travel) {
       why = `${free.name} is on ${SBY_WORD[free.standby.kind]} at ${city(x.dep)} and can take the ${word[0]} seat: call them in (no overtime).`;
@@ -1063,7 +1069,10 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
     const shut = closedAirport(g, x.dep, Math.max(g.now, f.std), permitOf(g, f));
     // v0.12.1 (Goma) with the event's permit the aircraft may leave, but no airline ticket gets a crew in: the card no
     // longer shows a ride into the closed airport (S1027 BLU1570: 'TAP TP 115 LIS–GOM lands 08:15').
-    const noWayIn = shut ?? closedAirport(g, x.dep, g.now);
+    // v0.26 (the Chevron report, CVE870 KEF–JFK 24 Jun) ... only while it stays closed too late for crew flown in to
+    // land and rest before the report: Keflavík reopening 15 Jun read "no crew can be flown in" for a flight 9 days on.
+    const closedNow = closedAirport(g, x.dep, g.now);
+    const noWayIn = shut ?? (closedNow && closedUntil(closedNow) > (d?.report ?? f.std) - 10 * 60 ? closedNow : null);
     if (shut) {
       why = `${city(x.dep)} is closed (${shut.title}) until ${at(closedUntil(shut), g.now)}: no crew can be flown in or rest there before then. ${f.no} waits for the reopening.`;
       visuals.reach = undefined;
@@ -1670,6 +1679,29 @@ const REST_SHORT = /^Rest (\d+):(\d\d) < (\d+):(\d\d)$/;
  * BLU1396 round: whether the roster can crew every empty seat of the flight as it stands (a candidate who is not
  * illegal, off no published day, per seat), the condition under which Crew Control may point to Auto-fix. Pure.
  */
+/**
+ * v0.26 the company buys days back automatically and the report is beyond the roster's own 72 h: whether the roster's
+ * re-plan, run on a copy as if it were inside them (days bought back whatever the report), crews the flight. Then it
+ * will do so itself nearer the day, and no heads-up asks the player to act now. The game itself is left as it is.
+ */
+function rosterBuysBack(g: GameState, x: Ctx): boolean {
+  if (buyBackMode(g) !== 'auto' || !x.d || x.d.report - g.now <= BAL.v09.roster.buyBack.horizonH * 60) return false;
+  const h = previewCopy(g);
+  const f = h.flights[x.f.id];
+  if (!f) return false;
+  previewing++;
+  try {
+    return isolatePauses(() => {
+      withLookAhead(() => planNow(h, f));
+      return !!h.flights[x.f.id] && !BAD(flightCrewStatus(h, x.f.id, { live: false }).level);
+    });
+  } catch {
+    return false;
+  } finally {
+    previewing--;
+  }
+}
+
 function crewableOnTime(g: GameState, x: Ctx): boolean {
   const { d } = x;
   if (!d) return false;
