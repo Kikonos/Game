@@ -1,3 +1,8 @@
+# STANDING PLAYER PREFERENCES (always apply)
+- Visuals over text: show state with meters, gauges, icons, colour, small charts, motion; short labels; explanations behind '?'. Put this rule in every agent brief.
+- Plain short wording; realism with real companies/numbers; explanations only behind '?'.
+- On a usage-limit stop, resume automatically 1 min after the reset (check-in scheduled for that time).
+
 # CREDITS: user (2026-10-20 05:15Z) allows paid usage credits up to 50% (we can't see the meter; user will turn them off). So keep working through plan limits.
 # PLAYER DECISIONS 2026-10-20: name BLOCK HOURS; home base choice yes; named crew + adjustable auto-roster; REAL company/government names (neutral, no invented wrongdoing); replace old game (no classic link). Recorded at end of docs/acmi/BRIEF.md.
 
@@ -859,3 +864,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 1 Dec 13:40: AUTO-RESUME RULE (player insists): on any usage-limit stop, schedule a check-in 1 min after the stated reset time, and on that check-in resume every stopped agent via SendMessage (ids: rereg afc0dce4d0d5ea130, integrate a154ba7fbe360aa75). Integrate started in parallel; it merges rereg once /home/user/work/v026/REPORT-v26-rereg.md exists (coordinator writes it from rereg's final message).
 - 1 Dec 13:45: player added: relationship must strongly drive haggling (high relation = more amenable, low = less). Added as FIRST item in brief-fix.md (+ note in review-fun).
 - 1 Dec ~14:00: v26-rereg DONE (eb0cedaa); REPORT written so integrate merges it.
+- 1 Dec 14:05: player: haggling must have cool visuals; 'visuals over text' is a standing rule (top of this file, in all briefs). Visual negotiation redesign added to brief-fix.md (after the relationship item).
