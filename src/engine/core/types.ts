@@ -362,6 +362,8 @@ export interface Aircraft {
   typeId: string;
   /** Optional nickname. */
   name?: string;
+  /** v0.26 earlier registrations on our fleet, oldest first (`until`: when the new marks went on). Absent: never re-registered. */
+  exRegs?: { reg: string; until: Minute }[];
   ownership: Ownership;
   builtYear: number;
   /** Total airframe flight hours and cycles. */
@@ -1508,7 +1510,18 @@ export interface MaintenanceEvent {
   homeIds?: string[];
   /** v0.9 round 4: a C-check inducted inside its interval (judged at induction, not at release). */
   onTime?: boolean;
+  /** v0.26 a 'paint' visit that puts new registration marks on (ops/rereg.ts): the marks, and the costs posted when it ends. */
+  rereg?: ReregJob;
 }
+
+/** v0.26 a re-registration: old and new marks, a personalised (out-of-sequence) mark, and the cost lines posted at the end. */
+export interface ReregJob {
+  from: string;
+  to: string;
+  personal: boolean;
+  lines: ReregLine[];
+}
+export interface ReregLine { id: string; label: string; amount: number; cat: LedgerCat }
 
 // ======================================================================
 // Inbox (B3 owns events/decisions; any module may post messages via engine/messages.ts)

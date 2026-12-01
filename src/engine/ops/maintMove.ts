@@ -196,6 +196,8 @@ function applyMove(h: GameState, m0: MaintenanceEvent, start: Minute): ActionRes
   // The same price (a hub's level, the refit agreed) and the original booking date.
   n.cost = keep.cost;
   n.booked = keep.booked ?? n.booked;
+  // v0.26 new registration marks booked with the check move with it.
+  if (keep.rereg) n.rereg = keep.rereg;
   relinkCheckFerries(h, ac.id);
   settle(h);
   return r;

@@ -129,7 +129,7 @@ export function paintQuote(o: Pick<ContractOffer, 'product' | 'paint'>, paint: b
  * (`after` set): the first gap from `after` that fits, ending by `before`. The shop is the home base when it has one,
  * else the paint shop with the least ferry block time. null when nothing fits. Pure.
  */
-export function paintWindow(g: GameState, aircraftId: string, terms: Pick<PaintTerms, 'days'>, before: Minute, after?: Minute, opts: { nextAt?: string } = {}): PaintSlot | null {
+export function paintWindow(g: GameState, aircraftId: string, terms: Pick<PaintTerms, 'days'>, before: Minute, after?: Minute, opts: { nextAt?: string; /** v0.26 work done where the aircraft already stands (new registration marks): a gap at an airport that passes, no ferries. */ inPlace?: (at: string) => boolean } = {}): PaintSlot | null {
   const ac = g.fleet[aircraftId];
   if (!ac || !PAINT_SHOPS.length) return null;
   const turn = typeOf(ac.typeId).turnMin;
@@ -140,6 +140,7 @@ export function paintWindow(g: GameState, aircraftId: string, terms: Pick<PaintT
   const cap = etopsCap(g.company.approvals, ac.typeId);
   /** Best shop between X (free from `free`) and Y (null = open end): least block in + out. */
   const shopFor = (X: string, Y: string | null) => {
+    if (opts.inPlace) return opts.inPlace(X) && (Y === null || Y === X) ? { shop: X, inR: [], outR: [], cost: 0 } : null;
     let best: { shop: string; inR: { from: string; to: string; block: number }[]; outR: { from: string; to: string; block: number }[]; cost: number } | null = null;
     for (const shop of shops) {
       const inR = route(ac.typeId, X, shop, cap);

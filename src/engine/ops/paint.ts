@@ -350,7 +350,8 @@ export function paintStatus(g: GameState, aircraftId: string): PaintStatus {
   const out: PaintStatus = { locked: false };
   if (!ac) return out;
   for (const m of Object.values(g.maintenance)) {
-    if (m.aircraftId !== aircraftId || m.kind !== 'paint' || (m.status !== 'planned' && m.status !== 'inWork')) continue;
+    // v0.26 new registration marks leave the livery as it is.
+    if (m.aircraftId !== aircraftId || m.kind !== 'paint' || m.rereg || (m.status !== 'planned' && m.status !== 'inWork')) continue;
     if (!out.booked || m.start < out.booked.start) out.booked = m;
   }
   const c = ac.paintedFor ? g.contracts[ac.paintedFor] : undefined;
@@ -467,7 +468,7 @@ export function dropPaintForExit(g: GameState, aircraftId: string, from: Minute,
   let n = 0;
   for (const m of Object.values(g.maintenance)) {
     if (m.aircraftId !== aircraftId || m.kind !== 'paint' || m.status !== 'planned') continue;
-    if (m.start >= from || (returning && m.paint?.phase === 'out')) {
+    if (m.start >= from || (returning && (m.paint?.phase === 'out' || !!m.rereg))) {
       dropPaint(g, m);
       n++;
     }
