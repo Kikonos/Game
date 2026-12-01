@@ -866,3 +866,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 1 Dec ~14:00: v26-rereg DONE (eb0cedaa); REPORT written so integrate merges it.
 - 1 Dec 14:05: player: haggling must have cool visuals; 'visuals over text' is a standing rule (top of this file, in all briefs). Visual negotiation redesign added to brief-fix.md (after the relationship item).
 - TODO at release: add CLAUDE.md to the repo (release branch) with the standing player preferences (visuals over text, plain short wording, realism, '?' for explanations), so every future session sees them.
+- 1 Dec 14:08: player report: route LIS-CMN chosen aircraft CS-TTB (757 with J) ignored, CS-TSM/sub-charter used. Lane v26-routeac (agent a8f69a8cc29f4f32a, brief-v26-routeac.md) from v025c; fix stage merges it when REPORT-v26-routeac.md exists.
