@@ -10,6 +10,17 @@ Claude-Session: https://claude.ai/code/session_01RF9bn7dpReK5tAwKUQRQ8G
 (no model names anywhere). Never force-push. Never touch main, claude/contrail-airline-game, v025, v025b or v025c. Do not release. Do not edit src/data/whatsNew.ts except where told.
 
 ## Your job: fix and sign off v026 (worktree /home/user/wt/v026). STATE /home/user/work/v026/STATE-fix.txt. Budget 2 h.
+
+## Player request added after the build (do this FIRST, before the review findings)
+The player: "For the new bargaining system, take into account the current relationship with the airline. If it has a high relationship, they should be more amenable to our haggling, and the opposite should also be true."
+Today src/engine/contracts/negotiation.ts negProfile only nudges room by the discrete level (partner +0.03, trusted +0.02, unhappy -0.03) and patience a little. Make the relationship a real, felt driver, using the client's continuous relation score (not only the level), on every part of the negotiation:
+- room (how far over asking they can go): roughly from about -8 points for a very poor relation to about +10 points for a strong partner, smoothly;
+- patience and the chance to walk away: a strong relation rarely walks after a push and answers with a condition or partway instead; a poor relation walks or goes to a rival much sooner;
+- bold-yes chance and how far "partway" moves toward us: higher with a good relation;
+- the relation dent when a push fails: smaller for partners (they forgive a hard ask), bigger for unhappy clients; a well-judged deal with a high-relation client can even add a little relation;
+- the tells: show the relationship plainly (e.g. "Long-standing partner: will go the extra mile", "They trust us", "Lukewarm", "They are unhappy with us: tread carefully"), never numbers; the "?" explains that relationship matters.
+Keep it deterministic and save compatible. Add tests (same offer, different relation scores: ordered outcomes) and re-run scripts/negbalance.ts split by relation band (poor / neutral / good / partner): report mean gain, loss rate and walk rate per band. Target: smart haggling with a partner averages clearly more (e.g. +10-15 %) with a low loss rate; with an unhappy client even a modest push is risky (loss rate several times higher). No band where pushing is strictly dominant. Mention the change in What's New v0.26.
+
 Inputs: /home/user/work/v026/REPORT-integrate.md and the review findings /home/user/work/v026/REVIEW-*.md. Verify each finding; fix blockers and majors first, with tests; skip only what cannot be done safely and say why.
 Final checks: tsc; FULL vitest; bots 1 & 2 365 --wide --inv, 1 365 --routes --inv --base=MLA (0 errors); 2 365 --det identical; invariants on a copy of the Chevron save 30 days; vite build; Playwright smoke on the three devices. Update What is New v0.26 if fixes change what the player sees.
 Write /home/user/work/v026/FINAL.md (you may write this one file): per item of the player request (bug report items, logos, re-registration, counter-offer) what they will see, findings fixed/not, checks table, open items, and a VERDICT line: "v026 READY" if every check passed, else "v026 NOT READY: <why>". Push v026.
