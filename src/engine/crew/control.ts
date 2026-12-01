@@ -998,7 +998,7 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
     if (bbs.length) {
       const y = bbs[0];
       const mode = buyBackMode(g);
-      why = `${crewName(y.c)} is ${y.here ? `in ${city(x.dep)}` : `in ${city(y.c.loc)}`} and only a day off (${dayLabel(y.bb.worked)}) stands in the way: ${mode !== 'auto' ? 'ask them to work it in Crew Control' : d.report - g.now <= BAL.v09.roster.buyBack.horizonH * 60 ? 'Auto-fix asks them to work it' : `the roster asks them to work it ${BAL.v09.roster.buyBack.horizonH / 24} days before`} (${usd(y.bb.cost)}, twice a day's pay).${bbs.length > 1 ? ` ${bbs.slice(1).map((z) => crewName(z.c)).join(' and ')} too.` : ''}`;
+      why = `${crewName(y.c)} is ${y.here ? `in ${city(x.dep)}` : `in ${city(y.c.loc)}`} and only a day off (${dayLabel(y.bb.worked)}) stands in the way: ${mode !== 'auto' ? 'ask them to work it in Crew Control' : d.report - g.now <= BAL.v09.roster.buyBack.horizonH * 60 ? 'Auto-fix asks them to work it' : g.company.policies.autoRoster ? `the roster asks them ${BAL.v09.roster.buyBack.horizonH / 24} days before, or ask now in Crew Control` : 'ask them to work it in Crew Control'} (${usd(y.bb.cost)}, twice a day's pay).${bbs.length > 1 ? ` ${bbs.slice(1).map((z) => crewName(z.c)).join(' and ')} too.` : ''}`;
       terms.push('daysOff');
     } else if (free?.standby && !free.travel) {
       why = `${free.name} is on ${SBY_WORD[free.standby.kind]} at ${city(x.dep)} and can take the ${word[0]} seat: call them in (no overtime).`;
@@ -1685,7 +1685,7 @@ const REST_SHORT = /^Rest (\d+):(\d\d) < (\d+):(\d\d)$/;
  * will do so itself nearer the day, and no heads-up asks the player to act now. The game itself is left as it is.
  */
 function rosterBuysBack(g: GameState, x: Ctx): boolean {
-  if (buyBackMode(g) !== 'auto' || !x.d || x.d.report - g.now <= BAL.v09.roster.buyBack.horizonH * 60) return false;
+  if (buyBackMode(g) !== 'auto' || !g.company.policies.autoRoster || !x.d || x.d.report - g.now <= BAL.v09.roster.buyBack.horizonH * 60) return false;
   const h = previewCopy(g);
   const f = h.flights[x.f.id];
   if (!f) return false;

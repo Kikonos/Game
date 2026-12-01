@@ -42,7 +42,7 @@ describe('Chevron crew alarms (v0.24.2 report)', () => {
     // (F37020 flies daily: the one of 21 Jun 03:00 UTC.)
     const f = Object.values(g.flights).find((x) => x.no === 'F37020' && x.std === (Date.UTC(2028, 5, 21, 3) - EPOCH_MS) / 60000)!;
     expect(['missing', 'illegal']).toContain(flightCrewStatus(g, f.id, { live: false }).level);
-    expect(crewShortCard(g, f.id)!.why).toMatch(/only a day off .* stands in the way: the roster asks them to work it 3 days before/);
+    expect(crewShortCard(g, f.id)!.why).toMatch(/only a day off .* stands in the way: the roster asks them 3 days before, or ask now in Crew Control/);
     unmark(g, f.id);
     takeCrewAlarmRecords(g);
     escalateShortages(g, { reroster: true });
