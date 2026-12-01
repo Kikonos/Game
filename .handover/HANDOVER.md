@@ -858,3 +858,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 1 Dec ~08:10: v26-logos DONE (6a17b9c8). Running: v26-rereg. Next integrate.
 - 1 Dec 13:40: AUTO-RESUME RULE (player insists): on any usage-limit stop, schedule a check-in 1 min after the stated reset time, and on that check-in resume every stopped agent via SendMessage (ids: rereg afc0dce4d0d5ea130, integrate a154ba7fbe360aa75). Integrate started in parallel; it merges rereg once /home/user/work/v026/REPORT-v26-rereg.md exists (coordinator writes it from rereg's final message).
 - 1 Dec 13:45: player added: relationship must strongly drive haggling (high relation = more amenable, low = less). Added as FIRST item in brief-fix.md (+ note in review-fun).
+- 1 Dec ~14:00: v26-rereg DONE (eb0cedaa); REPORT written so integrate merges it.
