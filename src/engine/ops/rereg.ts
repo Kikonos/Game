@@ -149,7 +149,7 @@ export function reregQuote(g: GameState, aircraftId: string, suffix: string, aft
   if (!ac) return { ...q, why: 'Aircraft not found' };
   const s = cleanRegInput(prefix, suffix, regCountry(g));
   const reg = prefix + s;
-  q.personal = reg !== sequence;
+  q.personal = !!s && reg !== sequence;
   const lessor = ac.ownership.kind === 'dryLeaseIn' ? ac.ownership.lessor : '';
   const lines: ReregLine[] = [
     { id: 'cert', label: `New certificate of registration (${R.name})`, amount: R.cert, cat: 'approvals' },
