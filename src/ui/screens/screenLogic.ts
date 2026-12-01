@@ -526,7 +526,7 @@ export const layoutLabel = (l: string) => (l === 'vip' ? 'VIP' : l);
  */
 export function hangarWord(g: Pick<GameState, 'maintenance'>, ac: Pick<Aircraft, 'maintId' | 'id'>): string {
   const m = ac.maintId ? g.maintenance[ac.maintId] : undefined;
-  return m?.kind === 'refit' ? 'in refit' : m?.kind === 'paint' ? 'in the paint shop' : m?.kind === 'return' ? 'lease return' : m?.kind === 'AOG' ? 'in repair' : 'in check';
+  return m?.kind === 'refit' ? 'in refit' : m?.kind === 'paint' ? (m.rereg ? 'in the hangar' : 'in the paint shop') : m?.kind === 'return' ? 'lease return' : m?.kind === 'AOG' ? 'in repair' : 'in check';
 }
 
 /** 'In refit' from 'in refit'. */

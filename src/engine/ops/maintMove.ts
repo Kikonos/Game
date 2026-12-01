@@ -41,7 +41,7 @@ const when = (t: Minute) => `${fmtDay(t)} ${fmtTime(t)}`;
 export function movableMaint(g: GameState, maintId: string): { ok: boolean; reason: string | null } {
   const m = g.maintenance[maintId];
   if (!m) return { ok: false, reason: 'Not found' };
-  if (m.kind !== 'A' && m.kind !== 'C' && m.kind !== 'refit') return { ok: false, reason: m.kind === 'paint' ? 'Client paint is part of the contract: it moves with the contract only' : m.kind === 'AOG' ? 'An AOG repair can’t move' : 'This hangar visit can’t move' };
+  if (m.kind !== 'A' && m.kind !== 'C' && m.kind !== 'refit') return { ok: false, reason: m.kind === 'paint' && m.rereg ? 'New marks: call them off and book another night' : m.kind === 'paint' ? 'Client paint is part of the contract: it moves with the contract only' : m.kind === 'AOG' ? 'An AOG repair can’t move' : 'This hangar visit can’t move' };
   if (m.status === 'inWork') return { ok: false, reason: `The ${maintWord(m)} is in work: it can’t move now` };
   if (m.status !== 'planned') return { ok: false, reason: `This ${maintWord(m)} is ${m.status}` };
   const firstFerry = (m.ferryIds ?? []).map((id) => g.flights[id]).find((f) => f && f.status !== 'scheduled' && f.status !== 'cancelled');

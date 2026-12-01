@@ -1,0 +1,4 @@
+/* v0.26 re-register an aircraft (ui/modals/ReregModal.tsx; the Fleet card's money row and its New marks row). */
+.fl-actions.fl-money:has(> .btn:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rr-when { padding: 8px 10px; border-radius: 10px; background: rgba(var(--line-rgb), 0.06); align-items: center; }
+.rr-first { align-self: flex-start; }

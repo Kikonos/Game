@@ -157,6 +157,8 @@ export function paintInk(fill: string): string {
 
 /** 'Paint · Saudia' (paint-in), 'Repaint' (strip after full paint), 'Decals off'. */
 export function paintLabel(g: GameState, m: MaintenanceEvent): string {
+  // v0.26 new registration marks (ops/rereg.ts).
+  if (m.rereg) return `New marks ${m.rereg.to}`;
   const c = m.paint ? g.contracts[m.paint.contractId] : undefined;
   if (m.paint?.phase === 'out') return c?.paint?.kind === 'decals' ? 'Decals off' : 'Repaint';
   const client = c ? g.clients[c.clientId]?.name : undefined;

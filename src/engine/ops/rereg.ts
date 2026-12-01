@@ -28,7 +28,7 @@ import { typeOf } from '../core/perf';
 import { DAY, fmtDateTime, fmtDay } from '../core/time';
 import type { ActionResult, Aircraft, GameState, MaintenanceEvent, Minute, ReregJob, ReregLine } from '../core/types';
 import { lockOf } from '../scenario/rules';
-import { checkAirportOk, scheduleCheck } from './maintenance';
+import { cancelCheck, checkAirportOk, scheduleCheck } from './maintenance';
 import { checkRegistration, cleanRegInput, regCountry, regFormat, suggestRegistration } from './registration';
 import { usd } from './util';
 
@@ -223,6 +223,18 @@ export function bookRereg(g: GameState, aircraftId: string, suffix: string, afte
     from = q.slot.end;
   }
   return { ok: false, error: err || 'No ground time fits' };
+}
+
+/** Calls off a booked re-registration while it is planned: its own night in the hangar is released; a check it rides
+ *  on stays booked. Nothing is charged. */
+export function cancelRereg(g: GameState, aircraftId: string): ActionResult {
+  const m = reregOf(g, aircraftId);
+  if (!m?.rereg) return { ok: false, error: 'No new marks booked' };
+  if (m.status !== 'planned') return { ok: false, error: 'The marks are going on now' };
+  const from = m.rereg.from;
+  if (m.kind === 'paint') return cancelCheck(g, m.id);
+  delete m.rereg;
+  return { ok: true, msg: `It stays ${from}` };
 }
 
 /** The end of the night in the hangar: the costs posted, the new mark on, the old one kept in the history. */
