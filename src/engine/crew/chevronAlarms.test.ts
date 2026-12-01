@@ -7,7 +7,8 @@
 //     (joins 10 Jul); Diogo Vieira …; 9 more" for a 20 Jun trip);
 //   - the rest before the NEXT work is named by that work (a ticket Jeddah–Warsaw on 19 Jun, not the Jeddah tour's
 //     first flight on 27 Jun);
-//   - Keflavík reopening on 17 Jun no longer reads "no crew can be flown in" for CVE870 KEF–JFK on 24 Jun.
+//   - Keflavík reopening on 17 Jun no longer reads "no crew can be flown in" for CVE870 KEF–JFK on 24 Jun;
+//   - every card says what to do, with the button that does it (Crew Control on that row; Hire for a real shortage).
 
 import { describe, expect, it } from 'vitest';
 import type { GameState } from '../core/types';
@@ -42,7 +43,10 @@ describe('Chevron crew alarms (v0.24.2 report)', () => {
     // (F37020 flies daily: the one of 21 Jun 03:00 UTC.)
     const f = Object.values(g.flights).find((x) => x.no === 'F37020' && x.std === (Date.UTC(2028, 5, 21, 3) - EPOCH_MS) / 60000)!;
     expect(['missing', 'illegal']).toContain(flightCrewStatus(g, f.id, { live: false }).level);
-    expect(crewShortCard(g, f.id)!.why).toMatch(/only a day off .* stands in the way: the roster asks them 3 days before, or ask now in Crew Control/);
+    const card = crewShortCard(g, f.id)!;
+    expect(card.why).toMatch(/only a day off .* stands in the way: the roster asks them 3 days before, or ask now in Crew Control/);
+    // The button does it: Crew Control opened on the buy-back.
+    expect(card.actions[0]).toMatchObject({ label: 'Buy back a day off', open: { modal: 'crewControl', fix: 'buyBack' } });
     unmark(g, f.id);
     takeCrewAlarmRecords(g);
     escalateShortages(g, { reroster: true });
@@ -73,6 +77,13 @@ describe('Chevron crew alarms (v0.24.2 report)', () => {
     const why = crewShortCard(g, fl(g, 'CVE830', 'TLV').id)!.why;
     expect(why).toMatch(/rostered next on a ticket Jeddah–Warsaw \(.*19 Jun 2028\): only 0:40 rest before it/);
     expect(why).not.toMatch(/27 Jun/);
+  });
+
+  it('CVE830 TLV–LIS: a real shortage says what to do, with the buttons', () => {
+    const g = load();
+    const card = crewShortCard(g, fl(g, 'CVE830', 'TLV').id)!;
+    expect(card.why).toMatch(/Delay or sub-charter it in Crew Control; hire captains if this keeps happening\.$/);
+    expect(card.actions.map((a) => a.label)).toEqual(expect.arrayContaining(['Crew Control', 'Hire']));
   });
 
   it('CVE870 KEF–JFK 24 Jun: Keflavík reopens 17 Jun, so the card no longer says no crew can be flown in', () => {

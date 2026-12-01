@@ -638,7 +638,7 @@ function escalate(g: GameState, reroster: boolean, freeFix: boolean): void {
       pushMessage(g, {
         tone: 'info', cat: 'crew', checked: v.evidence,
         title: `Heads-up: ${card.what} (${fmtDay(f.std)})`,
-        body: `${lateChangeNote(g, f)}${card.why} ${days} days to go: hire, fly someone in on a ticket or a private jet, swap crews, sub-lease the trip or move it. ${hurtProse(card)}.${fl.length > 3 && f === fl[0] ? ` Also ${fl.slice(3, 6).map((y) => y.no).join(', ')}.` : ''}`,
+        body: `${lateChangeNote(g, f)}${card.why} ${days} days to go. ${hurtProse(card)}.${fl.length > 3 && f === fl[0] ? ` Also ${fl.slice(3, 6).map((y) => y.no).join(', ')}.` : ''}`,
         ref: card.subject.ref, problem: card.subject, hurt: { money: card.hurt.money, pax: card.hurt.pax, delayMin: card.hurt.delayMin, level: card.hurt.level },
       });
     }
@@ -938,6 +938,8 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
   const details: string[] = [];
   const terms: ProblemCard['terms'] = [];
   let why = '';
+  let step: { fix: CrewFix; label: string } | null = null;
+  let hire = '';
   const fam = typeOf(ac.typeId).family;
   if (!x.missing.length) {
     // An illegal seat, or a duty too long for one crew.
@@ -1064,6 +1066,24 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
       terms.push('standby');
     }
     if (hereLine && !free?.standby && !offFree) why = `${hereLine}${why}`;
+    // v0.26 (the Chevron report) every card says what to do, with the button that does it (Crew Control opened on that
+    // row): a day off bought back, a standby called in, Auto-fix, a wait for crew flown in; when none of those is in
+    // sight, the shortage is real: move or sub-charter the trip, and hire for the weeks ahead.
+    const gap = cause === 'place' && cm ? (reaches.get(cm.id)?.gapMin ?? 0) : 0;
+    if (bbs.length) step = { fix: 'buyBack', label: 'Buy back a day off' };
+    else if (free?.standby && !free.travel) step = { fix: 'callIn', label: 'Call in standby' };
+    else if (free) {
+      step = { fix: 'autoFix', label: 'Auto-fix' };
+      why += ' Auto-fix places them.';
+    } else if (r?.code === 'daysOff' || offFree) {
+      // (The day-off story says itself when a day can be bought, and what to do before then.)
+    } else if (gap > 0) {
+      step = { fix: 'delay', label: 'Delay until crew arrives' };
+      why += ' Delay it until they land, or sub-charter it, in Crew Control.';
+    } else {
+      why += ` Delay or sub-charter it in Crew Control; hire ${plur} if this keeps happening.`;
+      hire = `${role}:${fam}:1`;
+    }
     // v0.12.1 (review) the departure airport closed by a world event (no permit): nobody is flown in or rests there
     // first (BLU1574's cards offered "rest in Goma first" during the fighting): the leg waits for the reopening.
     const shut = closedAirport(g, x.dep, Math.max(g.now, f.std), permitOf(g, f));
@@ -1090,6 +1110,10 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
       visuals.reach = undefined;
       visuals.minimap = undefined;
     }
+    if (shut || noWayIn) {
+      step = null;
+      hire = '';
+    }
     for (const c of cands.slice(0, 8)) details.push(`${c.name} (${city(c.loc)}): ${c.reason?.text ?? (c.reasons.length ? c.reasons.join('; ') : c.level === 'tight' ? 'legal, close to a limit' : 'legal, free')}`);
   }
   // v0.12.1 (C7) the report and its airport from one source: a duty under way reported at its first airport; the held
@@ -1103,7 +1127,8 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
     subject: { kind: x.missing.length ? 'crewShort' : 'crewIllegal', ref: { kind: 'flight', id: f.id } },
     severity: sev, title: what, what, why, hurt,
     actions: [
-      { id: 'crewControl', label: 'Crew Control', open: { modal: 'crewControl', id: f.id }, primary: true },
+      { id: 'crewControl', label: step?.label ?? 'Crew Control', open: { modal: 'crewControl', id: f.id, ...(step ? { fix: step.fix } : {}) }, primary: true },
+      ...(hire ? [{ id: 'hire', label: 'Hire', open: { modal: 'hire' as const, id: hire } }] : []),
       ...(d ? [{ id: 'adjustCrew', label: 'Adjust crew', open: { modal: 'duty' as const, id: d.id } }] : []),
       // v0.23.1 a short rest or a day over its limit by at most an hour: the roster may show a later report.
       ...logLaterAction(g, f.id),
