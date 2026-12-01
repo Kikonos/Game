@@ -865,3 +865,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 1 Dec 13:45: player added: relationship must strongly drive haggling (high relation = more amenable, low = less). Added as FIRST item in brief-fix.md (+ note in review-fun).
 - 1 Dec ~14:00: v26-rereg DONE (eb0cedaa); REPORT written so integrate merges it.
 - 1 Dec 14:05: player: haggling must have cool visuals; 'visuals over text' is a standing rule (top of this file, in all briefs). Visual negotiation redesign added to brief-fix.md (after the relationship item).
+- TODO at release: add CLAUDE.md to the repo (release branch) with the standing player preferences (visuals over text, plain short wording, realism, '?' for explanations), so every future session sees them.
