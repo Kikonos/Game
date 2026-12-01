@@ -7,6 +7,7 @@ import type { Archetype, GameState, SimEvent } from '../core/types';
 import { dailyContracts, onContractEnd, onContractStart } from './accept';
 import { onFlightArrivedContracts, onMonthContracts } from './billing';
 import { loadClients, seedClients, seedRivals } from './clients';
+import { loadNegotiation } from './negotiation';
 import { dailyOffers, lapseCues, loadCounters, loadStuckOffers, onOfferExpire, onOfferReply, onOfferSpawn, openingOffers, scheduleNextOffer } from './offers';
 import { extendBaseSchedules, relinkPositioning } from './schedule';
 import { dailyRelations, loadRelations, monthlyRelationDrift } from './relations';
@@ -23,6 +24,7 @@ export { feasibility, feasibilityAll, typeMisfit, marketFit, offerRestLine, type
 export { fmtPrice, generateOffer, idleWindows, type IdleWindow, type OfferOpts } from './offers';
 export { maxPax, seatNeedText } from './plan';
 export { counterLift, counterOdds, counterView, type CounterOdds, type CounterView } from './counter';
+export { canCounterAgain, lossRisk, MAX_ROUNDS, moodLabel, moodOf, negOdds, negProfile, proposalRatio, riskLabel, NEG_STYLE_NAME, offerTermOptions, termOptions, termsText, type NegLogEntry, type NegProfile, type NegTerms } from './negotiation';
 export { mghLabel, priceProduct, productValue, rateMultiplier } from './pricing';
 export { generateFlights, planPositioning, relinkPositioning } from './schedule';
 // v0.8 (UPDATE-0.8.md §12).
@@ -128,6 +130,7 @@ export const contractsModule: SimModule = {
     loadPrestige(g);
     loadFilter(g);
     loadCounters(g);
+    loadNegotiation(g);
     loadBodies(g);
     loadNarrowAsks(g);
     loadStuckOffers(g);

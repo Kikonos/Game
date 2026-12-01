@@ -24,9 +24,10 @@ import { DAY, dayIndex, fmtDay, fmtTime, fromUTC, localMinuteOfDay, toDate, toLo
 import type {
   AcRest, ApprovalId, Archetype, BrokerId, Client, ContractOffer, GameState, LegTemplate, Minute, OfferEffects, PaintKind, Product, Requirements, SchedulePattern, SimEvent, WorldEvent,
 } from '../core/types';
-import { acceptOffer, closeOffer, setPrice } from './accept';
+import { closeOffer } from './accept';
 import { callReplyMin, isCallOffer, missedCall, REPLY_MIN } from './call';
-import { answerBy, counterBase, counterOdds, halfwayPrice, leftOf } from './counter';
+import { answerBy } from './counter';
+import { negotiationReply, threatLapse } from './negotiation';
 import { crewChains, feasibility, ulrNeed, type CheckId, type UlrNeed } from './feasibility';
 import { adhocGroupClients, clientPrefix, clientsOf, isMarketClient, isBigClub, isCruiseLine, isDiaspora, isFederation, isGovernment, isMarineCrewing, isPilgrim, ministry, rivalFor } from './clients';
 import * as F from './flavor';
@@ -1821,6 +1822,8 @@ export function onOfferExpire(g: GameState, ev: SimEvent): void {
   // v0.14.1 an expiry moved later after this event was queued (a trip's lead, a won tender): it waits for the new
   // time instead of leaving the offer open for ever (a duplicate is harmless: the offer is closed by then).
   if (g.now < o.expires) return schedule(g, o.expires, 'offer.expire', o.id);
+  // v0.26 a rival's deadline in the negotiation passed: that rival signs.
+  if (threatLapse(g, o)) return;
   // v0.8 a rival bid due at or after expiry takes it now; first refusal: only 30 % go to a rival.
   const b = o.rivalBid;
   const bidder = b && !o.firstRefusal ? g.rivals.find((r) => r.id === b.rivalId && (r.status ?? 'active') === 'active') : undefined;
@@ -1850,66 +1853,16 @@ export function onOfferReply(g: GameState, ev: SimEvent): void {
   if (!o || o.status !== 'countered' || !o.counter || o.counter.result) return;
   const k = o.counter;
   const client = g.clients[o.clientId]?.name ?? 'The client';
-  // The paused clock resumes with the time that was left, but never past the job's first departure (answerBy).
-  // False when no workable time is left: the client takes a rival and the offer closes.
-  const reopen = (): boolean => {
-    o.status = 'open';
-    o.expires = Math.min(g.now + leftOf(o), answerBy(g, o, k.aircraftIds ?? [], k.paint !== false, k.cabin));
-    if (o.expires > g.now + 10) {
-      schedule(g, o.expires, 'offer.expire', o.id);
-      return true;
-    }
-    closeOffer(g, o, 'lost', rivalName(g, o));
-    pushMessage(g, { tone: 'info', cat: 'commercial', title: `${client} went elsewhere: ${o.title}`, body: `They wouldn't take our counter and the job couldn't wait any longer. ${o.lostTo} is flying it.`, ref: { kind: 'offer', id: o.id }, cue: 'counterReply' });
-    return false;
-  };
   // v0.5.1: a counter without the client's paint. Required: half the time they walk; else they want a cut on top.
   const noPaint = !!o.paint && k.paint === false;
   if (noPaint && o.paint!.required && chance(g, BAL.paint.walkAway)) {
-    k.result = 'refused';
+    k.result = 'walked';
     closeOffer(g, o, 'lost', rivalName(g, o));
     pushMessage(g, { tone: 'info', cat: 'commercial', title: `${client} walked away`, body: `They wanted their colours on the aircraft for ${o.title}. ${o.lostTo} took the job.`, ref: { kind: 'offer', id: o.id }, cue: 'counterReply' });
     return;
   }
-  const asking = counterBase(o);
-  const odds = counterOdds(o, k.price / asking, !noPaint);
-  const r = next(g);
-  if (r < odds.accept) {
-    k.result = 'accepted';
-    setPrice(o, noPaint && o.paint!.required ? k.price * (1 - o.paint!.declinePct) : k.price);
-    o.status = 'open';
-    o.expires = Math.max(o.expires, g.now + 1);
-    // v0.12.1 signed as countered: the cabin choice and the extra crew (a client-paid crew lifts the rate as shown).
-    const res = acceptOffer(g, o.id, k.aircraftIds ?? [], { paint: !noPaint, cabin: k.cabin, crewExtra: k.crewExtra, priced: true });
-    if (res.ok) {
-      pushMessage(g, { tone: 'good', cat: 'commercial', title: `Counter accepted: ${o.title}`, body: `${client} agreed to ${fmtPrice(o.product)}${noPaint ? ', without their colours on the aircraft' : ''}. The contract is signed.`, ref: { kind: 'contract', id: res.data!.contractId }, cue: 'counterReply' });
-    } else {
-      closeOffer(g, o, 'lost', rivalName(g, o));
-      pushMessage(g, { tone: 'warn', cat: 'commercial', title: `Deal fell through: ${o.title}`, body: `${client} accepted, but we can no longer fly it (${res.error}). ${o.lostTo} stepped in.`, ref: { kind: 'offer', id: o.id }, cue: 'counterReply' });
-    }
-    return;
-  }
-  if (!reopen()) {
-    k.result = 'refused';
-    return;
-  }
-  const until = `${fmtDay(o.expires)} ${fmtTime(o.expires)} UTC`;
-  if (r < odds.accept + odds.halfway) {
-    k.result = 'halfway';
-    const was = fmtPrice(o.product);
-    k.offer = halfwayPrice(o.product, asking, k.price);
-    setPrice(o, k.offer);
-    pushMessage(g, {
-      tone: 'warn', cat: 'commercial', title: `${client} met us halfway: ${o.title}`,
-      body: `They won't take our counter, but move from ${was} to ${fmtPrice(o.product)}. Accept by ${until}, or let it go.`,
-      ref: { kind: 'offer', id: o.id }, problem: { kind: 'counterExpiry', ref: { kind: 'offer', id: o.id } }, hurt: { money: o.estValue, pax: 0, delayMin: 0, level: 'high' }, cue: 'counterReply',
-    });
-    if (o.urgency === 'urgent') requestPause('urgentOffer');
-    return;
-  }
-  k.result = 'refused';
-  pushMessage(g, { tone: 'info', cat: 'commercial', title: `Counter refused: ${o.title}`, body: `${client} won't move. The asking price of ${fmtPrice(o.product)} stands until ${until}.`, ref: { kind: 'offer', id: o.id }, cue: 'counterReply' });
-  if (o.urgency === 'urgent') requestPause('urgentOffer');
+  // v0.26 the negotiation's answer (contracts/negotiation.ts): yes, partway, a condition, firm, a rival's deadline or a walk.
+  negotiationReply(g, o, noPaint);
 }
 
 /**

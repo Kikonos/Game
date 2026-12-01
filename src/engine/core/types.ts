@@ -8,6 +8,7 @@ import type { FlightSched, NetworkState } from '../network/types';
 export type * from '../network/types';
 import type { ClientMarkId, LogoId } from '../../data/livery';
 import type { CommercialState } from '../commercial/types';
+import type { NegLogEntry, NegTerms } from '../contracts/negotiation';
 
 export type { ClientMarkId, LogoId };
 
@@ -640,12 +641,21 @@ export interface ContractOffer {
   counter?: {
     price: number; at: Minute; replyAt: Minute; aircraftIds?: string[];
     /** v0.5.2: 'halfway' = the client met us halfway (`offer`, now the price on the table). */
-    result?: 'accepted' | 'refused' | 'halfway';
+    result?: 'accepted' | 'refused' | 'halfway' | 'condition' | 'threat' | 'walked';
     /** v0.5.1: paint on (default) or off. */ paint?: boolean;
     /** v0.5.2: expiry minutes left when sent (the clock is paused while the counter is pending), and the client's halfway price. */
     left?: number; offer?: number;
     /** v0.12.1 the cabin choice and the client-paid extra crew sent with the counter. */
     cabin?: boolean; crewExtra?: CrewExtra;
+    // ---------- v0.26 negotiation (contracts/negotiation.ts). load: round ??= 1, base ??= the asking price, table ??= halfway ----------
+    /** Our proposal's round (1–3), the round-one asking price every round compares against, and the terms we traded. */
+    round?: number; base?: number; terms?: NegTerms;
+    /** The offer's own terms before any round (applyTerms starts from them). */
+    orig?: { mgh?: number; pos?: boolean; cancel: [number, number][] };
+    /** The client's proposal on the table (their price and terms are then on the offer: a signing takes them as final). */
+    theirs?: { price: number; terms?: NegTerms }; table?: boolean;
+    /** The client's mood 0–1, the rounds so far, a rival's name that signs at the deadline, and a bold ask taken. */
+    mood?: number; log?: NegLogEntry[]; threat?: string; bold?: boolean;
   };
   status: OfferStatus;
   /** Map pin airport. */
