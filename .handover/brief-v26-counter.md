@@ -25,4 +25,4 @@ Tests for each outcome type, determinism, save/load mid-negotiation. Screenshots
 Checks: tsc, tests, bots 1,2 365 --wide --inv 0 errors, --det seed 2 identical, invariants on the Chevron save 30 days.
 
 ## Final report
-End with a short report: branch, head commit, pushed yes/no, each item done with what the player sees, items not done and why, checks run and results, notes. Also write the same report to /home/user/work/v026/REPORT-v26-counter.md.
+End with a short report: branch, head commit, pushed yes/no, each item done with what the player sees, items not done and why, checks run and results, notes. (Return it as your final message; the coordinator saves it.)

@@ -21,4 +21,4 @@ Player: "new logos for the customizing aircraft option. All the ones currently i
 Checks: tsc, vitest for livery/paint/aircraft art, save compatibility on all fixtures (src/engine/fixtures) and the Chevron save, vite build.
 
 ## Final report
-End with a short report: branch, head commit, pushed yes/no, each item done with what the player sees, items not done and why, checks run and results, notes. Also write the same report to /home/user/work/v026/REPORT-v26-logos.md.
+End with a short report: branch, head commit, pushed yes/no, each item done with what the player sees, items not done and why, checks run and results, notes. (Return it as your final message; the coordinator saves it.)

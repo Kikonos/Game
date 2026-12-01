@@ -21,4 +21,4 @@ The report holds 48 crew alarms the game filed by itself on v0.24.2 (reports 17-
 Checks: crew suite, bots 1,2 365 --wide --inv, 1 365 --routes --inv --base=MLA (0 errors), crewcheck alarm count before/after on the Chevron save 30 days, --det seed 2 identical.
 
 ## Final report
-End with a short report: branch, head commit, pushed yes/no, each item done with what the player sees, items not done and why, checks run and results, notes. Also write the same report to /home/user/work/v026/REPORT-v26-crew.md.
+End with a short report: branch, head commit, pushed yes/no, each item done with what the player sees, items not done and why, checks run and results, notes. (Return it as your final message; the coordinator saves it.)

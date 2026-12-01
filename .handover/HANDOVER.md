@@ -853,3 +853,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 30 Nov 20:05: NEW REQUEST v0.26 (see PLAN-v026.md). Player authorised shipping to main. Lanes running as Agents (Workflow tool off).
 - 30 Nov 20:42: v26-counter DONE (9c70a847). Running: v26-bugs, v26-crew. Next: v26-logos, v26-rereg.
 - 1 Dec 07:01: usage limit paused lanes overnight; resumed v26-bugs + v26-crew via SendMessage (work saved on branches + STATE). Queue: logos, rereg, integrate/review/fix/release. Check-ins re-arm; on a limit, schedule next check-in just after reset.
+- 1 Dec 07:30: v26-crew DONE (de49844d). v26-logos launched. v26-bugs finishing. All briefs (integrate/review-engine|ui|fun/fix) in .handover/brief-*.md + /home/user/work/v026/.

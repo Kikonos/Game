@@ -22,4 +22,4 @@ Items:
 Checks: tsc, tests for each, bots 1,2 365 --wide --inv 0 errors, --det seed 2 identical, invariants on the Chevron save 30 days, Playwright shots for 1, 2, 4, 5 on iPad/iPhone/Mac into /home/user/work/v026/shots/v26-bugs/.
 
 ## Final report
-End with a short report: branch, head commit, pushed yes/no, each item done with what the player sees, items not done and why, checks run and results, notes. Also write the same report to /home/user/work/v026/REPORT-v26-bugs.md.
+End with a short report: branch, head commit, pushed yes/no, each item done with what the player sees, items not done and why, checks run and results, notes. (Return it as your final message; the coordinator saves it.)

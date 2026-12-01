@@ -1,0 +1,17 @@
+
+You work on BLOCK HOURS, a realistic browser ACMI/charter airline sim with scheduled routes (Vite 6, React 19, strict TS, vitest; deterministic engine: no Date.now/Math.random in engine, use the game RNG; money moves ONLY through the ledger; SAVE_VERSION 1 with ??= defaults and onLoad repairs; old saves must keep loading). Live is v0.24.2. Branch v025c (origin/v025c, head 6002f6b1) is the finished, fully checked but not yet released v0.25 (notes: /home/user/wt/notes/.handover/FINAL3-v025.md if present, else git show origin/wip/handover:.handover/FINAL3-v025.md). This round, v0.26, builds on v025c and will be released to main together with v0.25.
+The player (company "Chevron" in the current save) is a working flight attendant; wants realism (real companies, real numbers, real procedures), plain short wording, uncluttered UI, explanations only behind "?" popovers (src/ui/components/Help.tsx). Plays on iPad home-screen PWA (1180x788 touch), iPhone 852x393, Mac 1440x900 (keyboard), Windows.
+Inputs (do not edit): /home/user/work/v026/bugs.json (the player's bug report export from v0.24.2), split into /home/user/work/v026/reports/ (INDEX.txt lists all 67 reports; each NN-id.json = what/expected/context, NN-id.snapshot.lz.txt = the save at the moment of the report, NN-id.jpg = screenshot) and the player's current save /home/user/work/v026/chevron.json (Chevron, 2028). Snapshots and the save load through the engine's deserialize (src/engine/save.ts; it handles the 'lz1:' prefix); copy files before use.
+Tools: bot `npx tsx scripts/acmi-bot.ts <seed> <days> [--wide --inv --routes --det --player --base=X --crewcheck]`; invariants `npx tsx scripts/invariants.ts save <file> <days>`; scripts/crewcheck.ts; scripts/zplay.ts; Playwright (require('playwright'), chromium.launch() with no options; never run playwright install).
+The container restarts every 25–50 minutes: keep your STATE file, commit WIP after each item, push often, and resume from STATE and an existing worktree when present.
+4 CPUs shared with another agent: vitest --maxWorkers=2 on targeted files. Commit messages end with exactly:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RF9bn7dpReK5tAwKUQRQ8G
+(no model names anywhere). Never force-push. Never touch main, claude/contrail-airline-game, v025, v025b or v025c. Do not release. Do not edit src/data/whatsNew.ts except where told.
+
+## Your job: fix and sign off v026 (worktree /home/user/wt/v026). STATE /home/user/work/v026/STATE-fix.txt. Budget 2 h.
+Inputs: /home/user/work/v026/REPORT-integrate.md and the review findings /home/user/work/v026/REVIEW-*.md. Verify each finding; fix blockers and majors first, with tests; skip only what cannot be done safely and say why.
+Final checks: tsc; FULL vitest; bots 1 & 2 365 --wide --inv, 1 365 --routes --inv --base=MLA (0 errors); 2 365 --det identical; invariants on a copy of the Chevron save 30 days; vite build; Playwright smoke on the three devices. Update What is New v0.26 if fixes change what the player sees.
+Write /home/user/work/v026/FINAL.md (you may write this one file): per item of the player request (bug report items, logos, re-registration, counter-offer) what they will see, findings fixed/not, checks table, open items, and a VERDICT line: "v026 READY" if every check passed, else "v026 NOT READY: <why>". Push v026.
+## Final report
+Return your report as your final message (the coordinator saves it). Do not write report files except the ones named here.
