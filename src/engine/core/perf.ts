@@ -1,6 +1,8 @@
 // Aircraft performance and fit: block times, range and tech stops, runway and ETOPS fit,
 // crew complements. Pure functions shared by contracts, crew and ops (DESIGN.md §5.2–5.5).
 
+// v0.26 no fuel or crew-change stop at a Category C airport (only qualified captains may fly there).
+import { isCatC } from '../../data/catC';
 import { ACMI_TYPES, type AcmiType, type CrewFloor } from '../../data/acmiTypes';
 import { AIRPORT_BY_CODE, AIRPORTS, type Airport } from '../../data/airports';
 import { distanceNm, haversine, interpolateGC } from './geo';
@@ -199,7 +201,7 @@ function viaStopsAt(typeId: string, from: string, to: string, proper: boolean): 
   const fits = (a: string, b: string) => runwayFit(typeId, b) !== 'no' && distanceNm(a, b) <= maxSectorNm(typeId, a, b);
   const left0 = distanceNm(from, to);
   // v0.8 never a fuel stop on the ice (no fuel in Antarctica) or in a war zone insurers won't cover.
-  const cands = AIRPORTS.filter((x) => x.code !== from && x.code !== to && (proper ? x.size >= 2 || !!x.enroute : x.size >= 1) && !x.ice && !NO_STOP_COUNTRY.has(x.country) && !SANCTIONED.has(x.country)
+  const cands = AIRPORTS.filter((x) => x.code !== from && x.code !== to && (proper ? x.size >= 2 || !!x.enroute : x.size >= 1) && !x.ice && !isCatC(x.code) && !NO_STOP_COUNTRY.has(x.country) && !SANCTIONED.has(x.country)
     && runwayFit(typeId, x.code) === 'ok' && distanceNm(x.code, to) <= left0 + BACK_NM);
   // A bigger airport breaks near-ties (fuel, handling, hotels for a crew change): HUB_NM per size step.
   const score = (pts: string[]) => {
@@ -406,7 +408,7 @@ function searchRoute(typeId: string, from: string, to: string, cap: number, opts
   if (!AIRPORT_BY_CODE[from] || !AIRPORT_BY_CODE[to] || runwayFit(typeId, from) === 'no' || runwayFit(typeId, to) === 'no') return null;
   const t = typeOf(typeId);
   // Nodes: the start, the stops (proper airports and the en-route fields), the destination last.
-  const stops = AIRPORTS.filter((x) => x.code !== from && x.code !== to && !x.ice && (x.size >= 2 || x.enroute) && !NO_TECH_STOP.has(x.code) && !opts.noStop.has(x.country) && runwayFit(typeId, x.code) === 'ok');
+  const stops = AIRPORTS.filter((x) => x.code !== from && x.code !== to && !x.ice && !isCatC(x.code) && (x.size >= 2 || x.enroute) && !NO_TECH_STOP.has(x.code) && !opts.noStop.has(x.country) && runwayFit(typeId, x.code) === 'ok');
   const N: Airport[] = [AIRPORT_BY_CODE[from], ...stops, AIRPORT_BY_CODE[to]];
   const n = N.length;
   const T = n - 1;
