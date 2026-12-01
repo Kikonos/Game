@@ -6,8 +6,9 @@
 import { clientVoice } from '../../data/clientVoice';
 import { BAL } from '../core/balance';
 import { prestigeRelationX } from './prestige';
-import { seedRisk } from './payRisk';
+import { retunePay, seedRisk } from './payRisk';
 import { pushMessage } from '../core/messages';
+import { schedule } from '../core/queue';
 import { DAY, fmtDay, fmtMonth, monthKey } from '../core/time';
 import { clamp } from '../core/util';
 import type { Client, ClientKind, ClientLevel, Contract, GameState, Minute, ProblemRef } from '../core/types';
@@ -438,6 +439,7 @@ export function statsV08(g: GameState): NonNullable<GameState['stats']['v08']> {
 
 /** Load (and new game): jobs, first/last job from the contracts in the save; levels and standing without messages. */
 export function loadRelations(g: GameState): void {
+  const retuned = new Set<string>();
   const done = new Map<string, Contract[]>();
   for (const k of Object.values(g.contracts)) if (k.status === 'completed') (done.get(k.clientId) ?? done.set(k.clientId, []).get(k.clientId)!).push(k);
   for (const c of Object.values(g.clients)) {
@@ -448,6 +450,17 @@ export function loadRelations(g: GameState): void {
     c.log ??= [];
     c.level ??= levelFor(g, c, undefined);
     seedRisk(c);
+    // v0.26 fewer late payers: a client on the v0.25 behaviour pays as a new one does.
+    if (retunePay(c)) retuned.add(c.id);
+  }
+  // ... and its open invoices come in no later than its new latest (never before tomorrow): once, with the retune.
+  for (const r of g.finance.receivables) {
+    const c = retuned.has(r.clientId) ? g.clients[r.clientId] : undefined;
+    if (!c || r.paid !== null) continue;
+    const latest = Math.max(g.now + DAY, r.due + c.lateDays[1] * DAY);
+    if (r.payAt <= latest) continue;
+    r.payAt = latest;
+    schedule(g, r.payAt, 'payment', r.id);
   }
   // v0.24 the clients met in an older save: from what it holds (the first job or the first relation change when known).
   // Once only (a save from this version keeps its own record).

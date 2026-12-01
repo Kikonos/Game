@@ -7,7 +7,8 @@ import { dryAnchor } from '../ops/dryLease';
 import type { ChainShape } from '../crew/duties';
 import { flightsOf, liveFlightsOf } from '../core/entities';
 import { BAL } from '../core/balance';
-import { blockMinutes, etopsRoute, NO_STOP_COUNTRY, planSector, reportMinutes, TECH_STOP_MIN, typeOf, withinEtops } from '../core/perf';
+import { AIRPORT_BY_CODE } from '../../data/airports';
+import { blockMinutes, etopsRoute, NO_STOP_COUNTRY, planSector, reportMinutes, runwayFit, TECH_STOP_MIN, typeOf, usableRangeNm, withinEtops } from '../core/perf';
 import { DAY, dayIndex, dayStart, localOffset, monthKey, monthStart, toLocal } from '../core/time';
 import { hash } from '../core/util';
 import { curfewOk, curfewShift, shutLocal, zoneDiffs } from '../core/curfew';
@@ -56,7 +57,15 @@ export const isRerouted = (legs: readonly Hop[]) => rerouted.has(legs);
 export function route(typeId: string, from: string, to: string, cap = Infinity, day = Infinity): Hop[] | null {
   if (from === to) return [];
   const p = planSector(typeId, from, to);
-  if (!p.ok) return null;
+  if (!p.ok) {
+    // v0.26 (player: "Honiara: no route to position the aircraft (range or runway)") a ferry further than two fuel
+    // stops (Lisbon–Honiara on a 737) is flown as real delivery flights are: ferry days hopping airport to airport,
+    // each leg within a crew's day and the ETOPS cap. A runway at either end the type cannot use still has no route.
+    if (p.reason !== 'range') return null;
+    const far = etopsRoute(typeId, from, to, cap, { maxBlock: Math.min(day, BAL.delivery.dayBlockMax), noStop: NO_STOP_COUNTRY }, 'far');
+    if (far) rerouted.add(far);
+    return far;
+  }
   const within = cap === Infinity || p.legs.every((l) => withinEtops(typeId, l.from, l.to, cap));
   // v0.12.1 `day` (schedule.ts emptyDay): a leg longer than one crew's day of empty flying is split at a crew-change
   // stop and flown as ferry days (a night stop between), as a delivery is; kept as it was when no such way exists.
@@ -84,7 +93,27 @@ export function route(typeId: string, from: string, to: string, cap = Infinity, 
 
 /** v0.11 why route() found nothing: 'etops' when only the ETOPS cap stands in the way. Pure. */
 export function noRouteWhy(typeId: string, from: string, to: string, cap: number): 'etops' | 'range' {
-  return planSector(typeId, from, to).ok && cap !== Infinity ? 'etops' : 'range';
+  if (cap === Infinity) return 'range';
+  const p = planSector(typeId, from, to);
+  if (p.ok) return 'etops';
+  // v0.26 a ferry of many days that only the ETOPS cap stops (Lisbon–Honolulu on a twin without an approval).
+  return p.reason === 'range' && etopsRoute(typeId, from, to, Infinity, { maxBlock: BAL.delivery.dayBlockMax, noStop: NO_STOP_COUNTRY }, 'far') ? 'etops' : 'range';
+}
+
+/**
+ * v0.26 (player: "it says they want an A320 size aircraft, but then it says no runway available") why an empty move
+ * has no route, said plainly: the runway at one end, or no fuel stops in reach. Pure.
+ */
+export function noRouteText(typeId: string, from: string, to: string): { line: string; detail: string } {
+  const t = typeOf(typeId);
+  const city = (c: string) => AIRPORT_BY_CODE[c]?.city ?? c;
+  for (const c of [to, from]) {
+    if (runwayFit(typeId, c) !== 'no') continue;
+    const a = AIRPORT_BY_CODE[c];
+    const line = a?.narrow && t.body === 'wide' ? `The ${t.short} cannot land at ${city(c)}: it takes narrowbodies only` : `The ${t.short} cannot use ${city(c)}: runway ${(a?.runwayM ?? 0).toLocaleString('en-US')} m, it needs about ${t.minRunwayM.toLocaleString('en-US')} m`;
+    return { line, detail: c === to ? 'Pick an aircraft that fits the runway, or decline.' : `It is parked at ${city(c)} and cannot leave on this job's dates.` };
+  }
+  return { line: `No way to ferry the ${t.short} from ${city(from)} to ${city(to)}: no fuel stops in its range`, detail: `Each ferry day hops at most ${Math.round(usableRangeNm(typeId)).toLocaleString('en-US')} nm. A longer-range aircraft can make it.` };
 }
 
 export const routeMinutes = (legs: { block: number }[]) => legs.reduce((s, l) => s + l.block, 0) + Math.max(0, legs.length - 1) * TECH_STOP_MIN;

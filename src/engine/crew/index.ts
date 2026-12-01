@@ -1,5 +1,6 @@
 // B2 — Crew & HR. Public API for the UI and other modules.
 
+import { seedAirportQuals } from './airportQual';
 import { dropStaleRestMarks } from './restMarks';
 import { BAL } from '../core/balance';
 import { flightsOf, flightsRev, takeFlightChanges, touchTickets } from '../core/entities';
@@ -803,6 +804,8 @@ export const crewModule: SimModule = {
     g.stats.perCrewRedo = true;
     g.stats.resizeOnLoad = true;
     g.stats.awayOnLoad = true;
+    // v0.26 a new game's pilots start with no Category C airport qualifications (nothing to give them on a reload).
+    (g.stats.v026 ??= {}).catC = true;
     g.stats.planRefund = 0;
     g.stats.ferryRefund = 0;
     g.company.policies.buyBack ??= 'auto';
@@ -842,6 +845,8 @@ export const crewModule: SimModule = {
     repairCutStandby(g);
     // v0.18.1 the flights of the duties flown in the last week (older saves kept only the log line).
     rebuildFlown(g);
+    // v0.26 Category C airports: the pilots who already flew there (or are rostered there) hold the qualification.
+    seedAirportQuals(g);
     // Crew bug round: long standby runs are no longer a morale driver.
     repairStandbyMorale(g);
     // Bug 1108b: no 'days off away' driver; 'Days off' only for a month below the legal minimum ('Day off moved' apart).

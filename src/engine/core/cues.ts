@@ -65,6 +65,15 @@ export function cue(c: Cue, note: CueNote): void {
 /** Cues that give way when the buffer is full. */
 const ROUTINE = new Set<Cue>(['flightDep', 'flightArr', 'message', 'paymentIn', 'monthEnd', 'headDone']);
 
+/**
+ * v0.26 (player: "a conversion class notification ... keeps popping up and glitching out" on Crew › Planning) the
+ * copies previews run on (crew/atomic previewCopy): a message posted on one never chimes or toasts, whoever forgot to
+ * mute (the Planning screen's class-plan warm-up booked its dry-run classes on a copy, a toast each, again each day).
+ */
+const previews = new WeakSet<object>();
+export const markPreview = (g: object): void => void previews.add(g);
+export const isPreview = (g: object): boolean => previews.has(g);
+
 /** Dry runs on copies: cue() is a no-op until the matching unmuteCues (nested previews stack). */
 export function muteCues(): void {
   muted++;

@@ -32,6 +32,7 @@ import { DAY, fmtDay, fmtDayAt } from '../core/time';
 import type { ActionResult, CrewMember, GameState, Minute, Pairing, Role } from '../core/types';
 import { lockOf } from '../scenario/rules';
 import { previewCopy } from './atomic';
+import { isolatePauses } from '../core/pause';
 import { ccqKeeps, classOf, classPhases, classStartFor, conversionClasses, conversionEarliest, conversionPlan, courseOf, dropChoices, ratingsLost, startConversion } from './conversion';
 import { rosterHorizon } from './dayPlan';
 import { crewDays, familyWord, PEAK, workDays } from './forecast';
@@ -699,7 +700,8 @@ function bookOn(h: GameState, family: RatingFamily, classes: { start: Minute; cr
 /** The dry run of these classes on a copy of `g`, summed up (Tried). */
 function dryRun(g: GameState, family: RatingFamily, slots: Slot[], drop: Record<string, RatingFamily>, rosterEnd: Minute, before: Set<string>): Tried {
   const h = previewCopy(g);
-  const run = bookOn(h, family, slots.map((k) => ({ start: k.start, crewIds: k.ids })), drop);
+  // v0.26 no pause requests (or chimes) from the dry run's bookings reach the real game.
+  const run = isolatePauses(() => bookOn(h, family, slots.map((k) => ({ start: k.start, crewIds: k.ids })), drop));
   const classes: Tried['classes'] = [];
   for (const id of run.classIds) {
     const k = h.classes?.[id];

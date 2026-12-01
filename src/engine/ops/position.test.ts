@@ -75,12 +75,14 @@ describe('position refused', () => {
     const g = newGame(3);
     const ac = owned(g);
     expect(quotePosition(g, ac.id, 'LIS', { from: g.now })).toMatchObject({ ok: false, reason: `${ac.reg} is already at Lisbon` });
-    expect(quotePosition(g, ac.id, 'SYD', { from: g.now }).reason).toMatch(/out of range/);
+    // v0.26 further than two fuel stops is flown as ferry days (Lisbon–Sydney); only the ETOPS cap keeps a twin off the Pacific.
+    expect(quotePosition(g, ac.id, 'SYD', { from: g.now }).ok).toBe(true);
+    expect(quotePosition(g, ac.id, 'HNL', { from: g.now }).reason).toBe('No way to Honolulu inside our ETOPS approval');
     const wide = addAircraft(g, 'b77w');
     const short = AIRPORTS.find((x) => runwayFit(wide.typeId, x.code) === 'no' && !x.enroute)!;
     expect(quotePosition(g, wide.id, short.code, { from: g.now }).reason).toMatch(/^The runway at .+ is too short for the /);
     expect(quotePosition(g, ac.id, 'ZZZ', { from: g.now }).reason).toBe('Unknown airport');
-    expect(positionAircraft(g, ac.id, 'SYD', { from: g.now }).ok).toBe(false);
+    expect(positionAircraft(g, ac.id, 'HNL', { from: g.now }).ok).toBe(false);
     expect(liveFlightsOf(g, ac.id)).toEqual([]);
   });
 

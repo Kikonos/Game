@@ -98,8 +98,10 @@ describe('v0.15.1 a client never gets an extra rotation offered while the aircra
     for (let i = 0; i < 30; i++) {
       g.decisions.length = 0;
       if (!changeRequestFor(g, c)) continue;
+      // (v0.26 the draws moved with the payment odds: a request can also come as a note with no card to answer.)
+      const d = g.decisions.find((x) => x.kind === 'changeRequest');
+      if (!d) continue;
       asked++;
-      const d = g.decisions.find((x) => x.kind === 'changeRequest')!;
       const std = Number(d.data!.std);
       expect(std >= mx.end || std + 8 * H <= mx.start).toBe(true);
       expect(resolveDecision(g, d.id, 'accept').ok).toBe(true);

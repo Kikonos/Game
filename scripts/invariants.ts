@@ -33,6 +33,7 @@
 //   REPLAN_MAX times in 24 h.
 
 import { readFileSync } from 'node:fs';
+import { isCatC } from '../src/data/catC';
 import { DAY, fmtDateTime } from '../src/engine/core/time';
 import { cabinMinimum, crewInPaxSeats, etopsNeeded, reportMinutes, typeOf } from '../src/engine/core/perf';
 import type { GameState, Minute, Role } from '../src/engine/core/types';
@@ -72,6 +73,8 @@ interface FlightRec {
   reducedCabin?: number;
   /** Operating crew without the type rating when the leg was first seen flown. */
   unrated?: string[];
+  /** v0.26 captains on it without the Category C airport qualification (data/catC.ts). */
+  unqualified?: string[];
   /** v0.19.4 diverted en route: the destination it was dispatched to (the ETOPS check is on the dispatched sector). */
   planned?: string;
   /** Player bot round: minutes it left after its schedule (an unforeseen delay). */
@@ -323,6 +326,7 @@ export function createChecker(opts: CheckerOpts = {}) {
           // Player bot round: how late it left against its schedule (an unforeseen delay).
           late: Math.max(0, (f.atd ?? f.std) - (f.schedStd ?? f.std)),
           unrated: f.kind !== 'deadhead' && f.aircraftId && g.fleet[f.aircraftId] ? f.crewIds.filter((id) => g.crew[id] && !g.crew[id].ratings.includes(typeOf(g.fleet[f.aircraftId!].typeId).family)) : [],
+          unqualified: f.kind !== 'deadhead' && (isCatC(f.from) || isCatC(f.to)) ? f.crewIds.filter((id) => g.crew[id]?.role === 'CPT' && [f.from, f.to].some((x) => isCatC(x) && !(g.crew[id].airports ?? []).includes(x))) : [],
         });
         for (const id of new Set([...f.crewIds, ...(f.riders ?? [])])) if (g.crew[id] || crew.has(id)) (g.crew[id] ? hist(g, id) : crew.get(id)!).flights.push(f.id);
         // v0.14.1 (OPS-1) our aircraft never leaves or lands inside a night curfew (a leg that left late may use the
@@ -532,6 +536,7 @@ export function createChecker(opts: CheckerOpts = {}) {
         if (a && b.atd < a.ata) err('crew-twice', b.atd, `${h.name}: ${b.no} left ${fmtDateTime(b.atd)} before ${a.no} landed ${fmtDateTime(a.ata)}`);
         // Unavailable windows.
         for (const bl of h.blocks.values()) if (b.atd >= bl.from && b.atd < bl.to && bl.why !== 'joining' && !(bl.why === 'sick' && b.kind === 'deadhead') && !((bl.why === 'sick' || bl.why === 'leave') && b.to === h.base && (b.kind === 'deadhead' || b.riders.includes(h.id))) && !(bl.why === 'leave' && b.leaveTrip)) err('blocked', b.atd, `${h.name} flew ${b.no} ${fmtDateTime(b.atd)} while ${bl.why} (${fmtDateTime(bl.from)}–${fmtDateTime(bl.to)})`);
+        if (b.unqualified?.includes(h.id)) err('rating', b.atd, `${h.name} commanded ${b.no} ${b.from}–${b.to} without the Category C airport qualification`);
         if (b.unrated?.includes(h.id)) {
           const typeId = typeOfAc.get(b.aircraftId ?? '') ?? 'a320ceo';
           err('rating', b.atd, `${h.name} operated ${b.no} on ${typeOf(typeId).short} without the ${typeOf(typeId).family} rating`);

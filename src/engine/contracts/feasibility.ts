@@ -16,7 +16,7 @@ import { minRest, tzDeltaH } from '../crew/rules';
 import { farBase, patternSets, reserveDayCost, reserveRoles } from '../crew/farBase';
 import { crewRev, dhBlock, ticketPrice } from '../crew/timeline';
 import { bestSlip, slipCost, slipDetail, type SlipPlan } from '../crew/slip';
-import { A_CHECK_DAYS, anchorsOf, chainForward, chainsOf, CHARTER_SLACK, DEPLOY_LEAD, gapMoves, longestChains, maxPax, noRouteWhy, programmeOf, route, type Anchor, type ChainLeg, type Programme, type Trip } from './plan';
+import { A_CHECK_DAYS, anchorsOf, chainForward, chainsOf, CHARTER_SLACK, DEPLOY_LEAD, gapMoves, longestChains, maxPax, noRouteText, noRouteWhy, programmeOf, route, type Anchor, type ChainLeg, type Programme, type Trip } from './plan';
 import { etopsCapText, etopsFixText } from '../ops/etops';
 import { afterRefit, cabinAt, cabinFits, cabinOf, fullLoadReq, layoutsOf, refitTip, restAfterRefit, restRefitOptions } from '../ops/cabin';
 import { aircraftGate, APPROVALS, gateApprovals, ratedPilots } from '../ops/company';
@@ -35,6 +35,8 @@ import { checkAirportOk } from '../ops/maintenance';
 import { emptyDay } from './schedule';
 import { brokerCut } from './billing';
 import { curfewOk } from '../core/curfew';
+import { CAT_C_QUAL } from '../../data/catC';
+import { catCCity, catCOfPattern, catCWhy, qualifiedCaptains } from '../crew/airportQual';
 import { pmCostX } from '../ops/pm';
 
 export type CheckId = 'seats' | 'layout' | 'family' | /** v0.8 fix pack */ 'body' | 'range' | 'runway' | 'etops' | 'approvals' | 'availability' | 'maintenance' | 'crew' | 'positioning' | 'lease' | 'paint' | 'restSeats' | /** v0.7.3 */ 'rest'
@@ -149,6 +151,8 @@ interface TripFit {
   noRoute: boolean;
   /** v0.11 only our ETOPS limit stands in the way (a 60-minute way round does not exist). */
   noRouteEtops?: [string, string];
+  /** v0.26 the empty move with no route (from, to), for the plain reason. */
+  noRouteAt?: [string, string];
   blockedNext: Anchor | null;
 }
 
@@ -202,6 +206,7 @@ function fitTrips(g: GameState, ac: Aircraft, o: ContractOffer, prog: Programme)
         const fwd = chainForward(t.id, prev.to, n.from, earliest, cap, day);
         if (!fwd) {
           fit.noRoute = true;
+          fit.noRouteAt = [prev.to, n.from];
           if (noRouteWhy(t.id, prev.to, n.from, cap) === 'etops') fit.noRouteEtops = [prev.to, n.from];
         }
         else {
@@ -566,7 +571,11 @@ export function feasibility(g: GameState, offerId: string, aircraftId: string, o
     const etopsWall = fits.find((f) => f.noRouteEtops);
     // v0.11 no 60-minute (or within-approval) way to get there: said plainly, with what real operators do.
     if (etopsWall) add('positioning', 'no', `No legal way to position it: every routing crosses water more than ${etopsCapText(g, t.id)} from an airport`, etopsFixText(g, t.id, (c) => !!route(t.id, etopsWall.noRouteEtops![0], etopsWall.noRouteEtops![1], c)));
-    else if (noRoute) add('positioning', 'no', 'No route to position the aircraft (range or runway)');
+    else if (noRoute) {
+      const at = fits.find((f) => f.noRouteAt)?.noRouteAt;
+      const why = at ? noRouteText(t.id, at[0], at[1]) : null;
+      add('positioning', 'no', why?.line ?? 'No way to fly the aircraft there', why?.detail);
+    }
     else if (late) {
       const arr = late.lateArrival!;
       const missBy = arr + turn - late.trip.std;
@@ -764,6 +773,16 @@ export function feasibility(g: GameState, offerId: string, aircraftId: string, o
     add('crew', 'warn', `Short of crew: ${what}${first ? ` from ${fmtDay(first)}` : ''}${when}`, 'Hire, or the roster will deadhead crew from other work; sets may run tight.');
   } else if (!rep.crew.setsNeeded && !Object.keys(rep.crew.byRole).length) { if (flyable) add('crew', 'warn', 'Crew capacity not checked yet'); }
   else add('crew', 'ok', `Needs ${rep.crew.setsNeeded} crew set${rep.crew.setsNeeded === 1 ? '' : 's'}, ${rep.crew.setsAvailable >= rep.crew.setsNeeded ? `${rep.crew.setsAvailable} free` : 'enough free in each role'}`);
+  // v0.26 (player, Funchal: "Crew needs qualification to fly there") a Category C airport: only qualified captains fly it.
+  if (flyable) for (const code of catCOfPattern(o.pattern)) {
+    const need = Math.max(1, rep.crew.setsNeeded || 1);
+    const have = qualifiedCaptains(g, code, t.family).length;
+    const city = catCCity(code);
+    const detail = `${city} is a Category C airport (${catCWhy(code)}). A captain needs a briefing and a simulator session for it first: ${CAT_C_QUAL.days} day, ${usd(CAT_C_QUAL.cost)} each. The roster only puts qualified captains on it.`;
+    const more = need + 1 - have;
+    if (have >= need) add('crew', 'ok', `${city}: ${have} captain${have === 1 ? '' : 's'} qualified (Category C)`, detail);
+    else add('crew', 'warn', `Training required: ${city} is a Category C airport`, `${detail} On signing, ${more} captain${more === 1 ? '' : 's'} go to the simulator (${usd(more * CAT_C_QUAL.cost)}); or train them now in Crew › a captain › Train.`);
+  }
   if (far) {
     const n = farRes.length;
     const far12 = dhBlock(far.base, home) > 12 * 60;

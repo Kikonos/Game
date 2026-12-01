@@ -100,7 +100,11 @@ export function rootReason(g: GameState, issues: LegalityIssue[], c: CrewMember,
     const until = s.until !== undefined ? ` until ${fmtDay(s.until)}` : '';
     set(s.code, s.code === 'joining' ? `not joined yet${s.until !== undefined ? ` (joins ${fmtDay(s.until)})` : ''}` : s.code === 'training' ? `in training${until}` : s.code === 'sick' ? `sick${until}` : `on leave${until}`, s.until);
   }
-  if (has('rating')) set('rating', `not rated on the ${p ? typeOf(typeIdOf(g, p)).family : 'type'}`);
+  if (has('rating')) {
+    // v0.26 a Category C airport the captain is not qualified for ('Not qualified for Funchal (Category C airport)').
+    const q = bad.find((i) => i.code === 'rating' && i.text.startsWith('Not qualified for '));
+    set('rating', q && !bad.some((i) => i.code === 'rating' && i.text.startsWith('Not rated')) ? `not qualified for ${q.text.slice('Not qualified for '.length).replace(' (Category C airport)', '')} (a Category C airport: train them in Crew)` : `not rated on the ${p ? typeOf(typeIdOf(g, p)).family : 'type'}`);
+  }
   const rest = has('rest');
   if (rest) {
     const until = c.restUntil > from ? c.restUntil : undefined;

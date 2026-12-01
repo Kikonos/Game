@@ -7,22 +7,23 @@ import { DAY } from '../core/time';
 import { newGame } from './testkit';
 
 describe('payers', () => {
-  it('governments of higher-risk countries are late in at least 70% of 1,000 invoices, 25–90 days', () => {
+  it('governments of higher-risk countries are late in about half of 1,000 invoices, 20–75 days (v0.26)', () => {
     const g = newGame(5);
     // v0.25 by country risk: a low-risk state (the EU, the UK, North America ...) mostly pays on time.
     const gov = Object.values(g.clients).find((c) => c.kind === 'government' && c.risk === 'high')!;
     expect(gov, 'a higher-risk government in the game').toBeDefined();
-    expect(gov.payReliability).toBe(0.2);
+    expect(gov.payReliability).toBe(0.45);
     let late = 0;
     for (let i = 0; i < 1000; i++) {
       const r = invoice(g, { clientId: gov.id, contractId: null, desc: 'Test', amount: 1000, cat: 'charterRevenue', dueDays: 30 });
       const days = (r.payAt - r.due) / DAY;
       if (days > BAL.graceDays) {
         late++;
-        expect(days).toBeGreaterThanOrEqual(25);
-        expect(days).toBeLessThanOrEqual(90);
+        expect(days).toBeGreaterThanOrEqual(20);
+        expect(days).toBeLessThanOrEqual(75);
       }
     }
-    expect(late / 1000).toBeGreaterThanOrEqual(0.7);
+    expect(late / 1000).toBeGreaterThanOrEqual(0.45);
+    expect(late / 1000).toBeLessThanOrEqual(0.65);
   });
 });
