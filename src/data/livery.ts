@@ -16,7 +16,7 @@ export const LOGO_NAMES: Record<LogoId, string> = {
   swoosh: 'Swoosh', jetstream: 'Jetstream', meridian: 'Meridian', northstar: 'North star', windrose: 'Wind rose', horizon: 'Horizon',
   surf: 'Surf', summit: 'Summit', formation: 'Formation', windsock: 'Windsock', dart: 'Dart', wings: 'Wings', jet: 'Jet',
   tailfin: 'Tail fin', propeller: 'Propeller', roundel: 'Roundel', coronet: 'Coronet', starband: 'Star ribbon', laurel: 'Laurel',
-  crane: 'Crane', sunwave: 'Sun and sea', gull: 'Gull', sunburst: 'Sunburst', route: 'Route',
+  crane: 'Crane', sunwave: 'Seaside', gull: 'Gull', sunburst: 'Sunburst', route: 'Route',
 };
 
 /** The v0.5.1–v0.25 marks, kept only for the real clients' liveries (data/clientLiveries.ts: a shamrock, a maple leaf,

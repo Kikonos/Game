@@ -438,9 +438,9 @@ const NEW_DEFS: Record<LogoId, LogoDef['paths']> = {
   ],
   // a dashed great-circle route from a dot to an airliner
   route: [
-    { d: circle(12, 84, 7), tone: 2 },
-    ...[0.12, 0.3, 0.48].map((t0) => ({ d: band(curve((t) => quad([12, 84], [30, 24], [74, 26])(t0 + t * 0.12), 8), () => 5), tone: 2 as const })),
-    { d: poly(xf(PLANE_TOP, [80, 26], 3, 0.42)), tone: 1 },
+    { d: circle(12, 84, 8), tone: 2 },
+    ...[0.12, 0.3, 0.48].map((t0) => ({ d: band(curve((t) => quad([12, 84], [30, 24], [74, 26])(t0 + t * 0.12), 8), () => 6.5), tone: 2 as const })),
+    { d: poly(xf(PLANE_TOP, [77, 27], 3, 0.48)), tone: 1 },
   ],
 };
 

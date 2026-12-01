@@ -1,7 +1,7 @@
 // Dev-only aircraft art gallery (v0.10 raster sprites): /gallery.html?types=a320ceo,b738&livery=redsplit&bg=dark&size=hero
 // See src/ui/components/aircraft/README.md for all parameters.
 //   ?gallery=compare        every type at one scale (real length; &ppm=<CSS px per metre>)
-//   ?gallery=logos[&types=] the 15 logos alone (64/28/14 px), tail badges, and each logo on each type's tail
+//   ?gallery=logos[&types=][&client=1] the 24 logos (client=1: the client marks) alone (64/28/14 px), tail badges, and each logo on each type's tail
 //   ?gallery=clip[&stickers=0]  magenta stickers at scale 3 in the corners (stickers=0: the plain sprites)
 //   ?gallery=editor[&types=] the LiveryEditor sheet with local state (#g-livery-json holds the value)
 //   ?gallery=lod            each type in boxes 60…720 px wide (thumbnails, cards, rows)
@@ -17,7 +17,7 @@ import '../styles/screens.css';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ACMI_TYPES_LIST } from '../data/acmiTypes';
-import { BODY_PRESETS, bodyPreset, LOGO_IDS, type BodyPresetId, type LogoId } from '../data/livery';
+import { BODY_PRESETS, bodyPreset, CLIENT_MARK_IDS, LOGO_IDS, type BodyPresetId, type ClientMarkId, type LogoId } from '../data/livery';
 import type { Livery, StickerPlacement, TailStyle } from '../engine/core/types';
 import { AircraftArt } from '../ui/components/aircraft/AircraftArt';
 import { LOGOS, LogoGlyph } from '../ui/components/aircraft/logos';
@@ -51,7 +51,7 @@ const LIVERIES: Record<string, Livery> = {
     ],
   },
 };
-const LOGO_SET = new Set<string>([...LOGO_IDS, 'mono']);
+const LOGO_SET = new Set<string>([...LOGO_IDS, ...CLIENT_MARK_IDS, 'mono']);
 const BGS: Record<string, string> = { dark: '#111a2c', blue: '#6f8fc4', light: '#eef2f8' };
 const SIZES = ['hero', 'card', 'mini'] as const;
 type Size = (typeof SIZES)[number];
@@ -63,7 +63,7 @@ const liveryKey = q.get('livery') ?? 'blockhours';
 const livery: Livery = (() => {
   const l: Livery = { ...(LIVERIES[liveryKey] ?? LIVERIES.blockhours) };
   const lg = q.get('logo');
-  if (lg && LOGO_SET.has(lg)) l.logo = { id: lg as LogoId | 'mono', color: l.secondary, color2: l.primary, text: 'BH' };
+  if (lg && LOGO_SET.has(lg)) l.logo = { id: lg as LogoId | ClientMarkId | 'mono', color: l.secondary, color2: l.primary, text: 'BH' };
   if (q.get('plain') === '1') l.plain = true;
   const cc = q.get('codecolor'), wt = q.get('weight');
   if (cc || wt) l.code = { ...l.code, color: cc ?? l.code?.color, weight: wt === '500' ? 500 : 700 };
@@ -143,7 +143,7 @@ function Compare() {
 const TONES: [string, string][] = [['#1e4fd8', '#3ee6ff'], ['#d6283c', '#1e293b'], ['#0f9d76', '#f5c451'], ['#7a1f2b', '#e8b04a']];
 
 function LogoSheet() {
-  const ids = [...LOGO_IDS];
+  const ids: (LogoId | ClientMarkId)[] = q.get('client') === '1' ? [...CLIENT_MARK_IDS] : [...LOGO_IDS];
   const tailTypes = list('types') ?? ['a320ceo', 'b77w'];
   return (
     <div>
