@@ -6,7 +6,7 @@ import { FileBadge, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { COUNTRIES } from '../../data/countries';
 import { AIRPORT_BY_CODE } from '../../data/airports';
-import { DAY, fmtDateTime, fmtDay } from '../../engine/core/time';
+import { DAY, fmtDateTime, fmtDay, fmtTime } from '../../engine/core/time';
 import type { Minute } from '../../engine/core/types';
 import { bookRereg, cancelRereg, cleanRegInput, exRegLine, regCountry, reregBlocked, reregHint, reregOf, reregQuote } from '../../engine/ops';
 import { Help } from '../components/Help';
@@ -15,6 +15,8 @@ import { money } from '../format';
 import { store, useGame } from '../store';
 
 const city = (c: string) => AIRPORT_BY_CODE[c]?.city ?? c;
+/** '4 Aug 2028 00:45–10:45' (the end's date only when it is another day). */
+const span = (a: Minute, b: Minute) => `${fmtDateTime(a)}–${Math.floor(a / DAY) === Math.floor(b / DAY) ? fmtTime(b) : fmtDateTime(b)}`;
 
 export function ReregModal({ aircraftId }: { aircraftId: string }) {
   const g = useGame();
@@ -43,7 +45,7 @@ export function ReregModal({ aircraftId }: { aircraftId: string }) {
         </>
       }>
         <div className="col gap-12">
-          <div className="rr-when small">{inCheck ? `During the ${booked.kind}-check at ${city(booked.at)}, done ${fmtDateTime(booked.end)} UTC` : `In the hangar at ${city(booked.at)}, ${fmtDateTime(booked.start)}–${fmtDateTime(booked.end)} UTC`}{booked.status === 'inWork' ? ' · in work' : ''}</div>
+          <div className="rr-when small">{inCheck ? `During the ${booked.kind}-check at ${city(booked.at)}, done ${fmtDateTime(booked.end)} UTC` : `In the hangar at ${city(booked.at)}, ${span(booked.start, booked.end)} UTC`}{booked.status === 'inWork' ? ' · in work' : ''}</div>
           <Lines lines={j.lines} total={total} />
           <div className="small dim">Paid when the new marks go on.</div>
         </div>
@@ -60,7 +62,7 @@ export function ReregModal({ aircraftId }: { aircraftId: string }) {
   const ex = exRegLine(ac);
   const when = q.check
     ? `During the ${q.check.kind}-check at ${city(q.check.at)}, ${fmtDay(q.check.start)}: no extra time out of service`
-    : q.slot ? `${city(q.slot.shop)}, ${fmtDateTime(q.slot.start)}–${fmtDateTime(q.slot.end)} UTC · out of service ${q.hours} h` : '';
+    : q.slot ? `${city(q.slot.shop)}, ${span(q.slot.start, q.slot.end)} UTC · out of service ${q.hours} h` : '';
   const next = q.check ? q.check.end : q.slot?.end;
   return (
     <Modal title={`Re-register ${ac.reg}`} icon={<FileBadge className="accent" />} onClose={close} footer={
