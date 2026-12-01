@@ -52,8 +52,7 @@ describe('Category C airports (v0.26)', () => {
     expect(trainCrew(g, fo.id, 'airport', fo.ratings[0], 'INN').ok).toBe(false);
     expect(trainCrew(g, cpt.id, 'airport', cpt.ratings[0], 'LIS').ok).toBe(false);
     const r = trainCrew(g, cpt.id, 'airport', cpt.ratings[0], 'INN');
-    expect(r.ok).toBe(true);
-    expect(r.msg).toMatch(/Innsbruck qualification/);
+    expect(r.ok && r.msg).toMatch(/Innsbruck qualification/);
     expect(trainCrew(g, cpt.id, 'airport', cpt.ratings[0], 'INN').ok).toBe(false);
     advanceTo(g, dayStart(g.now) + 2 * DAY + 60);
     expect(g.crew[cpt.id].airports).toEqual(['INN']);

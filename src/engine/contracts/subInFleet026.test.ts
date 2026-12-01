@@ -3,7 +3,7 @@
 // end client only hands over the body it flies) covers it: checked here on the rivals' daily requests, many days.
 
 import { describe, expect, it } from 'vitest';
-import { km } from '../core/geo';
+import { distance as km } from '../core/geo';
 import { DAY } from '../core/time';
 import type { ContractOffer } from '../core/types';
 import { clientTakes } from './fleetFit';

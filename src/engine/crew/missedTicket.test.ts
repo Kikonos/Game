@@ -33,7 +33,10 @@ function scenario(): { g: GameState; p: Pairing; fo: string; ticket: Flight; f0:
     for (const p of Object.values(g.pairings).sort((a, b) => a.start - b.start)) {
       const d = g.duties[p.dutyIds[0]];
       const fo = p.slots.find((s) => s.role === 'FO')?.crewId;
-      const group = d.deadheadIds.map((id) => g.flights[id]).find((t) => t && t.kind === 'deadhead' && t.status === 'scheduled' && t.std > g.now + 60 && fo && t.crewIds.includes(fo));
+      const group = d.deadheadIds.map((id) => g.flights[id]).find((t) => t && t.kind === 'deadhead' && t.status === 'scheduled' && t.std > g.now + 60 && fo && t.crewIds.includes(fo)
+        // v0.26 a ticket out from home with her at home (the game's draws moved with the payment odds: the first such trip
+        // was another).
+        && t.from === g.company.homeBase && g.crew[fo].loc === g.company.homeBase);
       if (p.status !== 'planned' || !fo || !group) continue;
       let ticket = group;
       if (group.crewIds.length > 1) {
