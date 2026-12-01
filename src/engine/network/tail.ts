@@ -196,7 +196,7 @@ function bumpable(g: GameState, tailId: string, a: Minute, b: Minute, own: Set<s
     const route = g.network!.routes[f.sched.routeId];
     const rot = route?.rotations.find((r) => r.id === f.sched!.rotId);
     if (!route || !rot || out.some((o) => o.rot === rot)) continue;
-    if (rot.dep <= g.now + TAIL_LOCK_MIN || seriesOf(route, rot)?.tail === tailId) return null;
+    if (rot.dep <= g.now + TAIL_LOCK_MIN || rot.kept || seriesOf(route, rot)?.tail === tailId) return null;
     // No other aircraft of ours: when ours is sub-chartered anyway, the two swap (the other route's is sub-chartered,
     // two weeks or more ahead, for no more than ours costs), so the cabin chosen flies the route that chose it.
     const typeId = seriesOf(route, rot)?.typeId ?? '';
