@@ -16,6 +16,30 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.26',
+    name: 'Your bug report, new logos, re-registration, tougher haggling',
+    features: [
+      'Haggling over an offer now takes up to three rounds. Send a price and, if you like, other terms: more or fewer guaranteed hours, paid positioning, a softer cancellation or a deposit.',
+      'Each client haggles in its own way. Hints show how much room they may have, a client in a rush pays more, and a meter shows how likely you are to lose the deal.',
+      'A client can say yes, meet you partway, say yes with a condition, stand firm, give you a deadline because a rival is waiting, or walk away. Walking away costs some goodwill.',
+      'The livery editor has 24 new airline-style logos, such as Swoosh, Wind rose, Crane and Roundel. Old logos on your company and your aircraft change to a new one.',
+      'Funchal, Innsbruck, Kathmandu, La Paz and Cusco now need a qualified captain. A simulator day costs about $4,000. Offers say when training is needed and signing books it.',
+    ],
+    improvements: [
+      'Far fewer late payers. About 9 in 10 airline invoices are paid on time and very late payment is rare. Offers show the client\'s pay record.',
+      'Positioning further than two fuel stops now flies as ferry days, such as Lisbon to Honiara on a 737. When there is no way, the reason is plain, such as a runway too short.',
+      'Fuel and crew change stops no longer use those five airports.',
+      'Every crew short card now says what to do, and its first button does it, such as Crew Control or Hire.',
+      'No more early heads-up for a trip the roster will crew by itself when it buys back a day off 72 h before.',
+      'A short rest card names the real next duty. New hires who join after the trip are no longer listed.',
+      'An airport closure that ends in time no longer reads as if no crew can be flown in.',
+    ],
+    fixes: [
+      'On iPad the page no longer zooms in on a double tap or a pinch outside the map.',
+      'Planning classes no longer brings the same pop-up and chime again and again. The same message twice now shows once.',
+    ],
+  },
+  {
     version: 'v0.25',
     name: 'Big debug round: crew, routes, offers, immersion',
     features: [
