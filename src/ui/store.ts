@@ -202,6 +202,8 @@ export type ModalSpec =
   | { kind: 'lease'; aircraftId: string; /** v0.7.2 'early': the early-return tab */ tab?: 'renew' | 'early' }
   /** v0.7.2: sell an owned aircraft (quote, blockers, confirm; cancel an agreed sale). */
   | { kind: 'sell'; aircraftId: string }
+  /** v0.26 re-register an aircraft (a new mark, its cost and night in the hangar; a booked one). */
+  | { kind: 'rereg'; aircraftId: string }
   /** v0.16 finance: borrow against an aircraft, sell and lease it back, sell an invoice, open the credit line (ui/modals/FinanceModals.tsx). */
   | { kind: 'financing'; what: 'loan' | 'leaseback' | 'factor' | 'credit'; id?: string }
   /** v0.16.3 one way out of debt (Finance › Get out of debt; ui/modals/FinanceModals.tsx DistressModal). */

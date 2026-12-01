@@ -286,6 +286,23 @@ function FlightDetail({ g, f }: { g: GameState; f: Flight }) {
 /** Paint-shop visit: client, what is painted, dates, cost and who pays; no Reschedule (tied to the contract). */
 function PaintDetail({ g, m }: { g: GameState; m: MaintenanceEvent }) {
   const ac = g.fleet[m.aircraftId];
+  // v0.26 new registration marks: the night in the hangar; its costs and Call off in the Re-register sheet.
+  if (m.rereg) {
+    return (
+      <div className="col gap-12">
+        <KV rows={[
+          ['Aircraft', ac ? `${ac.reg}${ac.name ? ` · ${ac.name}` : ''}` : '—'],
+          ['Work', `New marks ${m.rereg.to} (now ${m.rereg.from})`],
+          ['Hangar', `${m.at} · ${AIRPORT_BY_CODE[m.at]?.city ?? ''}`],
+          ['From', `${fmtDateTime(m.start)} UTC`],
+          ['To', `${fmtDateTime(m.end)} UTC (${durLabel(m.end - m.start)})`],
+          ['Cost', money(m.cost)],
+          ['Status', m.status === 'inWork' ? 'In the hangar' : m.status[0].toUpperCase() + m.status.slice(1)],
+        ]} />
+        {ac && <button className="btn" onClick={() => store.openModal({ kind: 'rereg', aircraftId: ac.id })}>Details</button>}
+      </div>
+    );
+  }
   const c = m.paint ? g.contracts[m.paint.contractId] : undefined;
   const t = c?.paint;
   const client = c ? g.clients[c.clientId]?.name ?? 'Client' : 'Client';

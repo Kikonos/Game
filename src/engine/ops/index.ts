@@ -99,6 +99,7 @@ export { CAUSE_TEXT, etopsRecord, etopsTwin, etopsTwins, joinRelProgramme, leave
 export { aogChance, cancelCheck, checkAirportOk, checkCostOf, checkStatus, checkUsedAt, groundGaps, scheduleCheck, type CheckStatus } from './maintenance';
 export { acquireAircraft, eligibleTypes, marketView, renameAircraft, returnSiteOf, type MarketOfferView } from './market';
 export { checkRegistration, cleanAircraftName, cleanRegInput, NAME_MAX, regCountry, regFormat, suggestRegistration } from './registration';
+export { aircraftByReg, bookRereg, cancelRereg, exRegLine, reregBlocked, reregHint, reregOf, reregQuote, sequenceMark, type ReregQuote } from './rereg';
 export {
   clientCode, clientLivery, clientTitles, liveryOf, normaliseLivery, paintStatus, setAircraftLivery, setCompanyLivery, setFleetLivery, type PaintStatus, type ResolvedLivery,
 } from './paint';

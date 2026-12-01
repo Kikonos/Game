@@ -4,6 +4,7 @@ import { sourceBadge } from './market/marketLogic';
 import type { RatingFamily } from '../../data/acmiTypes';
 import { COST_CATS, REVENUE_CATS, statementTotals } from '../../engine/core/ledger';
 import { problemFor } from '../../engine/problems';
+import { aircraftByReg } from '../../engine/ops/rereg';
 import { DAY, HOUR, fmtDay, joinDays, monthKey, toLocal } from '../../engine/core/time';
 import { mghLabel } from '../../engine/contracts/pricing';
 import { jobDays } from '../../engine/contracts/accept';
@@ -484,7 +485,8 @@ export function liveHook(g: GameState, o: ContractOffer, windows: IdleWindow[]):
   if (!o.hook) return undefined;
   const m = /^(?:Follow-on: |Fits )(\S+?):? /.exec(o.hook);
   if (!m) return o.hook;
-  const ac = Object.values(g.fleet).find((a) => a.reg === m[1]);
+  // v0.26 the text names the mark of then: an aircraft re-registered since is found by its old mark.
+  const ac = aircraftByReg(g, m[1]);
   const at = /free at ([A-Z]{3})/.exec(o.hook)?.[1];
   const w = ac && windows.find((x) => x.aircraftId === ac.id && x.from <= o.start + 2 * DAY && x.to > o.start && (!at || x.at === at));
   if (!ac || !w) return undefined;
@@ -545,7 +547,7 @@ export const layoutLabel = (l: string) => (l === 'vip' ? 'VIP' : l);
  */
 export function hangarWord(g: Pick<GameState, 'maintenance'>, ac: Pick<Aircraft, 'maintId' | 'id'>): string {
   const m = ac.maintId ? g.maintenance[ac.maintId] : undefined;
-  return m?.kind === 'refit' ? 'in refit' : m?.kind === 'paint' ? 'in the paint shop' : m?.kind === 'return' ? 'lease return' : m?.kind === 'AOG' ? 'in repair' : 'in check';
+  return m?.kind === 'refit' ? 'in refit' : m?.kind === 'paint' ? (m.rereg ? 'in the hangar' : 'in the paint shop') : m?.kind === 'return' ? 'lease return' : m?.kind === 'AOG' ? 'in repair' : 'in check';
 }
 
 /** 'In refit' from 'in refit'. */

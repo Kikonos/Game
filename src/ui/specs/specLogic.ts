@@ -17,7 +17,7 @@ import { DAY, fmtDate, yearOf } from '../../engine/core/time';
 import type { AcRest, Cabin, GameState, Livery } from '../../engine/core/types';
 import { restOf, restOfAc, restShort } from '../../engine/crew';
 import { gradeWords, inductionPlan, loiQuote, rating, usesLoi } from '../../engine/leasing';
-import { leaseView, marketView } from '../../engine/ops';
+import { exRegLine, leaseView, marketView } from '../../engine/ops';
 import { insuranceOf } from '../../engine/ops/finance';
 import { recipeLivery } from '../../engine/ops/paint';
 import { mapLivery } from '../map/mapLogic';
@@ -200,7 +200,7 @@ export function specData(g: GameState, subject: SpecSubject): SpecData | null {
     const oc = opCost(g, ac.typeId, ac.builtYear, o.kind === 'dryLeaseIn' ? o.rentPerMonth : null, o.kind === 'dryLeaseIn' ? o.reservesPerFH : null);
     return {
       subject, typeId: ac.typeId, variant: ac.variant, t, cat: AIRCRAFT_BY_ID[t.catalog ?? ac.typeId],
-      title: ac.reg, sub: `${t.name}${variantOf(ac.typeId, ac.variant) ? ` · ${variantOf(ac.typeId, ac.variant)!.label}` : ''}${ac.name ? ` · ${ac.name}` : ''}`,
+      title: ac.reg, sub: `${t.name}${variantOf(ac.typeId, ac.variant) ? ` · ${variantOf(ac.typeId, ac.variant)!.label}` : ''}${ac.name ? ` · ${ac.name}` : ''}${ac.exRegs?.length ? ` · ${exRegLine(ac)}` : ''}`,
       art: { typeId: artFor(ac.typeId, ac.variant), livery: lv.livery, code: lv.code, name: lv.name, reg: ac.reg, acName: ac.name },
       facts, cabin: ac.cabin, presets: cabinPresets(ac.typeId), rest, restSeats, bunks: rest.fc?.cls === 1 || rest.cc?.cls === 1, builtYear: ac.builtYear,
       money: [...moneyRows, ['Running cost', `about ${money(oc.total)} a block hour`]], lessor: o.kind === 'dryLeaseIn' ? lessorOf(g, o.lessorId ?? null, o.lessor) : null,

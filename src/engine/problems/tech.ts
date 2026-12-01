@@ -120,7 +120,7 @@ export function checkClashCard(g: GameState, maintId: string): ProblemCard | nul
   if (!legs.length) return null;
   const rev = legs.filter(isRevenue);
   const k = rev[0]?.contractId ? g.contracts[rev[0].contractId] : undefined;
-  const label = m.kind === 'A' || m.kind === 'C' ? `${m.kind}-check` : m.kind === 'paint' ? 'paint-shop visit' : m.kind === 'refit' ? 'cabin refit' : m.kind === 'return' ? 'return check' : 'maintenance';
+  const label = m.kind === 'A' || m.kind === 'C' ? `${m.kind}-check` : m.kind === 'paint' ? (m.rereg ? 'new marks' : 'paint-shop visit') : m.kind === 'refit' ? 'cabin refit' : m.kind === 'return' ? 'return check' : 'maintenance';
   return {
     subject: { kind: 'checkClash', ref: { kind: 'maint', id: m.id } }, severity: rev.length ? 'red' : 'amber',
     title: `${ac.reg}'s ${label} on ${fmtDay(m.start)} clashes with ${legs.length} flight${legs.length > 1 ? 's' : ''}`,

@@ -16,7 +16,7 @@ import { requestPause } from '../core/pause';
 import { schedule } from '../core/queue';
 import { int, pick, range } from '../core/rng';
 import { DAY, fmtDate, fmtDateTime, fmtDay, fmtDayRel, fmtTime, toDate, fmtDayRange } from '../core/time';
-import type { ActionResult, Aircraft, Cabin, Flight, GameState, MaintenanceEvent, MaintKind, Minute, SimEvent } from '../core/types';
+import type { ActionResult, Aircraft, Cabin, Flight, GameState, MaintenanceEvent, MaintKind, Minute, ReregJob, SimEvent } from '../core/types';
 import { clamp } from '../core/util';
 import { planPositioning } from '../contracts';
 import { crewFree, ticketLead } from '../contracts/schedule';
@@ -26,6 +26,7 @@ import { rerosterFrom } from '../crew';
 import { noteIncident } from './company';
 import { aogDecision } from './events';
 import { onPaintEnd } from './paint';
+import { endRereg } from './rereg';
 import { cancelLegs } from './flights';
 import { bookCCheck } from './cHub';
 import { ageOf, contractOf, isRevenue, stats, usd } from './util';
@@ -253,11 +254,12 @@ export function scheduleCheck(
     /** v0.7.2 an overdue check forced while grounded (allowed on a sold or returning aircraft). */ forced?: boolean;
     /** v0.7.2.2 a booked check moved along the timeline (maintMove.ts): same airport (an older booking stays valid there), no message (the caller posts one). */ moved?: boolean;
     /** r3-fix route flights up to here also leave the aircraft (a hub C-check's ferry home). */ releaseTo?: Minute;
+    /** v0.26 new registration marks painted on where the aircraft stands (rereg.ts books it and posts the message). */ rereg?: { days: number; cost: number; job: ReregJob };
   } = {},
 ): ActionResult<{ maintId: string }> {
   const ac = g.fleet[aircraftId];
   if (!ac) return { ok: false, error: 'Aircraft not found' };
-  const sp = kind === 'paint' ? opts.paint : kind === 'refit' ? opts.refit : kind === 'return' ? opts.leaseReturn : undefined;
+  const sp = kind === 'paint' ? opts.paint ?? opts.rereg : kind === 'refit' ? opts.refit : kind === 'return' ? opts.leaseReturn : undefined;
   const pt = sp;
   if (kind !== 'A' && kind !== 'C' && !pt) return { ok: false, error: 'Only A- and C-checks can be booked' };
   if (ac.status === 'delivering' || ac.status === 'stored' || ac.status === 'leasedOut') return { ok: false, error: `${ac.reg} is not on the AOC` };
@@ -305,6 +307,7 @@ export function scheduleCheck(
     id: nextId(g, 'mx'), aircraftId: ac.id, kind, at, start, end, cost: pt ? pt.cost : checkCostOf(ac, kind as 'A' | 'C', at, g.company.homeBase), status: 'planned', planned: true, ev: 0, booked: g.now, bookedStart: start,
   };
   if (opts.paint && kind === 'paint') m.paint = { phase: opts.paint.phase, contractId: opts.paint.contractId };
+  else if (opts.rereg && kind === 'paint') m.rereg = structuredClone(opts.rereg.job);
   if (opts.refit && kind === 'refit') m.refit = { cabin: { ...opts.refit.cabin }, ...(opts.refit.restSeats !== undefined ? { restSeats: opts.refit.restSeats } : {}) };
   if (opts.leaseReturn && kind === 'return') m.leaseReturn = true;
   if (opts.hub && kind === 'C') {
@@ -336,7 +339,7 @@ export function scheduleCheck(
   schedule(g, start, 'maint.start', m.id, m.ev);
   touchFlights(g);
   if (released.length) netHooks.coverRoutes?.(g, released, ac.reg, start, end);
-  if (pt || opts.moved) return { ok: true, msg: `${kind === 'paint' ? 'Paint shop' : kind === 'refit' ? 'Cabin shop' : 'Return check'} at ${AIRPORT_BY_CODE[at]?.city ?? at}`, data: { maintId: m.id } };
+  if (pt || opts.moved) return { ok: true, msg: `${m.rereg ? 'New marks' : kind === 'paint' ? 'Paint shop' : kind === 'refit' ? 'Cabin shop' : 'Return check'} at ${AIRPORT_BY_CODE[at]?.city ?? at}`, data: { maintId: m.id } };
   // v0.7.2 hub C-checks: cHub.ts posts the one message (with the ferries and tickets).
   if (m.hub) return { ok: true, msg: `C-check at ${m.hub.name}`, data: { maintId: m.id } };
   const where = AIRPORT_BY_CODE[at]?.city ?? at;
@@ -355,9 +358,9 @@ export function missCheck(g: GameState, m: MaintenanceEvent, why: string): void 
   touchFlights(g);
   const ac = g.fleet[m.aircraftId];
   pushMessage(g, {
-    tone: 'warn', cat: 'tech', title: `${m.kind === 'paint' ? 'Paint-shop slot' : m.kind === 'refit' ? 'Cabin refit slot' : m.kind === 'return' ? 'Lease return check' : `${m.kind}-check`} missed: ${ac?.reg ?? m.aircraftId}`,
-    body: `${why}. The check needs a new slot${m.kind === 'A' && g.company.policies.autoMaintenance ? ': operations will re-plan it' : ''}.`, ref: { kind: 'aircraft', id: m.aircraftId },
-    ...cardMeta(m.kind === 'refit' ? refitMissedCard(g, m.id) : ac ? checkCard(g, ac.id) : null),
+    tone: 'warn', cat: 'tech', title: `${m.rereg && m.kind === 'paint' ? `New marks ${m.rereg.to}` : m.kind === 'paint' ? 'Paint-shop slot' : m.kind === 'refit' ? 'Cabin refit slot' : m.kind === 'return' ? 'Lease return check' : `${m.kind}-check`} missed: ${ac?.reg ?? m.aircraftId}`,
+    body: m.rereg && m.kind === 'paint' ? `${why}. It stays ${m.rereg.from}: book the new marks again (nothing was charged).` : `${why}. The check needs a new slot${m.kind === 'A' && g.company.policies.autoMaintenance ? ': operations will re-plan it' : ''}.${m.rereg ? ` The new marks ${m.rereg.to} are called off: book them again.` : ''}`, ref: { kind: 'aircraft', id: m.aircraftId },
+    ...cardMeta(m.rereg ? null : m.kind === 'refit' ? refitMissedCard(g, m.id) : ac ? checkCard(g, ac.id) : null),
   });
 }
 
@@ -366,14 +369,14 @@ export function cancelCheck(g: GameState, maintId: string): ActionResult {
   if (!m) return { ok: false, error: 'Check not found' };
   if (m.status !== 'planned') return { ok: false, error: m.status === 'inWork' ? 'The check is already in work' : 'Not a planned check' };
   if (m.kind === 'AOG') return { ok: false, error: 'An AOG repair cannot be cancelled' };
-  if (m.kind === 'paint') return { ok: false, error: 'Client paint is part of the contract' };
+  if (m.kind === 'paint' && !m.rereg) return { ok: false, error: 'Client paint is part of the contract' };
   if (m.kind === 'return') return { ok: false, error: 'Change the lease choice instead' };
   m.status = 'cancelled';
   m.ev++;
   const ferries = [...(m.ferryIds ?? []), ...(m.homeIds ?? [])].filter((id) => g.flights[id]?.status === 'scheduled');
   if (ferries.length) removeFlights(g, ferries);
   touchFlights(g);
-  return { ok: true, msg: m.kind === 'refit' ? 'Refit cancelled' : `${m.kind}-check cancelled` };
+  return { ok: true, msg: m.rereg && m.kind === 'paint' ? `${m.rereg.to} called off: it stays ${m.rereg.from}` : m.kind === 'refit' ? 'Refit cancelled' : `${m.kind}-check cancelled${m.rereg ? `; it stays ${m.rereg.from}` : ''}` };
 }
 
 /**
@@ -673,8 +676,9 @@ export function onMaintEnd(g: GameState, ev: SimEvent): void {
     return;
   }
   if (m.kind === 'paint') {
-    // v0.5.1: client paint-in / strip (paint.ts: cost, livery, invoice, message).
-    onPaintEnd(g, m);
+    // v0.5.1: client paint-in / strip (paint.ts: cost, livery, invoice, message). v0.26 new registration marks (rereg.ts).
+    if (m.rereg) endRereg(g, m);
+    else onPaintEnd(g, m);
     if (ac && ac.maintId === m.id) ac.maintId = null;
     if (ac && (ac.status === 'maintenance' || ac.status === 'aog')) ac.status = 'available';
     touchFlights(g);
@@ -706,6 +710,8 @@ export function onMaintEnd(g: GameState, ev: SimEvent): void {
   if (ac.maintId === m.id) ac.maintId = null;
   if (ac.status === 'maintenance' || ac.status === 'aog') ac.status = 'available';
   if (m.kind === 'C' && m.restFit) restFitHook?.(g, m);
+  // v0.26 new registration marks put on during the check.
+  if (m.rereg) endRereg(g, m);
   pushMessage(g, {
     tone: m.kind === 'AOG' ? 'good' : 'info', cat: 'tech',
     title: m.kind === 'AOG' || m.kind === 'line' ? `${ac.reg} back in service` : `${m.kind}-check done: ${ac.reg}`,

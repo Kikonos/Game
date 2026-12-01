@@ -641,7 +641,7 @@ export function chipInfo(g: GameState, ac: Aircraft, t: Minute, short?: ShortRow
   if (ac.status === 'aog') return { tone: 'bad', line: `AOG at ${ac.at}`, short: `AOG ${ac.at}` };
   if (ac.status === 'maintenance') {
     const m = ac.maintId ? g.maintenance[ac.maintId] : undefined;
-    if (m?.kind === 'paint') return { tone: 'warn', line: `Paint → ${fmtDayShort(m.end)}`, short: `Paint ${ac.at}` };
+    if (m?.kind === 'paint') return m.rereg ? { tone: 'warn', line: `New marks → ${fmtDayShort(m.end)}`, short: `Marks ${ac.at}` } : { tone: 'warn', line: `Paint → ${fmtDayShort(m.end)}`, short: `Paint ${ac.at}` };
     if (m?.kind === 'refit') return { tone: 'warn', line: `Refit → ${fmtDayShort(m.end)}`, short: `Refit ${m.at}` };
     if (m?.kind === 'return') return { tone: 'warn', line: `Return → ${fmtDayShort(m.end)}`, short: `Return ${m.at}` };
     return { tone: 'warn', line: m ? `${m.kind === 'AOG' ? 'Repair' : m.kind === 'line' ? 'Inspection' : `${m.kind}-check`} → ${fmtDayShort(m.end)}` : `Hangar ${ac.at}`, short: `Hangar ${ac.at}` };
