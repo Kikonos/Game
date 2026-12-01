@@ -23,6 +23,8 @@ function handedOver() {
   const line0 = line(g);
   const cost = subcharterRotation(g, r, rot);
   expect(cost).toBeGreaterThan(0);
+  // v0.26 kept as a sub-charter (as one the player hands over is): the series' chosen aircraft would take it back.
+  rot.kept = g.now;
   return { g, r, rot, cost, cash0, line0 };
 }
 

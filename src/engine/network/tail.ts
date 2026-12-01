@@ -25,8 +25,17 @@ import type { Rotation, Route, RouteSeries } from './types';
 
 /** Inside this many minutes of departure a rotation keeps its aircraft and crew (ops control's day-of-operation lock). */
 export const TAIL_LOCK_MIN = 48 * 60;
-/** A sub-charter is taken back only this many days or more before departure (its cancel fee is 25 % or less). */
+/**
+ * A sub-charter is taken back this many days or more before departure (its cancel fee is 25 % or less); closer in (to
+ * the 48 h lock, fee 50 %) only when it would downgrade business passengers: the cabin they bought comes first.
+ */
 export const SUB_TAKEBACK_DAYS = 7;
+
+/** May a sub-charter of this rotation be taken back now (notice, and the business passengers it cannot seat)? Pure. */
+export function subTakeBackOk(g: GameState, rot: Rotation): boolean {
+  if (!rot.operatedBy || rot.dep <= g.now + TAIL_LOCK_MIN) return false;
+  return rot.dep - g.now >= SUB_TAKEBACK_DAYS * 24 * 60 || jShort(g, rot) > 0;
+}
 
 const seriesOf = (route: Route, rot: Rotation): RouteSeries | undefined => route.series.find((x) => x.id === rot.seriesId) ?? route.series[0];
 const routeWord = (r: Route) => {
@@ -77,7 +86,7 @@ export function subCapJ(g: GameState, rot: Rotation): number {
   return Math.max(0, ...rot.sectors.map((x) => x.capJ));
 }
 
-export type OffTailCode = 'maint' | 'aog' | 'job' | 'route' | 'out' | 'soon' | 'subKept' | 'free';
+export type OffTailCode = 'kept' | 'maint' | 'aog' | 'job' | 'route' | 'out' | 'soon' | 'subKept' | 'free';
 
 export interface OffTail {
   code: OffTailCode;
@@ -100,6 +109,7 @@ export function offTail(g: GameState, route: Route, rot: Rotation): OffTail | nu
   const reg = ac?.reg ?? s.tail;
   const short = jShort(g, rot);
   const out = (code: OffTailCode, why: string): OffTail => ({ code, reg, why, jShort: short });
+  if (rot.kept) return out('kept', `You moved it yourself on ${fmtDay(rot.kept)}: it stays as you set it.`);
   const { a, b } = rotationWindow(g, route, rot);
   if (!usable(ac, a)) return out('out', !ac ? 'It is no longer in the fleet.' : ac.status === 'leasedOut' ? `${reg} is leased out then.` : ac.status === 'stored' ? `${reg} is stored.` : ac.sale ? `${reg} is for sale.` : `${reg} is not delivered yet.`);
   if (ac!.status === 'aog') return out('aog', `${reg} is grounded (AOG) until it is fixed.`);
@@ -123,7 +133,7 @@ export function offTail(g: GameState, route: Route, rot: Rotation): OffTail | nu
     return out('job', `${reg} flies ${c ? `"${c.title}"` : 'another job'} then (${fmtDay(x.std)}).`);
   }
   if (rot.dep <= g.now + TAIL_LOCK_MIN) return out('soon', 'Under 48 h to go: the aircraft and crew stay as planned.');
-  if (rot.operatedBy && noticeBand(g, rot.dep) >= 2) return out('subKept', `Sub-charter booked; under ${SUB_TAKEBACK_DAYS} days to go, taking it back costs more than it saves.`);
+  if (rot.operatedBy && !subTakeBackOk(g, rot)) return out('subKept', `Sub-charter booked; under ${SUB_TAKEBACK_DAYS} days to go, taking it back costs more than it saves.`);
   return out('free', `${reg} is free again: it goes back to it at the next daily plan.`);
 }
 
@@ -218,11 +228,12 @@ export function reclaimTail(g: GameState, route: Route): number {
     const s = seriesOf(route, rot);
     if (!s?.tail || !withTail.includes(s) || rot.status !== 'flights') continue;
     if (rot.dep <= g.now + TAIL_LOCK_MIN || !untouched(g, rot)) continue;
+    if (rot.kept) continue;
     if (rot.aircraftId === s.tail) {
       fitCabin(rot, g.fleet[s.tail]);
       continue;
     }
-    if (rot.operatedBy ? noticeBand(g, rot.dep) >= 2 : !rot.aircraftId || !rot.sectors.every((x) => releasableRouteFlight(g, g.flights[x.flightId!]))) continue;
+    if (rot.operatedBy ? !subTakeBackOk(g, rot) : !rot.aircraftId || !rot.sectors.every((x) => releasableRouteFlight(g, g.flights[x.flightId!]))) continue;
     const tail = g.fleet[s.tail];
     const { a, b } = rotationWindow(g, route, rot);
     if (!usable(tail, a) || tail.status === 'aog' || tail.typeId !== s.typeId) continue;
@@ -268,6 +279,15 @@ export function reclaimTail(g: GameState, route: Route): number {
     g.network.rev = (g.network.rev ?? 0) + 1;
   }
   return n;
+}
+
+/** v0.26 the player moved these flights' rotations by hand (a trip moved, a sub-charter): they stay as set. */
+export function keepRotations(g: GameState, flightIds: string[]): void {
+  for (const id of flightIds) {
+    const f = g.flights[id];
+    const rot = f?.sched ? g.network?.routes[f.sched.routeId]?.rotations.find((x) => x.id === f.sched!.rotId) : undefined;
+    if (rot) rot.kept = g.now;
+  }
 }
 
 /** v0.26 on load: every route's rotations go back to their series' chosen aircraft where it can fly them. */

@@ -45,10 +45,12 @@ describe('v0.26 the series chosen aircraft', () => {
       expect(o.code).not.toBe('free');
       expect(o.why.length).toBeGreaterThan(10);
     }
-    // 4 Aug: CS-TTB flies the evacuation job (N'Djamena–Cairo); 7 Aug: a sub-charter under a week out is kept.
+    // 4 Aug: CS-TTB flies the evacuation job (N'Djamena–Cairo); 8 Sep: LIS–OXB needs it and no other aircraft is free.
+    // The GetJet sub-charters of 7 and 8 Aug (under a week, no business cabin) are taken back: the cabin sold first.
     const codes = left.map((x) => offTail(g, r, x)!.code);
     expect(codes).toContain('job');
-    expect(codes).toContain('subKept');
+    expect(codes).toContain('route');
+    expect(left.every((x) => x.dep < g.now + 3 * DAY || x.dep > g.now + 30 * DAY)).toBe(true);
     // The seats on sale follow CS-TTB's cabin (24J/219Y, not the old 16J/184Y).
     const back = ahead(g, r).filter((x) => x.aircraftId === TTB && x.dep > g.now + 14 * DAY);
     expect(back.every((x) => x.sectors.every((s) => s.capJ === 24 && s.capY === 219))).toBe(true);
@@ -115,6 +117,21 @@ describe('v0.26 the series chosen aircraft', () => {
     g.fleet[last].cabin = { ...g.fleet[last].cabin, j: 12, y: g.fleet[last].cabin.y - 12 };
     const again = candidates(g, r, rot);
     expect(new Set(again.slice(0, 2))).toEqual(new Set([other, last]));
+  });
+
+  it('a rotation the player moved by hand stays where they put it, until the series is saved with its aircraft again', () => {
+    const g = rawState() as GameState;
+    const r0 = cmn(g);
+    const mine = r0.rotations.find((x) => x.status === 'flights' && x.aircraftId === 'a2' && x.dep > g.now + 20 * DAY)!;
+    mine.kept = g.now;
+    const g2 = deserialize(JSON.stringify({ format: 'contrail-acmi-save', meta: {}, state: g }));
+    const r = cmn(g2);
+    const rot = r.rotations.find((x) => x.id === mine.id)!;
+    expect(rot.aircraftId).toBe('a2');
+    expect(offTail(g2, r, rot)?.code).toBe('kept');
+    expect(setSeries(g2, r.id, { ...r.series[0] })).toBeNull();
+    expect(rot.kept).toBeUndefined();
+    expect(rot.aircraftId).toBe(TTB);
   });
 
   it('EU261 Art. 10: a downgrade on a route under 1,500 km refunds 30 % of the fare', () => {

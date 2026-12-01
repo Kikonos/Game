@@ -548,7 +548,11 @@ export function setSeries(g: GameState, routeId: string, series: RouteSeries): s
   // business passengers moved to economy now with their refund).
   if (old && (old.layout === 'all-economy') !== (s.layout === 'all-economy')) setRouteCabin(g, route.id, s.layout === 'all-economy' ? 'all-economy' : 'two-class');
   // v0.26 an aircraft chosen (or changed): its rotations already planned on another go to it where it is free.
-  if (s.tail) reclaimTail(g, route);
+  if (s.tail) {
+    // The player saved the series with its aircraft: rotations moved by hand earlier follow that choice again.
+    for (const r of route.rotations) if (r.seriesId === s.id) delete r.kept;
+    reclaimTail(g, route);
+  }
   touchNet(g);
   return null;
 }

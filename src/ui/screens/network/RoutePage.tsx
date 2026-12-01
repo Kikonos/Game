@@ -1,7 +1,7 @@
 // v0.19 the route page (docs/UPDATE-0.19.md §J.2, §K): a sheet with Overview · Timetable · Sales · Costs. Loads by
 // class, cargo, money per sector and per month with trends, and the controls a route needs (no more).
 
-import { ArrowRightLeft, Ban, BarChart3, Briefcase, CalendarClock, CircleSlash, Clock, Fuel, Handshake, Megaphone, Pencil, Plane, Plus, RefreshCw, Shuffle, Ticket, TrendingUp, TriangleAlert, Utensils, Wrench } from 'lucide-react';
+import { ArrowRightLeft, Ban, BarChart3, Briefcase, CalendarClock, CircleSlash, Clock, Fuel, Handshake, Megaphone, Pencil, Pin, Plane, Plus, RefreshCw, Shuffle, Ticket, TrendingUp, TriangleAlert, Utensils, Wrench } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AIRPORT_BY_CODE } from '../../../data/airports';
 import { ROUTE_STATIONS } from '../../../data/routes';
@@ -147,7 +147,7 @@ function rotActions(g: GameState, r: Route, rot: Rotation) {
   };
 }
 
-const OFF_ICON: Record<OffTailCode, typeof Wrench> = { maint: Wrench, aog: TriangleAlert, job: Briefcase, route: Shuffle, out: Ban, soon: Clock, subKept: Handshake, free: RefreshCw };
+const OFF_ICON: Record<OffTailCode, typeof Wrench> = { kept: Pin, maint: Wrench, aog: TriangleAlert, job: Briefcase, route: Shuffle, out: Ban, soon: Clock, subKept: Handshake, free: RefreshCw };
 
 /** v0.26 a rotation not on its series' chosen aircraft: an icon (why), business seats short, the reason behind "?". */
 function OffTailBadge({ o }: { o: OffTail }) {
@@ -158,7 +158,9 @@ function OffTailBadge({ o }: { o: OffTail }) {
       <Help title={`Not on ${o.reg}`}>
         <p>{o.why}</p>
         {o.jShort ? <p>{o.jShort} business passenger{o.jShort === 1 ? '' : 's'} would fly economy: each is refunded part of the fare (EU261 Art. 10) and given a voucher.</p> : null}
-        <p>It goes back to {o.reg} as soon as {o.reg} is free for it (48 h or more before departure; a sub-charter a week or more before).</p>
+        {o.code === 'kept'
+          ? <p>Choose {o.reg} for the series again (Change) to send it back.</p>
+          : <p>It goes back to {o.reg} as soon as {o.reg} is free for it (48 h or more before departure; a sub-charter a week or more before, or 48 h when it has no business cabin).</p>}
       </Help>
     </span>
   );

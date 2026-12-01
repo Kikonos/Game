@@ -151,5 +151,10 @@ export function subcharter(g: GameState, flightIds: string[], expectCost?: numbe
   const legs = q.flightIds.map((id) => g.flights[id]);
   const out: { hit?: SubHit } = {};
   const n = subcharterLegs(g, legs, q.rivalId, q.cost, out);
+  // v0.26 a route rotation sub-chartered by hand stays so (the series' chosen aircraft does not take it back).
+  for (const f of legs) {
+    const rot = f?.sched ? g.network?.routes[f.sched.routeId]?.rotations.find((x) => x.id === f.sched!.rotId) : undefined;
+    if (rot) rot.kept = g.now;
+  }
   return { ok: true, msg: `${q.rivalName} flies ${n} leg${n === 1 ? '' : 's'} for us.${noticeText(g, legs[0], out.hit)}`, data: { legs: n, cost: q.cost, rivalName: q.rivalName } };
 }
