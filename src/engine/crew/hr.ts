@@ -191,6 +191,8 @@ export function trainCrew(g: GameState, crewId: string, kind: TrainingKind, fami
     if (c.role !== 'CPT') return { ok: false, error: 'Only captains need an airport qualification' };
     if (airportQualified(c, airport)) return { ok: false, error: `${crewName(c)} is already qualified for ${catCCity(airport)}` };
     if (g.training.some((t) => t.crewId === c.id && t.kind === 'airport' && t.airport === airport)) return { ok: false, error: `${crewName(c)} is already booked for ${catCCity(airport)}` };
+    // (The simulator day is at home, tomorrow: a captain away would be flown home on it.)
+    if (c.loc !== c.base) return { ok: false, error: `${crewName(c)} is away in ${AIRPORT_BY_CODE[c.loc]?.city ?? c.loc}: book it once home` };
   }
   const { days, cost } = kind === 'airport' ? CAT_C_QUAL : TRAINING[kind]();
   if (g.company.cash < cost) return { ok: false, error: 'Not enough cash' };
@@ -223,6 +225,10 @@ export function qualifyCaptainsFor(g: GameState, code: string, family: RatingFam
   let cost = 0;
   for (const c of rated) {
     if (have >= want) break;
+    // (v0.26 integration, bot seed 3 MAD: a captain on a Santiago detachment was booked for the simulator day tomorrow
+    // and flown home on it. The simulator is at home: only captains at their base now are booked; the others can be
+    // sent from Crew › Train once home.)
+    if (c.loc !== c.base) continue;
     if (airportQualified(c, code) || booked(c) || c.status === 'joining' || g.company.cash < CAT_C_QUAL.cost) continue;
     if (!trainCrew(g, c.id, 'airport', family, code).ok) continue;
     have++;

@@ -59,6 +59,23 @@ describe('Category C airports (v0.26)', () => {
     expect(trainCrew(g, cpt.id, 'airport', cpt.ratings[0], 'INN').ok).toBe(false);
   });
 
+  it('the simulator is at home: a captain away is not booked on signing, and Train says to book it once home', () => {
+    const g = newGame(3);
+    const ac = owned(g);
+    const caps = Object.values(g.crew).filter((c) => c.role === 'CPT');
+    const away = caps[0];
+    away.loc = 'MAD';
+    const r = trainCrew(g, away.id, 'airport', away.ratings[0], 'INN');
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error).toMatch(/away in Madrid: book it once home/);
+    const dep = dayStart(g.now) + 4 * DAY + 9 * 60;
+    const o = legsOffer(g, [['LIS', 'FNC', dep], ['FNC', 'LIS', dep + 4 * 60]]);
+    expect(acceptOffer(g, o.id, [ac.id]).ok).toBe(true);
+    const booked = g.training.filter((t) => t.kind === 'airport' && t.airport === 'FNC');
+    expect(booked.length).toBeGreaterThan(0);
+    expect(booked.some((t) => t.crewId === away.id)).toBe(false);
+  });
+
   it('an older save: pilots who flew to a Category C airport hold it, once', () => {
     const g = newGame(3);
     const cpt = Object.values(g.crew).find((c) => c.role === 'CPT')!;

@@ -3049,6 +3049,17 @@ export function onFlightsChanged(g: GameState, aircraftId: string, t: Minute): v
           const c = x.crewId ? g.crew[x.crewId] : undefined;
           if (c?.standby?.length) dropStandby(g, c, Math.max(g.now, d.report - 60), d.release);
         }
+        // v0.26 (integration, bot seed 1 MLA) ... and so does the standby of crew riding its legs to a later trip: a
+        // positioning to Barcelona brought forward two days by a short-notice job kept three riders who were on home
+        // standby at Malta for those hours, never called, and still "standing by at Malta" in Barcelona.
+        for (const fid of d.flightIds) {
+          const f = g.flights[fid];
+          if (!f?.riders?.length || f.status !== 'scheduled') continue;
+          for (const id of f.riders) {
+            const c = g.crew[id];
+            if (c?.standby?.length) dropStandby(g, c, Math.max(g.now, f.std - BAL.deadheadCheckIn), f.sta);
+          }
+        }
       }
       // A leg under way now leaving a night-stop later: the duty ends at the last landing (hotel, then a new duty).
       // v0.14.1 so does a duty not yet reported whose legs moved a night's rest apart (an empty move retimed to the
