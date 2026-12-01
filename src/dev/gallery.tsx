@@ -39,11 +39,11 @@ const LIVERIES: Record<string, Livery> = {
   navysolid: { primary: '#0b1f4d', secondary: '#3ee6ff', tail: 'solid' },
   used: { primary: '#8792a8', secondary: '#c7cede', tail: 'solid' },
   white: { primary: '#ffffff', secondary: '#c0c7d6', tail: 'solid', plain: true },
-  logo: { primary: '#0b1f4d', secondary: '#f5c451', tail: 'solid', logo: { id: 'compass', color: '#f5c451', color2: '#ffffff' } },
-  plainlogo: { primary: '#d6283c', secondary: '#1e293b', tail: 'solid', plain: true, logo: { id: 'kite', color: '#d6283c', color2: '#1e293b' } },
+  logo: { primary: '#0b1f4d', secondary: '#f5c451', tail: 'solid', logo: { id: 'windrose', color: '#f5c451', color2: '#ffffff' } },
+  plainlogo: { primary: '#d6283c', secondary: '#1e293b', tail: 'solid', plain: true, logo: { id: 'dart', color: '#d6283c', color2: '#1e293b' } },
   stickers: {
     primary: '#0f9d76', secondary: '#f5c451', tail: 'stripe', code: { color: '#ffffff', weight: 500 }, titles: { color: '#0b1f4d' },
-    logo: { id: 'globe', color: '#f5c451', color2: '#0b1f4d' },
+    logo: { id: 'meridian', color: '#f5c451', color2: '#0b1f4d' },
     stickers: [
       { id: 'logo', kind: 'logo', side: 'fin', scale: 1 }, { id: 'titles', kind: 'titles', side: 'fuselage', scale: 1 },
       { id: 'code', kind: 'code', side: 'fuselage', x: 0.72, y: 0.55, scale: 1.4, rotation: -8 },
@@ -220,7 +220,7 @@ function ClipCheck() {
           <div className="g-panel" style={{ background: '#000000', borderRadius: 0 }}>
             {CORNERS.map((st, i) => {
               const lv: Livery = on
-                ? { ...base, code: { color: MAGENTA, text: 'WMQ' }, titles: { color: MAGENTA }, logo: { id: 'spark', color: MAGENTA }, stickers: st }
+                ? { ...base, code: { color: MAGENTA, text: 'WMQ' }, titles: { color: MAGENTA }, logo: { id: 'jet', color: MAGENTA }, stickers: st }
                 : { ...base, stickers: [] };
               return (
                 <div key={i} className="g-box" style={{ width: 520, height: 170 }}>

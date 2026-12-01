@@ -233,7 +233,7 @@ export function LiveryEditor({ value, onChange, code, name, reg, acName, types, 
     while (list.some((s) => s.id === (n === 1 ? 'logo' : `logo${n}`))) n++;
     const id = n === 1 ? 'logo' : `logo${n}`;
     list.push({ id, kind: 'logo', side, scale: 1 });
-    commit({ ...cur, logo: cur.logo ?? { id: 'arc', ...logoDefaults(cur) }, stickers: list.slice(0, MAX_STICKERS) }, true);
+    commit({ ...cur, logo: cur.logo ?? { id: 'swoosh', ...logoDefaults(cur) }, stickers: list.slice(0, MAX_STICKERS) }, true);
     setSelected(id);
   };
   const removeSticker = (id: string) => {

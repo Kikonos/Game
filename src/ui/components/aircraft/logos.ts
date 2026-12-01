@@ -1,14 +1,16 @@
-// 23 original livery logos (v0.5.1, LIVERY.md §2.6; v0.11 nine more, the orbit removed): simple bold marks, at most two tones, drawn
-// in a 0–100 box, motion facing right (the nose). Built here from a few shape helpers (rounded to 0.1) so every
-// mark stays a plain fill. None is traced from a real airline mark: the v0.11 ones (trefoil, ring, crown, star,
-// leaf, lotus, palm, smile, sun) are generic shapes that client liveries use to evoke a carrier by colour and layout.
+// Livery logos, drawn in a 0–100 box, motion facing right (the nose), at most two tones, every mark a plain fill built
+// from a few shape helpers (rounded to 0.1). v0.26: the editor's set is 24 original airline-style marks (birds and wings,
+// swooshes, a globe, compass roses, stars and ribbons, a propeller and jets, mountains, waves and suns for leisure
+// carriers, a roundel, a crown, laurel), none traced from a real airline mark; the tones are kept apart by gaps so each
+// reads in one colour too. The v0.5.1–v0.25 shapes stay only as the client marks ('cm-' ids) that the real clients'
+// liveries use to evoke a carrier by colour and layout (a shamrock, a maple leaf...).
 
 import { createElement, type ReactElement } from 'react';
-import { LOGO_IDS, LOGO_NAMES, type LogoId } from '../../../data/livery';
+import { CLIENT_MARK_IDS, LEGACY_LOGOS, LOGO_IDS, LOGO_NAMES, type ClientMarkId, type LogoId } from '../../../data/livery';
 import type { LiveryLogo } from '../../../engine/core/types';
 import { FONT_STACK, textInkEm, textWidthEm } from './fontMetrics';
 
-export interface LogoDef { id: LogoId; name: string; paths: { d: string; tone: 1 | 2 }[] }
+export interface LogoDef { id: LogoId | ClientMarkId; name: string; paths: { d: string; tone: 1 | 2 }[] }
 
 type P = readonly [number, number];
 const r1 = (n: number) => String(Math.round(n * 10) / 10);
@@ -70,8 +72,9 @@ const ray = (c: P, a: number, r0: number, r1v: number, w0: number, w1: number) =
 const taper = (lo: number, hi: number) => (t: number) => lo + (hi - lo) * Math.sin(Math.PI * t);
 
 const C: P = [50, 50];
+type OldId = ClientMarkId extends `cm-${infer X}` ? X : never;
 
-const DEFS: Record<LogoId, LogoDef['paths']> = {
+const OLD_DEFS: Record<OldId, LogoDef['paths']> = {
   // thick rising arc with tapered ends, a slimmer echo under it
   arc: [
     { d: band(curve(quad([6, 88], [22, 20], [94, 14])), taper(2, 18)), tone: 1 },
@@ -219,7 +222,236 @@ function feather(): string {
   return poly([...upper, ...lower]);
 }
 
-export const LOGOS = Object.fromEntries(LOGO_IDS.map((id) => [id, { id, name: LOGO_NAMES[id], paths: DEFS[id] }])) as Record<LogoId, LogoDef> satisfies Record<LogoId, LogoDef>;
+// ---------- v0.26 aviation marks ----------
+
+/** Points moved: rotated `a` degrees about the origin, scaled by k, then offset to o. */
+const xf = (pts: readonly P[], o: P, a = 0, k = 1): P[] => {
+  const c = Math.cos(deg(a)), s = Math.sin(deg(a));
+  return pts.map(([x, y]) => [o[0] + k * (x * c - y * s), o[1] + k * (x * s + y * c)]);
+};
+/** Mirror across x = 50. */
+const mirror = (pts: readonly P[]): P[] => pts.map(([x, y]): P => [100 - x, y]).reverse();
+/** Smooth curve through the points (Catmull-Rom, n samples per span). */
+const spline = (pts: readonly P[], n = 8): P[] => {
+  const out: P[] = [pts[0]];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let j = 1; j <= n; j++) {
+      const t = j / n, t2 = t * t, t3 = t2 * t;
+      const f = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  return out;
+};
+/** Crescent between two curves from a to b (bulging through c1 then back through c2). */
+const crescent = (a: P, c1: P, b: P, c2: P, n = 28) => poly([...curve(quad(a, c1, b), n), ...curve(quad(b, c2, a), n).slice(1, -1)]);
+/** The part of a disc between heights y0 and y1 (y0 < y1). */
+const discSlice = (cx: number, cy: number, r: number, y0: number, y1: number) => {
+  const a0 = Math.asin(clampN((y0 - cy) / r)), a1 = Math.asin(clampN((y1 - cy) / r));
+  const right = ell(cx, cy, r, r, 0, a0, a1, 16), left = ell(cx, cy, r, r, 0, Math.PI - a1, Math.PI - a0, 16);
+  return poly([...right, ...left]);
+};
+const clampN = (v: number) => Math.max(-1, Math.min(1, v));
+/** n-point star: outer radius R, inner r, first point at angle a0 (deg). */
+const starPts = (c: P, R: number, r: number, n = 5, a0 = -90): P[] =>
+  Array.from({ length: n * 2 }, (_, i) => { const a = deg(a0 + (i * 180) / n), d = i % 2 ? r : R; return [c[0] + d * Math.cos(a), c[1] + d * Math.sin(a)] as P; });
+/** An airliner seen from above, nose along +x, about 92 long: fuselage, swept wings, tailplane. */
+const PLANE_TOP: P[] = [
+  [46, 0], [43, -3], [36, -5], [8, -5], [-8, -40], [-15, -40], [-6, -5], [-30, -5], [-38, -17], [-43, -17], [-40, -4], [-46, -2],
+  [-46, 2], [-40, 4], [-43, 17], [-38, 17], [-30, 5], [-6, 5], [-15, 40], [-8, 40], [8, 5], [36, 5], [43, 3],
+];
+/** A delta-wing dart along +x: tip, swept trailing corners, a notch at the back. */
+const dartPts = (l: number, w: number, notch: number): P[] => [[l / 2, 0], [-l / 2, -w], [-l / 2 + notch, 0], [-l / 2, w]];
+
+/** Leaf points (lens) centred at c along angle a: length l, width w. */
+const leafPts = (c: P, a: number, l: number, w: number): P[] => xf([...curve(quad([-l / 2, 0], [0, -w], [l / 2, 0]), 10), ...curve(quad([l / 2, 0], [0, w], [-l / 2, 0]), 10).slice(1, -1)], c, a);
+/** One laurel branch rising round the left side (mirrored for the right): a stem with paired leaves. */
+function laurelSide(flip: boolean): LogoDef['paths'] {
+  const m = (pts: P[]) => (flip ? mirror(pts) : pts);
+  const stem = curve((t) => { const a = deg(100 + 140 * t); return [50 + 37 * Math.cos(a), 52 + 37 * Math.sin(a)] as P; }, 24);
+  const out: LogoDef['paths'] = [{ d: band(m(stem), (t) => (flip ? 1.8 + 1.6 * t : 3.4 - 1.6 * t)), tone: 1 }];
+  for (let i = 3; i <= 23; i += 4) {
+    const p = stem[i], o = stem[i - 1], q = stem[i + 1], a = (Math.atan2(q[1] - o[1], q[0] - o[0]) * 180) / Math.PI;
+    for (const s of [-1, 1]) {
+      const b = a + s * 40;
+      out.push({ d: poly(m(leafPts([p[0] + 7 * Math.cos(deg(b)), p[1] + 7 * Math.sin(deg(b))], b, 14, 4.4))), tone: 1 });
+    }
+  }
+  const e = stem[24], f = stem[23], a = (Math.atan2(e[1] - f[1], e[0] - f[0]) * 180) / Math.PI;
+  out.push({ d: poly(m(leafPts([e[0] + 6 * Math.cos(deg(a)), e[1] + 6 * Math.sin(deg(a))], a, 13, 4.2))), tone: 1 });
+  return out;
+}
+/** The arrowhead at the end of the meridian's flight path, along its last stretch. */
+function orbitArrow(): string {
+  const e = ell(50, 46, 46, 15, -24, deg(200), deg(352), 40), p = e[e.length - 1], q = e[e.length - 3];
+  return poly(xf([[-4, -7.5], [9, 0], [-4, 7.5], [-1, 0]], p, (Math.atan2(p[1] - q[1], p[0] - q[0]) * 180) / Math.PI));
+}
+
+const NEW_DEFS: Record<LogoId, LogoDef['paths']> = {
+  // two blades sweeping up toward the nose, the lower one shorter
+  swoosh: [
+    { d: crescent([4, 74], [44, 84], [97, 10], [46, 60]), tone: 1 },
+    { d: crescent([20, 94], [64, 98], [97, 34], [62, 80]), tone: 2 },
+  ],
+  // three speed lines, thin at the back and full at the front, rising at the nose
+  jetstream: [
+    { d: band(curve(quad([4, 30], [58, 32], [96, 12]), 24), (t) => 2 + 12 * t), tone: 1 },
+    { d: band(curve(quad([14, 54], [62, 56], [96, 36]), 24), (t) => 2 + 12 * t), tone: 2 },
+    { d: band(curve(quad([24, 78], [66, 80], [96, 60]), 24), (t) => 2 + 12 * t), tone: 1 },
+  ],
+  // a globe (rim, one meridian, the equator) circled by a flight path that ends in an arrowhead
+  meridian: [
+    { d: ellBand(46, 54, 34, 34, 7, 0), tone: 1 },
+    { d: ellBand(46, 54, 13, 34, 6, 0), tone: 1 },
+    { d: poly([[12, 51], [80, 51], [80, 57], [12, 57]]), tone: 1 },
+    { d: ellBand(50, 46, 46, 15, 5, -24, deg(200), deg(352)), tone: 2 },
+    { d: orbitArrow(), tone: 2 },
+  ],
+  // a four-point star through a ring, four short points between
+  northstar: [
+    { d: ellBand(50, 50, 30, 30, 6, 0), tone: 2 },
+    ...[45, 135, 225, 315].map((a) => ({ d: kite(C, a, 26, 7), tone: 2 as const })),
+    { d: 'M50 2Q54.5 45.5 98 50Q54.5 54.5 50 98Q45.5 54.5 2 50Q45.5 45.5 50 2Z', tone: 1 },
+  ],
+  // eight-point compass rose, every point split down its spine in the two tones
+  windrose: [
+    ...[0, 45, 90, 135, 180, 225, 270, 315].flatMap((a) => {
+      const l = a % 90 ? 30 : 48, w = a % 90 ? 8 : 11;
+      const tip = xf([[l, 0]], C, a)[0], s1 = xf([[0, -w]], C, a)[0], s2 = xf([[0, w]], C, a)[0];
+      return [{ d: poly([C, tip, s1]), tone: 1 as const }, { d: poly([C, s2, tip]), tone: 2 as const }];
+    }),
+    { d: ellBand(50, 50, 22, 22, 3.5, 0), tone: 1 },
+  ],
+  // a setting sun cut by widening bands, on the horizon
+  horizon: [
+    { d: discSlice(50, 58, 40, 18, 52), tone: 1 },
+    { d: discSlice(50, 58, 40, 56, 64), tone: 1 },
+    { d: discSlice(50, 58, 40, 68.5, 73.5), tone: 1 },
+    { d: discSlice(50, 58, 40, 78, 81), tone: 1 },
+    { d: poly([[4, 86], [96, 86], [96, 93], [4, 93]]), tone: 2 },
+  ],
+  // a breaking wave curling forward, a swell line under it
+  surf: [
+    { d: band(spline([[4, 80], [30, 74], [50, 58], [60, 36], [72, 20], [86, 18], [94, 28], [92, 40], [82, 44], [76, 36]], 8), (t) => 3 + 15 * Math.sin(Math.PI * Math.min(1, t * 1.3)) * (1 - t * 0.6)), tone: 1 },
+    { d: band(curve((t) => [4 + 92 * t, 92 - 4 * Math.sin(t * TAU * 1.5)], 40), () => 5), tone: 2 },
+  ],
+  // a mountain with a snow cap (a gap between them), a lower peak behind
+  summit: [
+    { d: poly([[52, 92], [74, 46], [97, 92]]), tone: 2 },
+    { d: poly([[3, 92], [27, 48], [34, 54], [41, 44], [48, 52], [55, 46], [72, 92]]), tone: 1 },
+    { d: poly([[30, 42], [41, 10], [52, 40], [48, 46], [41, 38], [35, 47]]), tone: 1 },
+  ],
+  // three delta jets in a V
+  formation: [
+    { d: poly(xf(dartPts(42, 21, 9), [74, 50])), tone: 1 },
+    { d: poly(xf(dartPts(30, 15, 7), [40, 20])), tone: 2 },
+    { d: poly(xf(dartPts(30, 15, 7), [40, 80])), tone: 2 },
+  ],
+  // a windsock streaming aft from its mast and drooping a little: five bands, the tones apart by thin gaps
+  windsock: [
+    { d: poly([[88, 4], [93, 4], [93, 97], [88, 97]]), tone: 1 },
+    ...[0, 1, 2, 3, 4].map((i) => {
+      const x0 = 86 - i * 16, x1 = x0 - 14.4;
+      const mid = (x: number) => 26 + ((86 - x) / 80) ** 1.6 * 22, h = (x: number) => 8 + ((x - 6) / 80) * 13;
+      return { d: poly([[x0, mid(x0) - h(x0)], [x0, mid(x0) + h(x0)], [x1, mid(x1) + h(x1)], [x1, mid(x1) - h(x1)]]), tone: (i % 2 ? 2 : 1) as 1 | 2 };
+    }),
+  ],
+  // a delta arrowhead climbing toward the nose, split down its spine
+  dart: [
+    { d: poly(xf([[46, 0], [-40, -36], [-22, 0]], [56, 40], -32, 0.9)), tone: 1 },
+    { d: poly(xf([[46, 0], [-22, 0], [-40, 36]], [56, 40], -32, 0.9)), tone: 2 },
+  ],
+  // aviator's wings: four feathers a side round a roundel, a point under it
+  wings: [
+    { d: circle(50, 44, 12), tone: 2 },
+    ...[0, 1, 2, 3].flatMap((i) => {
+      const y = 38 + i * 8, l = 36 - i * 8, pts = curve(quad([63, y], [63 + l * 0.6, y + 1], [63 + l, y - 9 + i * 2]), 16);
+      return [false, true].map((m) => ({ d: band(m ? mirror(pts) : pts, (t) => (m ? 2.5 + 4 * t : 6.5 - 4 * t)), tone: 1 as const }));
+    }),
+    { d: poly([[44, 60], [56, 60], [50, 74]]), tone: 1 },
+  ],
+  // an airliner from above climbing toward the nose, the climb line under it
+  jet: [
+    { d: poly(xf(PLANE_TOP, [60, 40], -38, 0.78)), tone: 1 },
+    { d: band(curve(quad([4, 96], [36, 92], [58, 70]), 20), (t) => 1.5 + 6 * t), tone: 2 },
+  ],
+  // a swept fin, the upper rear in the second tone past a curved gap
+  tailfin: [
+    { d: poly([[34, 94], [97, 94], [68, 44], ...curve(quad([68, 44], [44, 52], [26, 78]), 12).slice(1)]), tone: 1 },
+    { d: poly([[64, 37], [44, 4], [12, 4], [23, 66], ...curve(quad([23, 66], [42, 44], [64, 37]), 12).slice(1)]), tone: 2 },
+  ],
+  // three-blade propeller round a spinner (a gap between)
+  propeller: [
+    ...[-90, 30, 150].map((a) => ({ d: poly(xf([[13, 0], ...curve(quad([13, 0], [26, -15], [46, -6]), 12), ...curve(quad([46, -6], [48, 2], [44, 5]), 6).slice(1), ...curve(quad([44, 5], [26, 8], [13, 0]), 12).slice(1, -1)], [50, 59], a)), tone: 1 as const })),
+    { d: circle(50, 59, 9.5), tone: 2 },
+  ],
+  // concentric roundel: ring, thin ring, centre disc
+  roundel: [
+    { d: ellBand(50, 50, 41, 41, 10, 0), tone: 1 },
+    { d: ellBand(50, 50, 26, 26, 5, 0), tone: 2 },
+    { d: circle(50, 50, 14), tone: 1 },
+  ],
+  // a crown on spread wings
+  coronet: [
+    { d: poly([[32, 60], [28, 26], [40, 40], [50, 18], [60, 40], [72, 26], [68, 60]]), tone: 1 },
+    { d: poly([[32, 64], [68, 64], [68, 72], [32, 72]]), tone: 1 },
+    ...[[28, 21], [50, 13], [72, 21]].map(([x, y]) => ({ d: circle(x, y, 4.5), tone: 2 as const })),
+    ...[0, 1, 2].flatMap((i) => {
+      const pts = curve(quad([70, 64 + i * 6], [86, 64 + i * 6], [97 - i * 7, 38 + i * 11]), 12);
+      return [{ d: band(pts, (t) => 5.5 - 3.5 * t), tone: 2 as const }, { d: band(pts.map(([x, y]) => [100 - x, y] as P), (t) => 5.5 - 3.5 * t), tone: 2 as const }];
+    }),
+  ],
+  // a star at the front trailing two ribbons
+  starband: [
+    { d: poly(starPts([68, 32], 29, 12)), tone: 1 },
+    { d: crescent([4, 82], [34, 86], [52, 50], [34, 70]), tone: 2 },
+    { d: crescent([14, 96], [50, 98], [64, 64], [46, 86]), tone: 2 },
+  ],
+  // laurel branches round a small star
+  laurel: [...laurelSide(false), ...laurelSide(true), { d: poly(starPts([50, 47], 14, 5.8)), tone: 2 }],
+  // a crane in flight: neck out to the nose, legs trailing, wings raised
+  crane: [
+    { d: poly(spline([[66, 6], [58, 22], [54, 40], [56, 52], [44, 54], [40, 40], [50, 22], [66, 6]], 6)), tone: 2 },
+    { d: poly(spline([[22, 10], [34, 26], [46, 44], [50, 54], [36, 56], [30, 42], [24, 26], [22, 10]], 6)), tone: 1 },
+    { d: poly(ell(48, 58, 17, 6.5, -6)), tone: 1 },
+    { d: band(curve(quad([62, 56], [74, 50], [88, 50]), 12), (t) => 5 - 2 * t), tone: 1 },
+    { d: poly([[86, 46.5], [98, 50], [86, 53.5]]), tone: 1 },
+    { d: band([[34, 60], [4, 70]], () => 2.6), tone: 1 },
+    { d: band([[34, 62], [6, 76]], () => 2.6), tone: 1 },
+  ],
+  // the sun over two waves
+  sunwave: [
+    { d: circle(50, 34, 26), tone: 1 },
+    { d: band(curve((t) => [6 + 88 * t, 70 - 5 * Math.sin(t * TAU * 1.5)], 40), () => 7), tone: 2 },
+    { d: band(curve((t) => [6 + 88 * t, 86 - 5 * Math.sin(t * TAU * 1.5)], 40), () => 7), tone: 2 },
+  ],
+  // a gull gliding, a smaller one behind
+  gull: [
+    { d: band(spline([[4, 44], [22, 30], [42, 32], [54, 46], [66, 26], [82, 20], [97, 30]], 8), (t) => 2 + 9 * Math.sin(Math.PI * t) ** 0.6), tone: 1 },
+    { d: band(spline([[10, 78], [20, 70], [30, 72], [36, 80], [44, 68], [54, 64], [62, 70]], 8), (t) => 1.5 + 5.5 * Math.sin(Math.PI * t) ** 0.6), tone: 2 },
+  ],
+  // a disc and sixteen rays, alternate rays long
+  sunburst: [
+    { d: circle(50, 50, 20), tone: 1 },
+    ...Array.from({ length: 16 }, (_, i) => ({ d: ray(C, i * 22.5, 25, i % 2 ? 38 : 48, 7, 1.5), tone: 2 as const })),
+  ],
+  // a dashed great-circle route from a dot to an airliner
+  route: [
+    { d: circle(12, 84, 7), tone: 2 },
+    ...[0.12, 0.3, 0.48].map((t0) => ({ d: band(curve((t) => quad([12, 84], [30, 24], [74, 26])(t0 + t * 0.12), 8), () => 5), tone: 2 as const })),
+    { d: poly(xf(PLANE_TOP, [80, 26], 3, 0.42)), tone: 1 },
+  ],
+};
+
+/** Every mark by id: the editor's aviation set (LOGO_IDS) and the client marks (CLIENT_MARK_IDS, the old shapes). */
+export const LOGOS = Object.fromEntries([
+  ...LOGO_IDS.map((id) => [id, { id, name: LOGO_NAMES[id], paths: NEW_DEFS[id] }]),
+  ...CLIENT_MARK_IDS.map((id) => { const old = id.slice(3) as OldId; return [id, { id, name: old[0].toUpperCase() + old.slice(1), paths: OLD_DEFS[old] }]; }),
+]) as Record<LogoId | ClientMarkId, LogoDef>;
+
+/** The mark to draw for a logo id: an old id (a save not yet loaded through normaliseLivery) its new counterpart. */
+export const logoDef = (id: string): LogoDef => LOGOS[id as LogoId] ?? LOGOS[LEGACY_LOGOS[id] ?? 'swoosh'] ?? LOGOS.swoosh;
 
 // ---------- colour ----------
 
@@ -258,6 +490,6 @@ export function Monogram({ text, color, color2 }: { text: string; color: string;
 /** A livery logo's marks in its 0–100 box (no transform). */
 export function LogoGlyph({ logo }: { logo: LiveryLogo }): ReactElement {
   if (logo.id === 'mono') return createElement(Monogram, { text: logo.text ?? '', color: logo.color, color2: logo.color2 });
-  const def = LOGOS[logo.id] ?? LOGOS.arc;
+  const def = logoDef(logo.id);
   return createElement('g', null, def.paths.map((p, i) => createElement('path', { key: i, d: p.d, fill: p.tone === 2 ? logo.color2 ?? logo.color : logo.color })));
 }

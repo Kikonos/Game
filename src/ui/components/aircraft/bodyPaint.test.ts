@@ -298,7 +298,7 @@ describe('v0.11 livery conventions (split below the windows, nose band, markings
   });
 
   it('registration and model by the last door (narrowbodies aft of it above the windows; widebodies forward of it), big views only', () => {
-    const lv: Livery = { primary: '#7a1f2b', secondary: '#f5c451', tail: 'solid', logo: { id: 'arc', color: '#ffffff' }, body: { engineLogo: true } };
+    const lv: Livery = { primary: '#7a1f2b', secondary: '#f5c451', tail: 'solid', logo: { id: 'swoosh', color: '#ffffff' }, body: { engineLogo: true } };
     const narrow = new Set(['a320ceo', 'a321ceo', 'a321neo', 'a321neo-classic-doors', 'b738', 'b739', 'b752', 'b753']);
     for (const id of FILES) {
       const d = layoutOf(id);

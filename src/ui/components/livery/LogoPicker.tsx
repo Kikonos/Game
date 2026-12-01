@@ -1,4 +1,4 @@
-// Logo choice: None, a monogram or one of the 15 original marks, plus its two
+// Logo choice: None, a monogram or one of the 24 aviation marks, plus its two
 // colours (and the monogram letters). No game state.
 
 import { LOGO_IDS } from '../../../data/livery';

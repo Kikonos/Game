@@ -4,7 +4,7 @@
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { countryName } from '../../data/countries';
 import { CLIENT_LIVERIES, recipeLogo, type ClientLiveryRecipe } from '../../data/clientLiveries';
-import { CLIENT_LOGOS, CLIENT_PALETTE, LOGO_IDS, MAX_CODE, REMOVED_LOGOS, MAX_STICKERS, MAX_STRIPES, MAX_TITLE, WHITE_LIVERY } from '../../data/livery';
+import { CLIENT_LOGOS, CLIENT_MARK_IDS, CLIENT_PALETTE, LEGACY_LOGOS, LOGO_IDS, MAX_CODE, MAX_STICKERS, MAX_STRIPES, MAX_TITLE, WHITE_LIVERY } from '../../data/livery';
 import { BAL } from '../core/balance';
 import { flightsOf, removeFlights, touchFlights } from '../core/entities';
 import { invoice, post } from '../core/ledger';
@@ -109,9 +109,9 @@ function text(t: unknown, kind: 'code' | 'titles'): LiveryText | undefined {
 function logo(l: unknown, fallbackColor: string): LiveryLogo | undefined {
   if (!l || typeof l !== 'object') return undefined;
   const x = l as Partial<LiveryLogo>;
-  // a mark no longer in the set (v0.11: the orbit) becomes its stand-in
-  const id: string | undefined = REMOVED_LOGOS[x.id as string] ?? x.id;
-  if (id !== 'mono' && !(LOGO_IDS as readonly string[]).includes(id as string)) return undefined;
+  // a mark no longer in the set (v0.11 the orbit, v0.26 every old sticker-like mark) becomes its new counterpart
+  const id: string | undefined = LEGACY_LOGOS[x.id as string] ?? x.id;
+  if (id !== 'mono' && !(LOGO_IDS as readonly string[]).includes(id as string) && !(CLIENT_MARK_IDS as readonly string[]).includes(id as string)) return undefined;
   const out: LiveryLogo = { id: id as LiveryLogo['id'], color: hex(x.color) ?? fallbackColor };
   const c2 = hex(x.color2);
   if (c2) out.color2 = c2;
@@ -373,6 +373,25 @@ function validRef(ref: LiveryRef, fallback: Livery): LiveryRef | null {
   if (ref === 'company' || ref === 'white') return ref;
   if (ref && typeof ref === 'object' && ref.custom && typeof ref.custom === 'object') return { custom: normaliseLivery(ref.custom, fallback) };
   return null;
+}
+
+/**
+ * v0.26 on load: each aircraft's custom livery normalised (an old logo id becomes its new counterpart), and the client
+ * paint quoted on a contract or an offer keeps its mark as the client mark ('star' → 'cm-star'). Idempotent.
+ */
+export function loadLiveryLogos(g: GameState): void {
+  for (const ac of Object.values(g.fleet)) {
+    const ref = ac.livery;
+    if (ref && typeof ref === 'object') {
+      if (ref.custom && typeof ref.custom === 'object') ac.livery = { custom: normaliseLivery(ref.custom, g.company.livery) };
+      else delete ac.livery;
+    }
+  }
+  const quoted = [...Object.values(g.contracts), ...Object.values(g.offers ?? {})];
+  for (const c of quoted) {
+    const lg = c?.paint?.livery?.logo;
+    if (lg && lg.id in LEGACY_LOGOS && (CLIENT_MARK_IDS as readonly string[]).includes(`cm-${lg.id}`)) lg.id = `cm-${lg.id}` as LiveryLogo['id'];
+  }
 }
 
 /** Company livery (Company screen, New Game): normalised, free and instant. */
