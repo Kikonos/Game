@@ -854,3 +854,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 30 Nov 20:42: v26-counter DONE (9c70a847). Running: v26-bugs, v26-crew. Next: v26-logos, v26-rereg.
 - 1 Dec 07:01: usage limit paused lanes overnight; resumed v26-bugs + v26-crew via SendMessage (work saved on branches + STATE). Queue: logos, rereg, integrate/review/fix/release. Check-ins re-arm; on a limit, schedule next check-in just after reset.
 - 1 Dec 07:30: v26-crew DONE (de49844d). v26-logos launched. v26-bugs finishing. All briefs (integrate/review-engine|ui|fun/fix) in .handover/brief-*.md + /home/user/work/v026/.
+- 1 Dec ~07:45: v26-bugs DONE (30e88a2c). Running: v26-logos, v26-rereg. Next: integrate (brief-integrate.md) once both done; then 3 reviews (brief-review-*.md, save outputs as REVIEW-<k>.md); then fix (brief-fix.md); then release.
