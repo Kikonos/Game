@@ -10,6 +10,8 @@ export interface SimModule {
   init?(g: GameState): void;
   /** After loading a save (rebuild runtime caches). */
   load?(g: GameState): void;
+  /** v0.26 after every module loaded a save: repairs that move flights (they need the crew and ops state loaded). */
+  loaded?(g: GameState): void;
   /**
    * After every event and player action: react to changes other modules made (DESIGN.md §4.2). v0.7: `full` is
    * false between two events inside advanceTo (cheaper work may wait for the next full settle).

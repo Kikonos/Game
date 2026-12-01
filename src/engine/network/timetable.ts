@@ -7,7 +7,7 @@ import { AIRPORT_BY_CODE } from '../../data/airports';
 import { BAL } from '../core/balance';
 import { inCurfew } from '../core/curfew';
 import { addFlight, liveFlightsOf, nextId, removeFlights, retimeFlight, touchFlights } from '../core/entities';
-import { accrue, cashOnly, post } from '../core/ledger';
+import { cashOnly, post } from '../core/ledger';
 import { maxSectorNm, typeOf } from '../core/perf';
 import { distanceNm } from '../core/geo';
 import { schedule } from '../core/queue';
@@ -22,6 +22,7 @@ import { bumpRoute } from './reputation';
 import { pnlOf } from './revenue';
 import { pushRouteNote } from './notes';
 import { setRouteCabin } from './cabin';
+import { chosenTails, reclaimTail, refundSub } from './tail';
 import type { Rotation, Route, RouteSeries, SectorLoad } from './types';
 
 const HORIZON = () => BAL.v019.ops.horizonDays * DAY;
@@ -196,7 +197,24 @@ export function candidates(g: GameState, route: Route, rot: Rotation, sameTypeOn
     return freeBetween(g, ac.id, a, b);
   });
   const rank = (id: string) => (id === s.tail ? 0 : g.fleet[id].typeId === s.typeId ? (g.fleet[id].cabin.layout === s.layout ? 1 : 2) : 3);
-  return ok.sort((x, y) => rank(x.id) - rank(y.id) || use(x.id) - use(y.id) || (x.id < y.id ? -1 : 1)).map((x) => x.id);
+  // v0.26 after the chosen aircraft: one that seats what was sold (business seats for the business passengers, then
+  // enough seats in all), then one no other series chose (another route's chosen aircraft is its first choice).
+  const needJ = Math.max(0, ...rot.sectors.map((x) => x.bookedJ));
+  const need = Math.max(0, ...rot.sectors.map((x) => x.bookedJ + x.bookedY));
+  const fit = (id: string) => {
+    const c = g.fleet[id].cabin;
+    return (c.j + c.w < needJ ? 1 : 0) + (c.total < need ? 2 : 0);
+  };
+  const others = chosenTails(g, s);
+  const theirs = (id: string) => (id !== s.tail && others.has(id) ? 1 : 0);
+  const key = (id: string) => [id === s.tail ? 0 : 1, fit(id), theirs(id), rank(id), use(id)];
+  const cmp = (x: string, y: string) => {
+    const kx = key(x);
+    const ky = key(y);
+    for (let i = 0; i < kx.length; i++) if (kx[i] !== ky[i]) return kx[i] - ky[i];
+    return x < y ? -1 : 1;
+  };
+  return ok.map((x) => x.id).sort(cmp);
 }
 
 /** Creates a rotation's flights on an aircraft (and the positioning to and from it). */
@@ -237,6 +255,8 @@ export function materialise(g: GameState, route: Route): void {
   if (route.status !== 'onSale' && route.status !== 'operating' && route.status !== 'suspended') return;
   fileRotations(g, route);
   const O = BAL.v019.ops;
+  // v0.26 rotations back on the series' chosen aircraft wherever it is free for them again.
+  reclaimTail(g, route);
   const touched = new Set<string>();
   for (const rot of route.rotations) {
     if (rot.status !== 'planned' || rot.dep > g.now + O.materialiseDays * DAY || rot.dep <= g.now + 60) continue;
@@ -469,17 +489,7 @@ export function cancelRotation(g: GameState, rotId: string, why = 'Cancelled by 
   }
   // Final debug round: another operator was to fly it: its price comes back less its fee (cash), and the statement ends
   // with the fee alone (a price not yet booked, subPre, books only the fee; one already booked is credited back).
-  if (rot.operatedBy) {
-    const share = BAL.v019.pax.change.subCancelFee[band] ?? 1;
-    for (const s of rot.sectors) {
-      if (s.accrued || s.voided || !s.subCost) continue;
-      const fee = Math.round(s.subCost * share);
-      cashOnly(g, s.subCost - fee);
-      accrue(g, 'subcharter', s.subCost - (s.subPre ?? 0) - fee);
-      delete s.subPre;
-      s.subCost = 0;
-    }
-  }
+  if (rot.operatedBy) refundSub(g, rot);
   const P = BAL.v019.pax.change;
   rot.reprotect = { ours: 0, rival: Math.round(q.pax * P.reprotect[band]), refunded: q.pax - Math.round(q.pax * P.reprotect[band]) };
   const ids = rot.sectors.map((s) => s.flightId).filter((x): x is string => !!x && g.flights[x]?.status === 'scheduled');
@@ -537,6 +547,8 @@ export function setSeries(g: GameState, routeId: string, series: RouteSeries): s
   // v0.23.1 a cabin with or without business: the whole route's departures on sale follow (cabin.ts: seats re-filed,
   // business passengers moved to economy now with their refund).
   if (old && (old.layout === 'all-economy') !== (s.layout === 'all-economy')) setRouteCabin(g, route.id, s.layout === 'all-economy' ? 'all-economy' : 'two-class');
+  // v0.26 an aircraft chosen (or changed): its rotations already planned on another go to it where it is free.
+  if (s.tail) reclaimTail(g, route);
   touchNet(g);
   return null;
 }

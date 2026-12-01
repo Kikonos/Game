@@ -18,6 +18,7 @@ import { onSectorArr, onSectorDep, pnlOf } from './revenue';
 import { dailySales } from './sales';
 import { materialise } from './timetable';
 import { repairRouteCabins } from './cabin';
+import { repairChosenTails } from './tail';
 import type { NetworkState, Route, Rotation, SectorLoad } from './types';
 import { netHooks } from '../core/netHooks';
 import { marketOfRoute, usd } from './model';
@@ -47,6 +48,7 @@ export * from './stopover';
 export * from './advice';
 export * from './cabin';
 export * from './lifecycle';
+export * from './tail';
 
 const emptyStats = (): NetworkState['stats'] => ({ launched: 0, rotations: 0, pax: 0, swaps: 0, subs: 0, moves: 0, cancels: 0, downgrades: 0 });
 
@@ -258,6 +260,7 @@ export const networkModule: SimModule = {
   name: 'network',
   init: loadNetwork,
   load: loadNetwork,
+  loaded: repairChosenTails,
   settle: (g) => settleNetwork(g),
   handlers: { day: dailyNetwork, month: monthlyNetwork, 'flight.dep': onDep, 'flight.arr': onArr },
 };
