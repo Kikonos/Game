@@ -74,7 +74,8 @@ function MonthPairs({ keys, now, after }: { keys: number[]; now: number[]; after
   const span = Math.max(1, pos + neg);
   const zero = (pos / span) * H;
   const y = (v: number) => zero - (v / span) * H;
-  const W = 12 * 10;
+  const W = keys.length * 10;
+  const cols = { gridTemplateColumns: `repeat(${keys.length}, minmax(0, 1fr))` };
   void max;
   return (
     <div className="re-months">
@@ -98,14 +99,14 @@ function MonthPairs({ keys, now, after }: { keys: number[]; now: number[]; after
             );
           })}
         </svg>
-        <div className="re-months-hit" onPointerLeave={() => setSel(null)}>
+        <div className="re-months-hit" style={cols} onPointerLeave={() => setSel(null)}>
           {keys.map((k, i) => (
             <button key={k} aria-label={`${fmtMonth(k, true)}: now ${moneyDelta(now[i])}, after ${moneyDelta(after[i])}`}
               onPointerEnter={() => setSel(i)} onClick={() => setSel(sel === i ? null : i)} className={sel === i ? 'on' : ''} />
           ))}
         </div>
       </div>
-      <div className="re-months-x tiny dim">{keys.map((k) => <span key={k}>{fmtMonth(k, true).slice(0, 1)}</span>)}</div>
+      <div className="re-months-x tiny dim" style={cols}>{keys.map((k) => <span key={k}>{fmtMonth(k, true).slice(0, 1)}</span>)}</div>
     </div>
   );
 }

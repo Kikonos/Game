@@ -54,10 +54,10 @@
 .re-bar-now { fill: rgba(var(--line-rgb), 0.36); }
 .re-bar-up { fill: var(--good); }
 .re-bar-down { fill: var(--bad); }
-.re-months-hit { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.re-months-hit { position: absolute; inset: 0; display: grid; }
 .re-months-hit button { background: transparent; border: 0; padding: 0; cursor: pointer; border-radius: 6px; }
 .re-months-hit button.on { background: rgba(var(--accent-rgb), 0.1); }
-.re-months-x { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); text-align: center; }
+.re-months-x { display: grid; text-align: center; }
 
 .re-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .re-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 9px; border-radius: 10px; background: rgba(var(--line-rgb), 0.06); min-width: 0; }

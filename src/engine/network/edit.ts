@@ -378,14 +378,20 @@ function sideOf(g: GameState, r: Route, series: RouteSeries[], fares: FareLevel,
   };
 }
 
+/** The calendar months of a year from `start` (13 when it starts inside a month: the first and last are part months). */
+function yearKeys(start: Minute): MonthKey[] {
+  const k0 = monthKey(start);
+  const n = start > monthStart(k0) ? 13 : 12;
+  return Array.from({ length: n }, (_, i) => k0 + i);
+}
+
 /** The next 12 months as the route stands and with the draft (pure, deterministic). */
 export function forecastRouteEdit(g: GameState, routeId: string, d: RouteEdit, cal?: EditCalibration): EditForecast | null {
   const r = g.network?.routes[routeId];
   if (!r || !marketOfRoute(r) || !r.series.length || !d.series.length) return null;
   const c = cal ?? editCalibration(g, routeId);
   const start = Math.max(g.now, r.firstFlight ?? g.now);
-  const k0 = monthKey(start);
-  const keys = Array.from({ length: 12 }, (_, i) => k0 + i);
+  const keys = yearKeys(start);
   return {
     keys,
     now: sideOf(g, r, r.series, r.fares.level, r.marketing, !!r.tanker, start, c, keys),
@@ -447,7 +453,7 @@ export function editHints(g: GameState, routeId: string, d: RouteEdit, cal?: Edi
   if (!r || !m || !d.series.length) return [];
   const c = cal ?? editCalibration(g, routeId);
   const start = Math.max(g.now, r.firstFlight ?? g.now);
-  const keys = Array.from({ length: 12 }, (_, i) => monthKey(start) + i);
+  const keys = yearKeys(start);
   const yearOfEdit = (e: RouteEdit) => sideOf(g, r, e.series, e.fares, e.marketing, e.tanker, start, c, keys);
   const base = yearOfEdit(d);
   const s0 = d.series[0];
