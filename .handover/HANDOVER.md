@@ -887,3 +887,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 2 Dec 11:50: v0.27 lanes started on origin/v026 (briefs /home/user/work/v027/brief-v27-*.md, copies in .handover/v027): v27-crewplan agent a0a92ee0d7e00f59f, v27-ops agent aa82b51c27381c2b5. v27-visual after one finishes. Then integrate v027, review, fix, FINAL-v027.md. Do NOT release v0.27.
 - 2 Dec 12:20: committed release candidate to side branch v026-release (pushed); main untouched.
 - 2 Dec 16:16: limit 12:30-16:10 stopped both v27 lanes; resumed both via SendMessage (crewplan a0a92ee0d7e00f59f, ops aa82b51c27381c2b5).
+- 2 Dec ~16:45: v27-ops DONE (a58240bb, REPORT-v27-ops.md). v27-visual started agent a71f50e154b2bf309 (brief-v27-visual.md). Running: crewplan a0a92ee0d7e00f59f, visual. Next: integrate v027 when both report.
