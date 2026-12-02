@@ -131,4 +131,23 @@ describe('Category C airports (v0.26)', () => {
     seedAirportQuals(g);
     expect(cpt.airports).toEqual([]);
   });
+
+  it('an older save: a job into a Category C airport done months ago briefed the pilots rated on its type then (REVIEW-ui 7)', () => {
+    const g = newGame(3);
+    const ac = owned(g);
+    const dep = dayStart(g.now) + 4 * DAY + 9 * 60;
+    const o = legsOffer(g, [['LIS', 'FNC', dep], ['FNC', 'LIS', dep + 4 * 60]]);
+    expect(acceptOffer(g, o.id, [ac.id]).ok).toBe(true);
+    const k = Object.values(g.contracts).find((x) => x.aircraftIds.includes(ac.id) && x.pattern.kind === 'legs' && x.pattern.legs.some((l) => l.to === 'FNC'))!;
+    k.status = 'completed';
+    for (const c of Object.values(g.crew)) c.airports = [];
+    g.training = g.training.filter((t) => t.kind !== 'airport');
+    delete g.stats.v026;
+    const late = Object.values(g.crew).find((c) => c.role === 'CPT')!;
+    late.hired = k.end + DAY;
+    seedAirportQuals(g);
+    const caps = Object.values(g.crew).filter((c) => c.role === 'CPT' && c.id !== late.id && c.ratings.some((r) => r === (ac.typeId && g.crew[c.id].ratings[0])));
+    expect(caps.some((c) => c.airports?.includes('FNC'))).toBe(true);
+    expect(late.airports ?? []).toEqual([]);
+  });
 });
