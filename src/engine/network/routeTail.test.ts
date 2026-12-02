@@ -144,7 +144,9 @@ describe('v0.26 the series chosen aircraft', () => {
     const r = cmn(g);
     const rot = r.rotations.find((x) => x.status === 'planned' && x.dep > g.now + 130 * DAY)!;
     rot.sectors.forEach((s) => { s.bookedJ = 8; s.bookedY = 100; });
-    expect(subcharterRotation(g, r, rot)).toBeGreaterThan(0);
+    // (v0.26: with business sold a premium operator is picked first; this one is an all-economy narrowbody operator.)
+    const plain = g.rivals.filter((x) => x.personality !== 'premium' && x.fleet.some((f) => f.typeId === r.series[0].typeId || f.typeId.startsWith('a32') || f.typeId.startsWith('b73'))).sort((a, b) => a.priceFactor - b.priceFactor)[0];
+    expect(subcharterRotation(g, r, rot, plain.id)).toBeGreaterThan(0);
     expect(subCapJ(g, rot)).toBe(0);
     const before = g.network!.stats.downgrades;
     const f = g.flights[rot.sectors[0].flightId!];
@@ -187,4 +189,27 @@ describe('v0.26 a small retime moves departures in place (route edit, LIS–CMN 
     d2.series[0] = { ...d2.series[0], out: d2.series[0].out + 90 };
     expect(quoteRouteEdit(g2, route.id, d2).cost).toBeGreaterThan(q.cost);
   }, 120_000);
+});
+
+describe('v0.26 a sub-charter with business seats sold goes to an operator with a business cabin', () => {
+  it('a narrowbody two-class rotation with business booked: a premium operator, and its business passengers keep the cabin', async () => {
+    const { subRival, jSold } = await import('./timetable');
+    const { subCapJ } = await import('./tail');
+    const g = deserialize(raw());
+    const r = cmn(g);
+    const s = r.series[0];
+    const rot = r.rotations.find((x) => x.status === 'planned' || x.status === 'flights');
+    const premium = g.rivals.filter((x) => x.status !== 'ceased' && x.personality === 'premium' && x.fleet.some((f) => f.typeId && /^(b7|a3)/.test(f.typeId)));
+    const cheap = subRival(g, s.typeId, false)!;
+    expect(cheap).toBeTruthy();
+    if (!rot || !premium.length) return;
+    rot.sectors[0].bookedJ = Math.max(1, rot.sectors[0].bookedJ);
+    expect(jSold(r, rot)).toBe(s.layout !== 'all-economy');
+    const rv = subRival(g, s.typeId, true)!;
+    const rival = g.rivals.find((x) => x.id === rv)!;
+    expect(rival.personality === 'premium' || g.rivals.every((x) => x.personality !== 'premium')).toBe(true);
+    const fake = { ...rot, operatedBy: rv };
+    expect(subCapJ(g, fake)).toBeGreaterThan(0);
+    expect(subCapJ(g, { ...rot, operatedBy: cheap })).toBe(g.rivals.find((x) => x.id === cheap)!.personality === 'premium' ? subCapJ(g, fake) : 0);
+  });
 });

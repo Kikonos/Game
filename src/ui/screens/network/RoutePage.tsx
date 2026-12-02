@@ -1,7 +1,7 @@
 // v0.19 the route page (docs/UPDATE-0.19.md §J.2, §K): a sheet with Overview · Timetable · Sales · Costs. Loads by
 // class, cargo, money per sector and per month with trends, and the controls a route needs (no more).
 
-import { ArrowRightLeft, Ban, BarChart3, Briefcase, CalendarClock, CircleSlash, Clock, Fuel, Handshake, Megaphone, Pencil, Pin, Plane, Plus, RefreshCw, Shuffle, Ticket, TrendingUp, TriangleAlert, Utensils, Wrench } from 'lucide-react';
+import { ArrowRightLeft, BarChart3, CalendarClock, CircleSlash, Fuel, Handshake, Megaphone, Pencil, Plane, Plus, Shuffle, Ticket, TrendingUp, Utensils } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AIRPORT_BY_CODE } from '../../../data/airports';
 import { ROUTE_STATIONS } from '../../../data/routes';
@@ -18,7 +18,8 @@ import { StatusChip, TrendArrow } from './bits';
 import { net } from './netApi';
 import { sectorCost, type RouteLegCost } from '../../../engine/network/costs';
 import { rivalOf } from '../../../engine/network/launch';
-import { offTail, type OffTail, type OffTailCode } from '../../../engine/network/tail';
+import { offTail, type OffTail } from '../../../engine/network/tail';
+import { OFF_ICON } from './offTailIcon';
 import {
   cargoLine, chainOf, depWords, history, kg, lastQuarters, lfTone, marketOf, modelLabel, monthBars, ratios, repWord, rotationLoad, rotationResult,
   routeCode, routeName, sectorLoad, seatsLine, seriesAircraft, seriesWords, hhmm, trend, upcoming, launchSpend, caseVsActual,
@@ -147,7 +148,6 @@ function rotActions(g: GameState, r: Route, rot: Rotation) {
   };
 }
 
-const OFF_ICON: Record<OffTailCode, typeof Wrench> = { kept: Pin, maint: Wrench, aog: TriangleAlert, job: Briefcase, route: Shuffle, out: Ban, soon: Clock, subKept: Handshake, free: RefreshCw };
 
 /** v0.26 a rotation not on its series' chosen aircraft: an icon (why), business seats short, the reason behind "?". */
 function OffTailBadge({ o }: { o: OffTail }) {

@@ -16,7 +16,7 @@ import { costTotal, noteRouteSub, routeLegCost } from './costs';
 import { marketOfRoute, usd } from './model';
 import { dirSectors, expectedPax, fareFor, fareOf } from './sales';
 import { downgradeShare } from './revenue';
-import { candidates, cancelRotation, findRotation, moveRotation, quoteCancelRotation, quoteMoveRotation, rotationSchedule, subCost, subRival } from './timetable';
+import { candidates, cancelRotation, findRotation, moveRotation, quoteCancelRotation, quoteMoveRotation, rotationSchedule, jSold, subCost, subRival } from './timetable';
 import type { RouteChoice, Rotation, Route } from './types';
 import { BAL } from '../core/balance';
 
@@ -128,7 +128,7 @@ export function rotationChoices(g: GameState, rotId: string, opts: { aircraftId?
   }
   out.push(swap);
   // Sub-charter: the rival's price, and the flying costs we no longer pay. No penalty.
-  const rv = s ? subRival(g, s.typeId) : undefined;
+  const rv = s ? subRival(g, s.typeId, jSold(route, rot)) : undefined;
   if (rv && first && s) {
     const times = rotationSchedule(g, route, rot);
     const blk = times.reduce((a, x) => a + (x.sta - x.std), 0);
@@ -182,7 +182,7 @@ export function resolveRotation(g: GameState, rotId: string, choice: RouteChoice
     g.network!.stats.swaps++;
   } else if (choice === 'sub') {
     const s = route.series.find((x) => x.id === rot.seriesId) ?? route.series[0];
-    const rv = s ? subRival(g, s.typeId) : undefined;
+    const rv = s ? subRival(g, s.typeId, jSold(route, rot)) : undefined;
     if (!rv || !s) return false;
     const times = rotationSchedule(g, route, rot);
     const cost = subCost(g, s.typeId, times.reduce((a, x) => a + (x.sta - x.std), 0), rot.dep);

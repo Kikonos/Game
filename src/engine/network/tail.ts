@@ -20,7 +20,7 @@ import { BAL } from '../core/balance';
 import { marketOfRoute, usd } from './model';
 import { pushRouteNote } from './notes';
 import { releasableRouteFlight, releaseRouteRotations } from './release';
-import { candidates, flyRotation, freeBetween, noticeBand, rotationSchedule, subCost, subcharterRotation, subRival } from './timetable';
+import { candidates, flyRotation, freeBetween, noticeBand, rotationSchedule, subCost, subcharterRotation, subRival, jSold } from './timetable';
 import type { Rotation, Route, RouteSeries } from './types';
 
 /** Inside this many minutes of departure a rotation keeps its aircraft and crew (ops control's day-of-operation lock). */
@@ -82,7 +82,8 @@ export function subCapJ(g: GameState, rot: Rotation): number {
   const route = g.network?.routes[rot.routeId];
   const s = route ? seriesOf(route, rot) : undefined;
   const body = typeOf(s?.typeId ?? '')?.body;
-  if (!rv || body !== 'wide') return 0;
+  // (v0.26: a premium operator's narrowbody has a business cabin too, subRival's pick when business seats are sold.)
+  if (!rv || (body !== 'wide' && rv.personality !== 'premium')) return 0;
   return Math.max(0, ...rot.sectors.map((x) => x.capJ));
 }
 
@@ -201,7 +202,7 @@ function bumpable(g: GameState, tailId: string, a: Minute, b: Minute, own: Set<s
     // two weeks or more ahead, for no more than ours costs), so the cabin chosen flies the route that chose it.
     const typeId = seriesOf(route, rot)?.typeId ?? '';
     const swapSub = () => {
-      if (!subbed || rot.dep < g.now + 14 * DAY || !subRival(g, typeId)) return false;
+      if (!subbed || rot.dep < g.now + 14 * DAY || !subRival(g, typeId, jSold(route, rot))) return false;
       const blk = rotationSchedule(g, route, rot).reduce((x, t) => x + (t.sta - t.std), 0);
       return subCost(g, typeId, blk, rot.dep) <= subbed;
     };

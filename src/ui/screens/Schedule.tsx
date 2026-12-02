@@ -16,6 +16,7 @@ import { Empty, Seg } from '../components/ui';
 import { FLIGHT_TYPE_HINT } from '../../engine/ops';
 import { mapLivery } from '../map/mapLogic';
 import { liveMinute, store, useGame } from '../store';
+import { OFF_ICON } from './network/offTailIcon';
 import { Dot, ScreenHead, useRenderCount } from './common';
 import { contractColor } from './palette';
 import { hangarWord } from './screenLogic';
@@ -119,8 +120,15 @@ function Block({ b, from, ppm, win0, place }: { b: GanttBlock; from: number; ppm
       {bt.lines.length === 2
         ? <span className="gb-two"><span>{bt.lines[0]}</span><span>{bt.lines[1]}</span></span>
         : bt.lines.length === 1 && <span style={shift ? { marginLeft: shift } : undefined}>{tag && <b className="gb-tag">FERRY</b>}{short && <b className="gb-tag cs">CREW SHORT</b>}{bt.lines[0]}</span>}
+      {b.off && <OffIcon o={b.off} />}
     </div>
   );
+}
+
+/** v0.26 a route rotation flown off its chosen aircraft: the reason's icon on the block (red with business seats short). */
+function OffIcon({ o }: { o: NonNullable<GanttBlock['off']> }) {
+  const Icon = OFF_ICON[o.code];
+  return <span className={`gb-off ${o.jShort ? 'bad' : ''}`} title={`Not on ${o.reg}: ${o.why}${o.jShort ? ` ${o.jShort} business passengers fly economy.` : ''}`} aria-label={`Not on ${o.reg}`}><Icon /></span>;
 }
 
 function Row({ g, ac, from, until, win, zoom, ppm, sel }: { g: GameState; ac: Aircraft; from: number; until: number; win: [number, number]; zoom: ZoomDays; ppm: number; sel: boolean }) {

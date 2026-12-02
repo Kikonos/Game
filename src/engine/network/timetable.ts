@@ -281,7 +281,7 @@ export function subcharterRotation(g: GameState, route: Route, rot: Rotation, ri
   const m = marketOfRoute(route);
   const s = route.series.find((x) => x.id === rot.seriesId) ?? route.series[0];
   if (!m || !s || rot.status !== 'planned') return 0;
-  const rv = rivalId ?? subRival(g, s.typeId);
+  const rv = rivalId ?? subRival(g, s.typeId, jSold(route, rot));
   if (!rv) return 0;
   const c = routeContract(g, route);
   const times = rotationTimes(m, s, rot.dep);
@@ -318,12 +318,24 @@ function reqArr(g: GameState, f: Flight): void {
   schedule(g, f.sta, 'flight.arr', f.id, f.ev);
 }
 
-/** The rival that sub-charters a type (cheapest with that body), or undefined. */
-export function subRival(g: GameState, typeId: string): string | undefined {
+/**
+ * The rival that sub-charters a type (cheapest with that body), or undefined. v0.26 (route aircraft, open item) with
+ * business seats sold (`needJ`) on a narrowbody: an operator that flies one with a business cabin first (a premium
+ * ACMI such as KlasJet; tail.ts subCapJ), so the passengers keep the cabin they bought; the cheapest when none.
+ */
+export function subRival(g: GameState, typeId: string, needJ = false): string | undefined {
   const body = typeOf(typeId)?.body;
-  const list = g.rivals.filter((r) => r.fleet.some((x) => typeOf(x.typeId)?.body === body));
-  return list.sort((a, b) => a.priceFactor - b.priceFactor || (a.id < b.id ? -1 : 1))[0]?.id;
+  const list = g.rivals.filter((r) => r.status !== 'ceased' && r.fleet.some((x) => typeOf(x.typeId)?.body === body));
+  const order = (a: (typeof list)[number], b: (typeof list)[number]) => a.priceFactor - b.priceFactor || (a.id < b.id ? -1 : 1);
+  const withJ = needJ && body !== 'wide' ? list.filter((r) => r.personality === 'premium').sort(order)[0] : undefined;
+  return withJ?.id ?? list.sort(order)[0]?.id;
 }
+
+/** v0.26 business seats are sold on the rotation (its series is two-class): a sub-charter should have a business cabin. */
+export const jSold = (route: Route, rot: Rotation): boolean => {
+  const s = route.series.find((x) => x.id === rot.seriesId) ?? route.series[0];
+  return !!s && s.layout !== 'all-economy' && rot.sectors.some((x) => x.bookedJ > 0);
+};
 
 /** §H.4 a rival's price for a rotation: its wet rate × block hours, +20 % inside 14 days, +40 % inside 3 (USD). */
 export function subCost(g: GameState, typeId: string, blockMin: number, dep: Minute): number {

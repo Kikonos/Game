@@ -83,3 +83,7 @@
   .nw-route .nw-life-word { display: none; }
   .nw-route .nw-life .btn { min-width: 44px; justify-content: center; padding: 0 10px; }
 }
+/* v0.26 a route rotation flown off its chosen aircraft: the reason's icon on the block (left of the route ring). */
+.gb .gb-off { position: absolute; top: 2px; right: 14px; width: 13px; height: 13px; display: grid; place-items: center; border-radius: 4px; background: var(--warn); color: #1b1300; pointer-events: none; }
+.gb .gb-off.bad { background: var(--bad); color: #fff; }
+.gb .gb-off svg { width: 10px; height: 10px; stroke-width: 2.5; }
