@@ -391,7 +391,9 @@ export default function Glance({ g, forecast }: { g: GameState; forecast: { t: n
           <div className="gl-v-sub">
             Earned <b className="num">{money(v.revenue)}</b>, spent <b className="num">{money(v.costs)}</b>.
             {v.oneOffs > 0 && v.biggestOneOff && v.oneOffs >= v.costs * 0.05 && (
-              <> Without the one-offs ({LEDGER_LABEL[v.biggestOneOff.cat]?.toLowerCase() ?? 'one-offs'}{v.oneOffs > v.biggestOneOff.amount + 1 ? ' and others' : ''}, {money(v.oneOffs)}): <b className={`num ${v.underlying >= 0 ? 'good' : 'bad'}`}>{moneyDelta(v.underlying)}</b>.</>
+              // v0.27 (visuals over text) the month without its one-offs as a chip; what they were behind '?'.
+              <> <span className="v27-chip">Without one-offs <b className={`num ${v.underlying >= 0 ? 'good' : 'bad'}`}>{moneyDelta(v.underlying)}</b>
+                <Help title="One-offs">{LEDGER_LABEL[v.biggestOneOff.cat] ?? 'One-offs'}{v.oneOffs > v.biggestOneOff.amount + 1 ? ' and others' : ''}: {money(v.oneOffs)} this month. Left out, the month comes to {moneyDelta(v.underlying)}.</Help></span></>
             )}
           </div>
         </div>
