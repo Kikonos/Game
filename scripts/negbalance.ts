@@ -41,7 +41,7 @@ const POLICIES: Record<string, Policy> = {
   // A smart player: reads the tells and the meter, takes a fair answer, never asks as much again after a no.
   smart: (g, o, round, b) => {
     const { p, score } = read(g, o);
-    const max = p.style === 'rush' ? 0.2 : score >= 2 ? 0.16 : score >= 0 ? 0.12 : 0.08;
+    const max = p.style === 'rush' ? 0.15 : score >= 2 ? 0.1 : score >= 0 ? 0.08 : 0.05;
     if (round === 1) {
       const terms: NegTerms | undefined = score >= 1 && termOptions(o).cancel ? { cancel: 1 } : undefined;
       const price = byMeter(g, o, b, max, 0, terms);

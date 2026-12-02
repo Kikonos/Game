@@ -323,11 +323,11 @@ export function negOdds(pr: Pick<NegProfile, 'style' | 'room' | 'rival'> & { rel
   const rush = pr.style === 'rush';
   const m = mood - 0.5;
   // How far past the room, smoothly: 0 well inside, ½ at the room, 1 well past it.
-  const s = smooth(x, 0.55, 1.45);
+  const s = smooth(x, 0.5, 1.7);
   let accept = (1 - s) * clamp(0.88 - 0.6 * Math.min(x, 1.5) + (rush ? 0.06 : 0), 0.05, 0.95) + s * ((rush ? 0.26 : 0.05) + 0.07 * qp)
     + 0.3 * m + 0.05 * q - 0.05 * n;
   accept = clamp(accept, 0.01, 0.95);
-  let walk = 0.005 + 0.03 * Math.min(x, 1.5) + s * (0.22 + 0.55 * Math.max(0, x - 1)) + 0.03 * n;
+  let walk = 0.005 + 0.03 * Math.min(x, 1.5) + s * (0.22 + 0.45 * Math.max(0, x - 1)) + 0.03 * n;
   walk *= clamp(1 - 1.8 * m, 0.35, 1.9) * (1 - 0.65 * qp + 1.4 * qn) * (pr.style === 'shopper' ? 1.5 : 1);
   let threat = ((pr.rival ? 0.1 : 0.03) * Math.min(x, 1) + s * (pr.rival ? 0.12 : 0.05)) * (1 - 0.7 * qp + 1.0 * qn);
   const cond = opts.condition ? (0.14 * Math.min(x, 1) + 0.06 * s) * (1 + 0.6 * qp) : 0;
