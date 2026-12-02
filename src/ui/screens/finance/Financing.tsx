@@ -90,6 +90,11 @@ function CreditRow({ g, open, onToggle }: { g: GameState; open: boolean; onToggl
       </div>
       {/* v0.27 (visuals over text) the covenants as meters and the bank's repayments as bars; the terms behind '?'. */}
       <div className="v27-credit">
+        {/* v0.27 the meters read today's figures, the bank tests at month end (the breach card): both said, so they never disagree. */}
+        <div className="row gap-8 tiny v27-cov-when">
+          <span className="dim">Today’s figures. The bank tests at month end.</span>
+          {line.breaches > 0 && <span className="badge bad">Last month end: broken{line.breaches > 1 ? ` ×${line.breaches}` : ''}</span>}
+        </div>
         <CovenantMeters meters={covenantMeters(v.covenants, !!line.secured, line.drawn)} />
         <RepayBars repay={v.repay} />
         <div className="row gap-8 small muted v27-credit-foot">

@@ -35,6 +35,7 @@
 
 /* The credit line: covenant meters, repayments. */
 .v27-credit { display: grid; gap: 12px; margin-top: 8px; }
+.v27-cov-when { flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
 .v27-covs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .v27-cov { padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); display: grid; gap: 5px; }
 .v27-cov.broken { border-color: rgba(var(--bad-rgb), 0.5); }

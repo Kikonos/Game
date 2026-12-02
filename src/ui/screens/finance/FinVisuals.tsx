@@ -62,8 +62,8 @@ export function CovenantMeters({ meters }: { meters: CovenantMeter[] }) {
   return (
     <div className="v27-covs">
       {meters.map((m) => (
-        <div key={m.id} className={`v27-cov ${m.ok ? 'ok' : 'broken'}`} role="img" aria-label={`${m.label}: ${money(m.value)} against ${money(m.limit)}, ${m.ok ? 'holds' : 'broken'}`}>
-          <div className="v27-cov-top"><span className="v27-cov-l">{m.label}</span><span className={`v27-cov-tag ${m.ok ? 'good' : 'bad'}`}>{m.ok ? 'OK' : 'Broken'}</span></div>
+        <div key={m.id} className={`v27-cov ${m.ok ? 'ok' : 'broken'}`} role="img" aria-label={`${m.label}: ${money(m.value)} against ${money(m.limit)}, ${m.ok ? 'holds today' : 'broken today'}`}>
+          <div className="v27-cov-top"><span className="v27-cov-l">{m.label}</span><span className={`v27-cov-tag ${m.ok ? 'good' : 'bad'}`}>{m.ok ? 'OK today' : 'Broken today'}</span></div>
           <div className="v27-cov-track">
             <span className="v27-cov-fill" style={{ width: `${m.fill * 100}%` }} />
             <span className="v27-cov-tick" style={{ left: `${m.tick * 100}%` }} />
