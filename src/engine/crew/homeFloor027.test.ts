@@ -12,13 +12,13 @@ import { rollingRoster } from '../../test/rolling';
 rollingRoster();
 
 describe('the home floor by type and season', () => {
-  it('a narrowbody keeps 5 sets in the busy months and 4 in the quiet ones; a widebody 4 and 3', () => {
+  it('an aircraft at home keeps 5 sets in the busy months and 4 in the quiet ones (a widebody too, this round)', () => {
     expect(HOME_FLOOR.narrow).toEqual({ busy: 5, quiet: 4 });
     expect(homeFloor('a320ceo', fromUTC(2027, 7, 15))).toBe(5);
     expect(homeFloor('a320ceo', fromUTC(2027, 11, 15))).toBe(4);
     expect(homeFloor('a320ceo', fromUTC(2028, 1, 10))).toBe(4);
-    expect(homeFloor('b763', fromUTC(2027, 7, 15))).toBe(4);
-    expect(homeFloor('b763', fromUTC(2027, 12, 1))).toBe(3);
+    expect(homeFloor('b763', fromUTC(2027, 7, 15))).toBe(5);
+    expect(homeFloor('b763', fromUTC(2027, 12, 1))).toBe(4);
     // Hires take 30–60 days to join: from February the floor is back for the spring (and in October already none lower).
     expect(homeFloor('a320ceo', fromUTC(2028, 2, 10))).toBe(5);
     expect(homeFloor('a320ceo', fromUTC(2027, 10, 20))).toBe(5);

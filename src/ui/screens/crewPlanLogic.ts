@@ -63,7 +63,7 @@ export function setsWhyLines(p: Pick<FamilyPlan, 'setsPerAircraft' | 'limiting'>
   // v0.27 (F1) the home floor by type and season (sets.ts HOME_FLOOR): 5 / 4 for a narrowbody, 4 / 3 for a widebody.
   const why = n > HOME_FLOOR.narrow.busy
     ? `${n} crews per aircraft: on a detachment, its crews on station plus one in five for leave and change-overs.`
-    : `At home at least ${HOME_FLOOR.narrow.busy} crews per aircraft Apr–Oct, ${HOME_FLOOR.narrow.quiet} Nov–Mar (widebodies ${HOME_FLOOR.wide.busy} and ${HOME_FLOOR.wide.quiet}); more when it flies more.`;
+    : `At home at least ${HOME_FLOOR.narrow.busy} crews per aircraft Apr–Oct, ${HOME_FLOOR.narrow.quiet} Nov–Mar, when charters are fewer; more when it flies more.`;
   // v0.25 r3 (FINAL2 F1) standby is why the floor stays when the flying is thin; v0.27 the gauge hatches the idle crew.
   const standby = `Charters come at a few days’ notice, so crews stand by at home. Standby flies no hours: hatched on the bar, crew under ${UTIL_TYPICAL.idle28} h in 28 days.`;
   const limit = `The role you have fewest of sets how many full crews you have${p.limiting ? `: here, ${ROLE_WORDS[p.limiting][1]}` : ''}.`;

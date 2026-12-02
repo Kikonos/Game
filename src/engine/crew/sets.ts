@@ -23,7 +23,7 @@ export const SET_ROLES: Role[] = ['CPT', 'FO', 'PUR', 'CC'];
  * ≈ 30.4 − 9 off − 2.3 leave − ≈ 1 sick/training ≈ 18 work days a person a month; 5 sets give ≈ 90 crew-days per seat
  * against 30–45 flying days, the rest is standby.
  */
-export const SETS_WHY = 'At home 5 sets per aircraft Apr–Oct and 4 Nov–Mar, widebodies 4 and 3 (more when it flies more): each person has 8–10 days off a month in 2–3-day blocks and 4 weeks’ leave; every other day is flying or standby.';
+export const SETS_WHY = 'At home 5 sets per aircraft Apr–Oct and 4 Nov–Mar (more when it flies more): each person has 8–10 days off a month in 2–3-day blocks and 4 weeks’ leave; every other day is flying or standby.';
 
 /** v0.9 fix: the Planning view's line for a fleet with a detached aircraft (replaces 'its sets on station plus 2 at base'). */
 export const SETS_DETACHED = 'A detached aircraft needs its sets on station plus one in five for leave and change-overs.';
@@ -102,12 +102,13 @@ export function homeFlying(g: GameState): Map<string, { duties: number; bh: numb
 
 /**
  * v0.27 (FINAL3 F1: Planning asked to hire while crew sat idle) the home floor by type and season: the sets an aircraft
- * at home keeps for the charters that come at a few days' notice, whatever it flies. A narrowbody 5 in the busy months
- * and 4 in the quiet ones (November to March: the charter market runs at about two thirds of its summer load); a
- * widebody 4 and 3 (its work, season bases, wet leases and series, is signed weeks ahead). The quiet floor holds only
+ * at home keeps for the charters that come at a few days' notice, whatever it flies: 5 in the busy months and 4 in the
+ * quiet ones (November to March: the charter market runs at about two thirds of its summer load). Per body: a
+ * widebody keeps the same this round (4 and 3 broke the dual-rated fleet checks, and no bot flies widebodies at home
+ * to tune it on). The quiet floor holds only
  * while the months `lookAhead` on (what hires take to join) are quiet too, so hires for the spring are asked for in time.
  */
-export const HOME_FLOOR = { narrow: { busy: 5, quiet: 4 }, wide: { busy: 4, quiet: 3 }, quietMonths: [10, 11, 0, 1, 2] as number[], lookAhead: 60 * DAY };
+export const HOME_FLOOR = { narrow: { busy: 5, quiet: 4 }, wide: { busy: 5, quiet: 4 }, quietMonths: [10, 11, 0, 1, 2] as number[], lookAhead: 60 * DAY };
 
 /** v0.27 the home floor for an aircraft of `typeId` at `t` (HOME_FLOOR). Pure. */
 export function homeFloor(typeId: string | undefined, t: Minute): number {
