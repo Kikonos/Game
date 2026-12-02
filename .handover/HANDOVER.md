@@ -871,3 +871,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 2 Dec 01:15: hourly keep-going scheduled task trig_01GFGxKb4AkD1qKrspVqT6g9 (delete after release). Integrate resumed. NEW player request: route edit sheet with visual forecast + optimisation hints + confirm (lane v26-routeedit from origin/v026, brief-v26-routeedit.md); fix stage merges it. Release all together.
 - agent ids: integrate a154ba7fbe360aa75, routeedit a2375354c3b96053d
 - 2 Dec 01:20: integrate DONE (v026 6460b43a). Launching reviews engine+fun now, ui after.
+- 2 Dec 01:21: reviews running: engine a1edc023edb3e0a34, fun afc660109b8ea21e0 (ui review after one finishes). routeedit a2375354c3b96053d running.
