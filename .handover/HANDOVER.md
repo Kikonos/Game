@@ -868,3 +868,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - TODO at release: add CLAUDE.md to the repo (release branch) with the standing player preferences (visuals over text, plain short wording, realism, '?' for explanations), so every future session sees them.
 - 1 Dec 14:08: player report: route LIS-CMN chosen aircraft CS-TTB (757 with J) ignored, CS-TSM/sub-charter used. Lane v26-routeac (agent a8f69a8cc29f4f32a, brief-v26-routeac.md) from v025c; fix stage merges it when REPORT-v26-routeac.md exists.
 - 1 Dec ~14:55: v26-routeac DONE (ad279f4d); fix stage merges it.
+- 2 Dec 01:15: hourly keep-going scheduled task trig_01GFGxKb4AkD1qKrspVqT6g9 (delete after release). Integrate resumed. NEW player request: route edit sheet with visual forecast + optimisation hints + confirm (lane v26-routeedit from origin/v026, brief-v26-routeedit.md); fix stage merges it. Release all together.

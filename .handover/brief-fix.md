@@ -34,8 +34,9 @@ Keep it deterministic and save compatible. Add tests (same offer, different rela
 - term toggles as icon buttons (MGH, positioning, cancellation).
 Light and dark themes, touch-friendly (44 px targets), works on iPad 1180x788, iPhone 852x393 and Mac; respect reduced-motion. Screenshots on the three devices; look at them critically and iterate until it looks polished and game-like.
 
-## Also merge the route-aircraft lane
-Before your final checks, merge origin/v26-routeac into v026 if /home/user/work/v026/REPORT-v26-routeac.md exists and says its checks passed (the route's chosen aircraft is ignored by the scheduler; player report with save route-ac/chevron-2aug.json). Add a What's New v0.26 line for it.
+## Also merge the route-aircraft lane and the route-edit lane
+Merge origin/v26-routeedit too (one edit screen with a visual forecast for a flying route) once /home/user/work/v026/REPORT-v26-routeedit.md exists and says its checks passed; add a What's New v0.26 line.
+Before your final checks, merge origin/v26-routeac into v026 if /home/user/work/v026/REPORT-v26-routeac.md exists and says its checks passed (the route's chosen aircraft is ignored by the scheduler; player report with save route-ac/chevron-2aug.json). Add a What's New v0.26 line for it. Also close its open items if they fit: show the reason icon on the Schedule blocks too (visual), pick a sub-charter operator with a business cabin when business seats are sold, and take iPhone/Mac screenshots of the icons.
 
 Inputs: /home/user/work/v026/REPORT-integrate.md and the review findings /home/user/work/v026/REVIEW-*.md. Verify each finding; fix blockers and majors first, with tests; skip only what cannot be done safely and say why.
 Final checks: tsc; FULL vitest; bots 1 & 2 365 --wide --inv, 1 365 --routes --inv --base=MLA (0 errors); 2 365 --det identical; invariants on a copy of the Chevron save 30 days; vite build; Playwright smoke on the three devices. Update What is New v0.26 if fixes change what the player sees.
