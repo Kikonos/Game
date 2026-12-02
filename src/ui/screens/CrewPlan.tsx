@@ -18,6 +18,8 @@ import { perAircraftText, planSentence, setsWhyLines } from './crewPlanLogic';
 import { lockOf } from '../../engine/scenario';
 import { LockNote } from '../components/Locked';
 import { useClassPlanWarmup } from '../modals/ClassPlanModal';
+import { roleBar } from './crewPlanVisual';
+import { Users } from 'lucide-react';
 
 const ROLE_WORD: Record<string, string> = { CPT: 'Captains', FO: 'First officers', PUR: 'Pursers', CC: 'Cabin crew' };
 /** v0.22 the '?' on the Have column: where crew rated on two fleets are counted (it used to be a bracket on every line). */
@@ -112,36 +114,45 @@ function FamilyCard({ p, lock, trainLock, booked, held, gauge }: { p: FamilyPlan
       <div className="tiny muted">
         <Term id="crewSet">One set</Term>: {p.types.map((x) => `${p.types.length > 1 ? `${x.short} ` : ''}${setWords(x.set)}`).join(' · ')}{p.augmented ? ' · plus a third pilot (FO) or a second CPT + FO for the long days flown with 3 or 4 pilots' : ''}
       </div>
-      <table className="cp-table">
-        <thead>
-          <tr><th>Role</th><th>Have{(p.alsoRated.length > 0 || p.backupFrom.length > 0) && <> <Help title="Crew rated on two fleets">{DUAL_NOTE}</Help></>}</th><th>Needed</th><th>Joining</th><th>Off now</th><th>Short / over</th></tr>
-        </thead>
-        <tbody>
-          {p.roles.map((r) => (
-            <tr key={r.role}>
-              <td><b>{r.role}</b> <span className="tiny muted">{ROLE_WORD[r.role]}</span></td>
-              <td className="num">{r.have}{r.shared ? <span className="tiny muted cp-shared">{r.shared} shared</span> : null}</td>
-              <td className="num">{r.need}</td>
-              <td className="num">{r.joining || '–'}{r.inClass ? <span className="tiny muted cp-shared">{r.inClass} in class</span> : null}</td>
-              <td className="num">{r.away || '–'}</td>
-              <td className={`num ${r.balance < 0 ? 'warn' : r.balance > 0 ? 'muted' : 'good'}`}>
-                {r.balance < 0 ? `short ${-r.balance}` : r.balance > 0 ? `+${r.balance}` : 'exact'}
-                {r.covered > 0 && <span className="tiny muted cp-covered">{coverWords(r)}</span>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {p.alsoRated.map((b) => b.spill ? (
-        <div key={`as${b.family}`} className="tiny muted cp-backup">{backupWho(b)} hired for the {b.label} also rated here · counted here</div>
-      ) : (
-        <div key={`a${b.family}`} className="tiny muted cp-backup">{backupWho(b)} also rated on the {b.label} · counted here</div>
-      ))}
-      {p.backupFrom.map((b) => b.spill ? (
-        <div key={`fs${b.family}`} className="tiny muted cp-backup">{backupWho(b)} hired here also rated on the {b.label} · counted in the {b.label}</div>
-      ) : (
-        <div key={`f${b.family}`} className="tiny muted cp-backup">{backupWho(b)} from the {b.label} also rated here · counted in the {b.label}</div>
-      ))}
+      {/* v0.27 (visuals over text) one bar a role: working, away (hatched) and joining (light) against the need's tick;
+          the crew shared with other fleets behind one chip's '?'. */}
+      <div className="v27-roles" role="list">
+        {p.roles.map((r) => {
+          const bar = roleBar(r);
+          const why = [`${r.have} on the books, ${r.need} needed`, r.joining ? `${r.joining} joining${r.inClass ? ` (${r.inClass} in class)` : ''}` : '', r.away ? `${r.away} off now` : '', r.shared ? `${r.shared} shared with another fleet` : ''].filter(Boolean).join(', ');
+          return (
+            <div key={r.role} className="v27-role" role="listitem" aria-label={`${ROLE_WORD[r.role]}: ${why}`}>
+              <span className="v27-role-n"><b>{r.role}</b><span className="tiny muted">{ROLE_WORD[r.role]}</span></span>
+              <span className="v27-role-t" title={why}>
+                <span className="v27-role-w" style={{ width: `${bar.work}%` }} />
+                <span className="v27-role-a" style={{ width: `${bar.away}%` }} />
+                <span className="v27-role-j" style={{ width: `${bar.joining}%` }} />
+                <span className="v27-role-need" style={{ left: `${bar.need}%` }} />
+              </span>
+              <span className="v27-role-v num">{r.have}<span className="dim">/{r.need}</span></span>
+              <span className={`v27-role-b num ${r.balance < 0 ? 'short' : r.balance > 0 ? 'over' : 'exact'}`}>
+                {r.balance < 0 ? `−${-r.balance}` : r.balance > 0 ? `+${r.balance}` : '='}
+              </span>
+              {(r.joining > 0 || r.away > 0 || r.covered > 0) && (
+                <span className="v27-role-x tiny muted">
+                  {r.joining > 0 && <span><i className="k-j" />{r.joining} joining{r.inClass ? ` · ${r.inClass} in class` : ''}</span>}
+                  {r.away > 0 && <span><i className="k-a" />{r.away} off</span>}
+                  {r.covered > 0 && <span>{coverWords(r).trim()}</span>}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {(p.alsoRated.length > 0 || p.backupFrom.length > 0) && (
+        <span className="v27-chip v27-shared"><Users aria-hidden />Shared with {[...new Set([...p.alsoRated, ...p.backupFrom].map((b) => b.label))].join(', ')}
+          <Help title="Crew rated on two fleets">
+            {p.alsoRated.map((b) => <p key={`a${b.family}`}>{b.spill ? `${backupWho(b)} hired for the ${b.label} also rated here: counted here.` : `${backupWho(b)} also rated on the ${b.label}: counted here.`}</p>)}
+            {p.backupFrom.map((b) => <p key={`f${b.family}`}>{b.spill ? `${backupWho(b)} hired here also rated on the ${b.label}: counted in the ${b.label}.` : `${backupWho(b)} from the ${b.label} also rated here: counted in the ${b.label}.`}</p>)}
+            <p>{DUAL_NOTE}</p>
+          </Help>
+        </span>
+      )}
       {booked && <div className="tiny muted cp-backup">{booked}</div>}
       {p.clientCabin > 0 && <div className="tiny muted"><Term id="dampLease">Mixed crew</Term>: clients' crew fly about {p.clientCabin} cabin {p.clientCabin === 1 ? 'place' : 'places'}</div>}
       {p.dryLeased > 0 && <div className="tiny muted">Dry lease out: {p.dryLeased} more {p.dryLeased === 1 ? 'aircraft is' : 'aircraft are'} away with the lessee's crews; no sets until {p.dryLeased === 1 ? 'it comes' : 'they come'} back.</div>}

@@ -58,6 +58,7 @@ import { store, useGame } from '../store';
 import { offerLock } from '../../engine/scenario';
 import { LockNote } from '../components/Locked';
 import { SpecsLink } from '../specs/SpecsLink';
+import { CancelSteps, MoneyBar, PassChips } from './offer/OfferVisuals';
 
 const LEVEL_TONE = { ok: 'good', warn: 'warn', no: 'bad' } as const;
 const usd = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
@@ -81,7 +82,7 @@ function Terms({ g, o, deposit, onDeposit }: { g: GameState; o: ContractOffer; /
   // v0.16 review: the picker starts at the client's usual deposit (engine/finance depositNorm) and that is what a plain
   // accept signs with (the offer's own 30 % read "lower chance they accept" on every tour operator's charter by default).
   const depositPct = p.kind === 'charter' ? deposit ?? o.depositAsk?.pct ?? (onDeposit ? depositNorm(g, o.clientId) : p.depositPct) : 0;
-  const rows: [string, string][] = [];
+  const rows: [ReactNode, ReactNode][] = [];
   const lead = leadDays(g, o.start);
   const pay = o.payment;
   const days = (o.end - o.start) / DAY;
@@ -111,7 +112,8 @@ function Terms({ g, o, deposit, onDeposit }: { g: GameState; o: ContractOffer; /
   const arrears = p.kind === 'charter' ? 'Invoiced after the job' : 'Monthly in arrears';
   // v0.15.1 a charter is paid before it flies (the deposit and the balances above); it read 'On completion'.
   rows.push(['Payment', `${pay.basis === 'advance' ? 'In advance' : pay.basis === 'arrears' ? arrears : 'Deposit and balances before the trips'}, net ${pay.dueDays} days`]);
-  rows.push(['If we cancel', cancelTiers(o.penalties.cancelScale)]);
+  // v0.27 (visuals over text) the cancellation scale as rising steps (the sentence is its label).
+  rows.push(['If we cancel', <CancelSteps key="c" scale={o.penalties.cancelScale} text={cancelTiers(o.penalties.cancelScale)} />]);
   if (o.penalties.perCancelledLeg) rows.push(['Per cancelled leg', usd(o.penalties.perCancelledLeg)]);
   return (
     <>
@@ -314,7 +316,8 @@ function AircraftRow({ g, r, on, onPick, billBH, lift = 1, offerId, long, portal
       {portal}
       {on && (
         <div className="sc-feas-checks">
-          {sortChecks(r.checks, r).filter((c) => !(unflyable && c.level === 'ok' && (c.id === 'runway' || (c.id === 'etops' && c.label === 'No ETOPS needed')))).map((c, i) => (
+          {/* v0.27 (visuals over text) what is wrong as lines with their buttons; what passes as icon chips. */}
+          {sortChecks(r.checks, r).filter((c) => c.level !== 'ok').map((c, i) => (
             <div key={`${c.id}-${i}`} className="sc-check">
               <Dot tone={LEVEL_TONE[c.level]} />
               <span className="grow"><span>{SLIP_RE.test(c.label) ? <Term id="slipCrew">{c.label}</Term> : c.label}</span>{/* v0.26 review (REVIEW-ui 6): a long explanation sits behind '?'; a short note stays on the line. */}{c.detail && (c.detail.length > 70 ? <> <Help title={c.label}>{c.detail}</Help></> : <span className="small muted"> · {c.detail}</span>)}</span>
@@ -327,10 +330,12 @@ function AircraftRow({ g, r, on, onPick, billBH, lift = 1, offerId, long, portal
               {!c.action && c.level !== 'ok' && (c.id === 'restSeats' || c.id === 'rest') && restRefitOptions(g, r.aircraftId).some((x) => x.ok) && <button className="btn btn-sm" onClick={() => openRest(c)}>Crew rest refits…</button>}
             </div>
           ))}
+          <PassChips checks={sortChecks(r.checks, r).filter((c) => c.level === 'ok' && !(unflyable && (c.id === 'runway' || (c.id === 'etops' && c.label === 'No ETOPS needed'))))}
+            render={(c) => <>{SLIP_RE.test(c.label) ? <Term id="slipCrew">{c.label}</Term> : c.label}{c.detail && <Help title={c.label}>{c.detail}</Help>}</>} />
           {r.techStops.length > 0 && <div className="small muted">Fuel stops: {r.techStops.join(', ')}</div>}
           {/* v0.18 the aircraft's spec sheet (ui/specs). */}
           <div className="row"><SpecsLink subject={{ kind: 'aircraft', id: r.aircraftId }} label={`${ac.reg} specs`} /></div>
-          <div className="small muted">Revenue {money(revenue)}{lift > 1 ? ` (incl. client-paid extra crew +${money(revenue - r.estRevenue)})` : ''} · costs {money(r.estCost)} · {Math.round(r.estBH)} BH flown{r.estBH - billBH > 0.5 ? ` (incl. ${Math.round(r.estBH - billBH)} BH positioning and empty legs)` : ''}</div>
+          <MoneyBar revenue={revenue} costs={r.estCost} bh={r.estBH} note={(lift > 1 || r.estBH - billBH > 0.5) && <> <Help title="Revenue and block hours">{lift > 1 && <p>Revenue includes the client-paid extra crew: +{money(revenue - r.estRevenue)}.</p>}{r.estBH - billBH > 0.5 && <p>{Math.round(r.estBH)} BH flown, {Math.round(r.estBH - billBH)} of them positioning and empty legs.</p>}</Help></>} />
           {/* v0.25 fully loaded: the margin above leaves out the lease and the crew's pay (paid anyway). */}
           {r.estProfit !== undefined && <div className="small row gap-6" style={{ alignItems: 'center' }}><span className={profit! >= 0 ? '' : 'bad-t'}>Profit after lease and crew about {money(profit!)}</span><MarginHelp /></div>}
           {/* Round 4 (§V): the crew check line above already says the shortage; no footer repeats it. */}

@@ -1,7 +1,7 @@
 // Finance (B5): KPIs, monthly statement (current month + last 5 closed), 90-day cash forecast and
 // receivables by due date. DESIGN.md §6.3.
 
-import { Banknote, Clock, Landmark, TrendingUp, Wallet, X } from 'lucide-react';
+import { Banknote, Clock, Landmark, Ticket, TrendingUp, Wallet, X } from 'lucide-react';
 import { lazy, memo, Suspense, useMemo, useState } from 'react';
 import { statementTotals } from '../../engine/core/ledger';
 import { DAY, fmtDay, fmtMonth } from '../../engine/core/time';
@@ -25,6 +25,11 @@ import { ScreenHint } from '../components/ScreenHint';
 import { monthEndCosts } from '../shell/cashRate';
 import { Financing } from './finance/Financing';
 import { DebtPanel } from './finance/DebtPanel';
+import { AgingBar, CashSpark, ProfitSteps } from './finance/FinVisuals';
+import { profitSteps, receivableAging } from './finance/finVisual';
+
+/** v0.27 the Profit tile's '?': what its three bars are. */
+const PROFIT_NOTE = 'So far: revenue minus costs booked this month. + earned: with the wet-lease revenue already earned, invoiced at month end. Month end: after rent, insurance, overhead and salaries, booked on the 1st.';
 
 // v0.20 Finance at a glance (verdict, donuts, per block hour, tips, the cash line): its own chunk.
 const Glance = lazy(() => import('./finance/Glance'));
@@ -155,6 +160,7 @@ export function FinanceScreen() {
   const unearned = Math.round(Object.values(g.network?.routes ?? {}).reduce((a, r) => a + (r.unearned ?? 0), 0));
   const loss = problemAt(g, { kind: 'statement', id: String(g.finance.current.month) });
   const [lossHidden, setLossHidden] = useState<string | null>(null);
+  const aging = useMemo(() => receivableAging(g), [g, day, open.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const showLoss = loss && loss.subject.kind === 'lossMonth' && showLossMonth(g) && lossHidden !== loss.subject.ref.id;
   return (
     <div className="screen sc-finance">
@@ -164,7 +170,7 @@ export function FinanceScreen() {
       {showLoss && (
         <div className="fin-loss">
           <Dot tone="warn" />
-          <span className="grow fin-loss-t"><b>{loss.what}.</b> <span className="muted">{loss.why}</span></span>
+          <span className="grow fin-loss-t"><b>{loss.what}</b> <Help title={loss.what}>{loss.why}</Help></span>
           {/* v0.14.1 (UI-6) only when too little work is what lost the month (one-off costs: the statement is below). */}
           {loss.actions[0]?.id === 'findWork' && <button className="btn btn-sm" onClick={() => store.navigate('contracts')}>Find work</button>}
           <button className="btn btn-ghost btn-icon" onClick={() => setLossHidden(loss.subject.ref.id)} aria-label="Put this away"><X /></button>
@@ -174,23 +180,32 @@ export function FinanceScreen() {
       <Suspense fallback={<div className="gl-wait" aria-hidden />}>
         <Glance g={g} forecast={fc} />
       </Suspense>
-      <div className="sc-kpis mt-16">
+      {/* v0.27 (visuals over text) each tile a picture: the cash ahead as a line, revenue invoiced and earned, the
+          profit's steps to month end, the unpaid invoices by lateness; the words behind '?'. */}
+      <div className="sc-kpis mt-16 v27-kpis">
         <Kpi label="Cash" icon={<Wallet />} value={<span className={g.company.cash < 0 ? 'bad' : ''}>{money(g.company.cash)}</span>} sub={<>
-          {fc.length ? `90-day low ${money(low)}` : null}
+          {fc.length ? <CashSpark values={[g.company.cash, ...fc.map((p) => p.cash)]} low={low} /> : null}
           {/* v0.19 scheduled routes: ticket cash taken for flights not flown yet (refunded if a flight is cancelled). */}
-          {unearned > 0 && <span className="fin-unearned">Tickets sold, not yet flown: <b>{money(unearned)}</b></span>}
+          {unearned > 0 && <span className="v27-chip"><Ticket aria-hidden /><b className="num">{money(unearned)}</b><Help title="Tickets sold, not yet flown">Ticket cash taken for flights still to fly. It is refunded if a flight is cancelled.</Help></span>}
         </>} />
-        <Kpi label="Revenue" icon={<TrendingUp />} value={money(cur.revenue)} sub={earned > 0 ? <span className="good">+{money(earned)} earned, invoiced at month end</span> : 'invoiced this month'} />
+        <Kpi label="Revenue" icon={<TrendingUp />} value={money(cur.revenue)} sub={earned > 0 ? <>
+          <span className="v27-split" role="img" aria-label={`${money(cur.revenue)} invoiced, ${money(earned)} earned, invoiced at month end`}>
+            <span style={{ flexGrow: Math.max(0, cur.revenue) }} /><span className="earned" style={{ flexGrow: earned }} />
+          </span>
+          <span className="good nowrap">+{money(earned)} earned <Help title="Earned, not yet invoiced">Wet leases are invoiced at month end. This is what they have already earned this month.</Help></span>
+        </> : 'invoiced this month'} />
         <Kpi label="Costs" icon={<Banknote />} value={money(cur.costs)} sub="this month" />
-        <Kpi className="fin-profit" label="Profit" icon={<Landmark />} value={<span className={tone(cur.profit)}>{money(cur.profit)}</span>} sub={<>
-          {earned > 0 ? <span className={tone(cur.profit + earned)}>≈ {money(cur.profit + earned)} with earned revenue</span> : 'this month'}
-          {/* v0.12 rent, insurance, overhead and salaries are booked at month end: the profit once they are */}
-          <span className={`fin-after ${tone(afterMonthEnd)}`}>after month-end costs: <b>{money(afterMonthEnd)}</b></span>
+        <Kpi className="fin-profit" label={<>Profit <Help title="Profit this month">{PROFIT_NOTE}</Help></>} icon={<Landmark />} value={<span className={tone(cur.profit)}>{money(cur.profit)}</span>}>
+          <ProfitSteps steps={profitSteps(cur.profit, earned, afterMonthEnd)} />
+        </Kpi>
+        <Kpi label="Receivables" icon={<Clock />} value={money(outstanding)} sub={<>
+          <AgingBar buckets={aging} compact />
+          {overdue > 0 ? <span className="warn">{money(overdue)} late</span> : 'none late'}
         </>} />
-        <Kpi label="Receivables" icon={<Clock />} value={money(outstanding)} sub={overdue > 0 ? <span className="warn">{money(overdue)} overdue</span> : 'none overdue'} />
       </div>
       <MonthCharts pts={months} k={monthsKey} />
       <Card title="Receivables" sub={`${open.length} unpaid · ${money(outstanding)}`} bodyClass="flush" className="mt-16">
+        <AgingBar buckets={aging} />
         <Receivables g={g} />
       </Card>
       {/* v0.16.3 the ways out of debt, while cash is below zero or a way out still runs (ui/screens/finance/DebtPanel.tsx). */}
