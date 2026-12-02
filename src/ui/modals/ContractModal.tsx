@@ -113,7 +113,7 @@ export function ContractModal({ contractId }: { contractId: string }) {
         {open && !!c.lostLegs?.length && (
           <div className="col gap-4 v27-lost" role="alert">
             {c.lostLegs.map((t, i) => (
-              <div key={t.flightNo} className="small bad row gap-4"><AlertTriangle className="sc-ico-s" /><span className="mono">{t.flightNo} {t.from}→{t.to}</span> {fmtDateTime(t.dep)} <span className="muted">no aircraft</span>
+              <div key={`${t.flightNo}-${t.dep}`} className="small bad row gap-4"><AlertTriangle className="sc-ico-s" /><span className="mono">{t.flightNo} {t.from}→{t.to}</span> {fmtDateTime(t.dep)} <span className="muted">no aircraft</span>
                 {i === 0 && <Help title="Legs with no aircraft">These legs were missing from the plan in an older save. Free the job's aircraft for them and they go back on by themselves the next day, or cancel the job (its penalty applies).</Help>}
               </div>
             ))}
