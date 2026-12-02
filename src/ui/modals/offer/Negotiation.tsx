@@ -57,18 +57,18 @@ export const NEG_ANSWER: Record<Kind, { icon: typeof Clock; word: string; tone: 
 
 /** The client's face: initials, and a mouth that curves with the mood (0 cross … 1 keen). */
 function MoodFace({ mood, initials, hue }: { mood: number; initials: string; hue: number }) {
-  const curve = Math.round((mood - 0.45) * 16);
-  const brow = mood < 0.3 ? 2 : 0;
+  const curve = Math.round((mood - 0.45) * 18);
   return (
-    <svg className="neg-face" viewBox="0 0 48 48" width="48" height="48" aria-hidden>
-      <circle cx="24" cy="24" r="22" style={{ fill: `hsl(${hue} 50% 42%)` }} />
-      <text x="24" y="15.5" textAnchor="middle" className="neg-face-ini">{initials}</text>
-      <path d={`M14 ${22 - brow} l6 ${brow}`} className="neg-face-line" />
-      <path d={`M34 ${22 - brow} l-6 ${brow}`} className="neg-face-line" />
-      <circle cx="18" cy="27" r="2.3" className="neg-face-eye" />
-      <circle cx="30" cy="27" r="2.3" className="neg-face-eye" />
-      <path d={`M16 35 Q24 ${35 + curve} 32 35`} className="neg-face-line neg-face-mouth" />
-    </svg>
+    <span className="neg-avatar">
+      <svg className="neg-face" viewBox="0 0 48 48" width="48" height="48" aria-hidden>
+        <circle cx="24" cy="24" r="22" style={{ fill: `hsl(${hue} 50% 42%)` }} />
+        {mood < 0.3 && <><path d="M13 16 l8 3" className="neg-face-line" /><path d="M35 16 l-8 3" className="neg-face-line" /></>}
+        <circle cx="17" cy="22" r="2.6" className="neg-face-eye" />
+        <circle cx="31" cy="22" r="2.6" className="neg-face-eye" />
+        <path d={`M15 32 Q24 ${32 + curve} 33 32`} className="neg-face-line neg-face-mouth" />
+      </svg>
+      <span className="neg-ini">{initials}</span>
+    </span>
   );
 }
 
@@ -216,17 +216,15 @@ export function NegotiationSheet({ g, o, base, step, setStep, terms, setTerms, f
           )}
         </div>
         <div className="neg-track-scale tiny dim">
-          <span style={{ left: at(-5) }}>−5%</span><span style={{ left: at(0) }}>Asking</span><span style={{ left: at(20) }}>+20%</span><span style={{ left: at(40) }}>+40%</span>
+          <span style={{ left: at(0) }}>Asking</span><span style={{ left: at(20) }}>+20%</span><span style={{ left: at(40) }}>+40%</span>
         </div>
       </div>
 
       {editable && (
         <div className="neg-mid">
-          <div className="neg-steps">
-            <button className="btn neg-step" aria-label="Lower" onClick={() => setStep(Math.max(minStep, step - 1))} disabled={step <= minStep}><Minus /></button>
-            <button className="btn neg-step" aria-label="Higher" onClick={() => setStep(Math.min(NEG_MAX_STEP, step + 1))} disabled={step >= NEG_MAX_STEP}><Plus /></button>
-          </div>
+          <button className="btn neg-step" aria-label="Lower" onClick={() => setStep(Math.max(minStep, step - 1))} disabled={step <= minStep}><Minus /></button>
           <RiskGauge {...band} />
+          <button className="btn neg-step" aria-label="Higher" onClick={() => setStep(Math.min(NEG_MAX_STEP, step + 1))} disabled={step >= NEG_MAX_STEP}><Plus /></button>
         </div>
       )}
 
