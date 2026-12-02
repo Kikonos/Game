@@ -22,6 +22,7 @@ import { crewSupply, familyNeeds } from './sets';
 import { sickMult } from './morale';
 import { crewName, crewPay, makeCrewMember, payFor, salaryFor, wideOfFamilyInFleet } from './generate';
 import { removeCrew, rosterOf, setReserveOkHook } from './roster';
+import { isOff } from './dayPlan';
 import { dropStandby } from './standby';
 import { block28, crewIx, crewRev, segsOf, touchCrew } from './timeline';
 import type { Seg } from './rules';
@@ -170,7 +171,7 @@ const TRAINING: Record<'command' | 'sccm', () => { days: number; cost: number }>
  * Type rating, command upgrade, SCCM course or conversion: status 'training' until done (rostered work is re-crewed).
  * v0.6: a type rating or conversion is a one-person conversion class (startConversion: same rules and prices).
  */
-export function trainCrew(g: GameState, crewId: string, kind: TrainingKind, family: RatingFamily, airport?: string): ActionResult {
+export function trainCrew(g: GameState, crewId: string, kind: TrainingKind, family: RatingFamily, airport?: string, day?: Minute): ActionResult {
   const c = g.crew[crewId];
   if (!c) return { ok: false, error: 'Crew member not found' };
   const lk = lockOf(g, 'training');
@@ -196,8 +197,8 @@ export function trainCrew(g: GameState, crewId: string, kind: TrainingKind, fami
   }
   const { days, cost } = kind === 'airport' ? CAT_C_QUAL : TRAINING[kind]();
   if (g.company.cash < cost) return { ok: false, error: 'Not enough cash' };
-  // (An airport qualification: the simulator day tomorrow.)
-  const start = kind === 'airport' ? dayStart(g.now) + DAY : g.now;
+  // (An airport qualification: the simulator day tomorrow, or the day the training department picked: v0.26 review.)
+  const start = kind === 'airport' ? Math.max(dayStart(g.now) + DAY, day !== undefined ? dayStart(day) : 0) : g.now;
   const end = kind === 'airport' ? start + days * DAY : dayStart(g.now) + days * DAY;
   c.blocks = [...(c.blocks ?? []), { from: start, to: end, why: 'training' }];
   dropStandby(g, c, start, end);
@@ -215,13 +216,36 @@ export function trainCrew(g: GameState, crewId: string, kind: TrainingKind, fami
  * 'airport') for enough captains rated on the type (`need`, with one spare), those already qualified or booked
  * counted. One Inbox note; the cost goes to training. Returns how many were booked.
  */
-export function qualifyCaptainsFor(g: GameState, code: string, family: RatingFamily, need: number): number {
+/**
+ * v0.26 (REVIEW-engine 2, Chevron 22 Jul 2028 FNC: four captains booked for tomorrow, two on a published day off) the
+ * simulator day for captain c: a day that is neither a day off nor touched by their work or a block (leave, a course),
+ * in the week before `firstLeg` (the job's first leg there; never later than the day before it), else the nearest free
+ * day from tomorrow; else the first day that is not a day off. Null when there is none before the job. Pure.
+ */
+export function catCDay(g: GameState, c: CrewMember, firstLeg: Minute): Minute | null {
+  const tomorrow = dayStart(g.now) + DAY;
+  const last = dayStart(firstLeg) - DAY;
+  if (last < tomorrow) return null;
+  // (A standby day is free for it: the standby gives way, dropStandby.)
+  const segs = segsOf(g, c).filter((x) => x.kind !== 'log' && x.kind !== 'sby' && x.end > tomorrow);
+  const free = (d: Minute) => !isOff(g, c.id, d + 12 * 60) && !segs.some((x) => x.start < d + DAY && x.end > d)
+    && !(c.blocks ?? []).some((b) => b.from < d + DAY && b.to > d);
+  const from = Math.max(tomorrow, last - 6 * DAY);
+  for (let d = from; d <= last; d += DAY) if (free(d)) return d;
+  for (let d = from - DAY; d >= tomorrow; d -= DAY) if (free(d)) return d;
+  // Every day before the job is worked: the first that is not a day off (their work that day is re-crewed).
+  for (let d = tomorrow; d <= last; d += DAY) if (!isOff(g, c.id, d + 12 * 60)) return d;
+  return null;
+}
+
+export function qualifyCaptainsFor(g: GameState, code: string, family: RatingFamily, need: number, firstLeg?: Minute): number {
   if (!isCatC(code)) return 0;
   const rated = Object.values(g.crew).filter((c) => c.role === 'CPT' && !c.notice && c.ratings.includes(family)).sort((a, b) => (a.id < b.id ? -1 : 1));
   const booked = (c: CrewMember) => g.training.some((t) => t.crewId === c.id && t.kind === 'airport' && t.airport === code);
   let have = rated.filter((c) => airportQualified(c, code) || booked(c)).length;
   const want = Math.min(rated.length, need + 1);
   const names: string[] = [];
+  const days: Minute[] = [];
   let cost = 0;
   for (const c of rated) {
     if (have >= want) break;
@@ -230,15 +254,20 @@ export function qualifyCaptainsFor(g: GameState, code: string, family: RatingFam
     // sent from Crew › Train once home.)
     if (c.loc !== c.base) continue;
     if (airportQualified(c, code) || booked(c) || c.status === 'joining' || g.company.cash < CAT_C_QUAL.cost) continue;
-    if (!trainCrew(g, c.id, 'airport', family, code).ok) continue;
+    const day = firstLeg !== undefined ? catCDay(g, c, firstLeg) : undefined;
+    if (day === null) continue;
+    if (!trainCrew(g, c.id, 'airport', family, code, day).ok) continue;
     have++;
     cost += CAT_C_QUAL.cost;
     names.push(crewName(c));
+    days.push(g.training[g.training.length - 1].start);
   }
   if (names.length) {
+    const tomorrow = dayStart(g.now) + DAY;
+    const when = days.every((d) => d === tomorrow) ? 'tomorrow' : days.every((d) => d === days[0]) ? `on ${fmtDate(days[0])}` : `between ${fmtDate(Math.min(...days))} and ${fmtDate(Math.max(...days))}`;
     pushMessage(g, {
       tone: 'info', cat: 'crew', title: `${catCCity(code)} qualification booked: ${names.length} captain${names.length > 1 ? 's' : ''}`,
-      body: `${catCCity(code)} is a Category C airport: ${names.join(', ')} ${names.length > 1 ? 'have' : 'has'} a briefing and a simulator day tomorrow. ${usd(cost)} charged.`,
+      body: `${catCCity(code)} is a Category C airport: ${names.join(', ')} ${names.length > 1 ? 'have' : 'has'} a briefing and a simulator day ${when}. ${usd(cost)} charged.`,
       ref: { kind: 'crew', id: rated.find((c) => crewName(c) === names[0])!.id },
     });
   }

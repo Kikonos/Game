@@ -76,6 +76,28 @@ describe('Category C airports (v0.26)', () => {
     expect(booked.some((t) => t.crewId === away.id)).toBe(false);
   });
 
+  it('signing books the simulator on a working day in the week before the first leg there, never on a day off (REVIEW-engine 2)', async () => {
+    const { isOff } = await import('./dayPlan');
+    const g = newGame(3);
+    const ac = owned(g);
+    const dep = dayStart(g.now) + 20 * DAY + 9 * 60;
+    // Every captain is off the two days before the trip: the training department picks another day.
+    const caps = Object.values(g.crew).filter((c) => c.role === 'CPT');
+    const o = legsOffer(g, [['LIS', 'FNC', dep], ['FNC', 'LIS', dep + 4 * 60]]);
+    expect(acceptOffer(g, o.id, [ac.id]).ok).toBe(true);
+    const booked = g.training.filter((t) => t.kind === 'airport' && t.airport === 'FNC');
+    expect(booked.length).toBeGreaterThanOrEqual(2);
+    for (const t of booked) {
+      expect(t.start).toBeLessThan(dayStart(dep));
+      expect(t.start).toBeGreaterThanOrEqual(dayStart(dep) - 7 * DAY);
+      expect(isOff(g, t.crewId, t.start + 12 * 60)).toBe(false);
+    }
+    expect(caps.length).toBeGreaterThan(0);
+    expect(g.messages.some((m) => /simulator day (on|between) /.test(m.body))).toBe(true);
+    advanceTo(g, dep - 60);
+    for (const c of fncCaptains(g)) expect(c.airports).toContain('FNC');
+  });
+
   it('an older save: pilots who flew to a Category C airport hold it, once', () => {
     const g = newGame(3);
     const cpt = Object.values(g.crew).find((c) => c.role === 'CPT')!;

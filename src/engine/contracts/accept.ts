@@ -249,7 +249,11 @@ export function acceptOffer(g: GameState, offerId: string, aircraftIds: string[]
     if (rv) noteHiredUs(g, rv, c.title);
   }
   // v0.26 a Category C airport: captains qualified for it before the roster runs (the training department books them).
-  for (const code of catCOfPattern(c.pattern)) qualifyCaptainsFor(g, code, typeOf(g.fleet[ids[0]].typeId).family, sets);
+  // (v0.26 review: on a working day before the first leg there, not tomorrow on a day off for a job weeks away.)
+  for (const code of catCOfPattern(c.pattern)) {
+    const first = Object.values(g.flights).filter((f) => f.contractId === c.id && (f.to === code || f.from === code)).reduce((m, f) => Math.min(m, f.std), Infinity);
+    qualifyCaptainsFor(g, code, typeOf(g.fleet[ids[0]].typeId).family, sets, Number.isFinite(first) ? first : c.start);
+  }
   autoRoster(g, { aircraftIds: ids });
   const regs = ids.map((id) => g.fleet[id].reg).join(' + ');
   pushMessage(g, { tone: 'good', cat: 'commercial', title: `Signed: ${c.title}`, body: `${g.clients[c.clientId]?.name ?? 'Client'} · ${regs} · ${jobDayRange(c)}.`, ref: { kind: 'contract', id: c.id }, cue: 'contractSigned' });
