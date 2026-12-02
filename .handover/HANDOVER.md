@@ -880,3 +880,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 2 Dec 06:15: limit 01:55-06:10 stopped neg2, review-ui, routeedit; resumed all three at 06:15 via SendMessage (hourly task fired every hour but queued until the session came back).
 - 2 Dec ~06:40: review-ui DONE (REVIEW-ui.md). Neg items 2/10/11/12 + visual ideas sent to neg2 lane; rest for fix stage.
 - 2 Dec 06:45: fix agent a165bc33d6dc89728 started (brief-fix.md; merges routeac now, neg2/routeedit when their REPORT files exist). Running: neg2 a4c0576a41f846533, routeedit a2375354c3b96053d, fix.
+- 2 Dec ~07:05: routeedit DONE (27831fa6). Told fix agent to fix the retime-cancels-subcharters issue.
