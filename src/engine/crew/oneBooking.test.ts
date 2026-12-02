@@ -21,7 +21,7 @@ describe('one booking per departure', () => {
     const r = acceptOffer(g, legsOffer(g, [['LIS', 'LHR', t0 + 8 * 60], ['LHR', 'LIS', t0 + 12 * 60]]).id, [a1.id]);
     expect(r.ok).toBe(true);
     advanceTo(g, g.now + 1, new Set());
-    const f0 = Object.values(g.flights).find((f) => f.contractId === r.data!.contractId && f.kind === 'revenue' && f.dutyId)!;
+    const f0 = Object.values(g.flights).find((f) => f.contractId === (r.ok ? r.data!.contractId : '') && f.kind === 'revenue' && f.dutyId)!;
     const d = g.duties[f0.dutyId!];
     const crew = g.pairings[d.pairingId].slots.map((s) => s.crewId).filter((x): x is string => !!x);
     expect(crew.length).toBeGreaterThanOrEqual(4);
@@ -49,7 +49,7 @@ describe('one booking per departure', () => {
     const t0 = Math.ceil(g.now / DAY) * DAY + 5 * DAY;
     const r = acceptOffer(g, legsOffer(g, [['LIS', 'LHR', t0 + 8 * 60], ['LHR', 'LIS', t0 + 12 * 60]]).id, [a1.id]);
     advanceTo(g, g.now + 1, new Set());
-    const f0 = Object.values(g.flights).find((f) => f.contractId === r.data!.contractId && f.kind === 'revenue' && f.dutyId)!;
+    const f0 = Object.values(g.flights).find((f) => f.contractId === (r.ok ? r.data!.contractId : '') && f.kind === 'revenue' && f.dutyId)!;
     const d = g.duties[f0.dutyId!];
     const crew = g.pairings[d.pairingId].slots.map((s) => s.crewId).filter((x): x is string => !!x);
     const d1 = nextDeparture('LIS', 'MAD', t0 + 2 * DAY + 6 * 60)!;
