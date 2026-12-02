@@ -1,0 +1,9 @@
+started Wed Dec  2 01:16:04 UTC 2026
+step0: worktree created
+step1 (design): existing edit options = series (days/every/monthly, out, back, nights, typeId, layout(cabin), tail, from/to/roll, months season) via setSeries; fares level/overbook/marketing/tanker via sales.ts setters; runSale; cabin via setRouteCabin (setSeries calls it). Stop/model not editable on live routes; no catering/service option exists.
+ plan: engine src/engine/network/edit.ts (draft, block, apply atomic, quote via previewCopy dry run, forecast via project() with calibration, hints); project() gets opt.rampFrom/from/until/months + months[].tickets/fixed; timetable seriesProblem() extracted; UI src/ui/screens/network/RouteEdit.tsx modal kind 'routeEdit'; buttons on RoutePage header + map RouteCard.
+step2: engine edit.ts committed+pushed (31433cc8). next: UI RouteEdit.tsx
+step3: UI RouteEdit.tsx + css + buttons committed (fa3edec3); shots script scripts/routeedit-shots.cjs (vite on 5188). next: tests, checks
+step4: tests edit.test.ts pass; 64 report snapshots: 22 editable routes forecast/quote/apply ok. next: checks (network tests, bot, det, invariants), reshoot
+step5: bot 1 365 --routes --inv --base=MLA: 0 invariant errors (exit 1 from KPI rows: runtime 56s, BH, ladder)
+step6: det seed 2 identical; invariants chevron.json 30d 0 errors; edited c2aug 30d 0 errors; shots (30) incl. confirm ok on 3 devices. DONE pending report

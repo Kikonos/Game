@@ -1,0 +1,12 @@
+START Tue Dec  1 07:28:56 UTC 2026
+item: setup done
+NOTE branch upstream unset; push with: git push -u origin v26-logos
+item1 DONE: old ids (23): arc swift globe polaris compass sunrise wave peaks chevrons ribbon kite feather spark prism trefoil ring crown star leaf lotus palm smile sun (+orbit removed v0.11 -> globe)
+ plan: new ids distinct from old; old set kept only as CLIENT marks (real-client recipes in clientLiveries.ts); player liveries migrate in normaliseLivery + onLoad fleet custom
+item2 WIP committed (marks drawn, migration in normaliseLivery+loadLiveryLogos); next: migration test, paint.test fix, shots
+item3 DONE (migration + tests committed); next item4 shots
+item3 DONE (migration + tests committed); next item4 shots
+checks: compat script 104 saves OK (scratchpad compat.ts)
+item4 shots done (shots dir); now checks
+checks DONE: tsc ok, vitest 21 files 226 tests ok, compat 104 saves ok, invariants chevron 5d ok, build ok
+FINAL: head 6a17b9c8 pushed; report returned Tue Dec  1 07:53:47 UTC 2026

@@ -1,0 +1,6 @@
+START: Mon Nov 30 20:00:30 UTC 2026 (budget ~2.5h -> stop new items ~22:10, finish ~22:30)
+20:2x engine committed (negotiation.ts, counterOffer rounds, onOfferReply delegate). Next: tests, UI sheet, bot policy, shots, checks
+20:21 tests committed. Next: related test files, bots, UI screenshots
+20:26 UI + shots done (in shots/v26-counter). Running full vitest; next bots/invariants
+20:29 bots 1,2 0 inv errors; baseline bots running in v025c for FAIL comparison; full vitest running
+20:38 DONE: head 9c70a847 pushed; all checks run; report handed back (REPORT file write was refused by the harness)

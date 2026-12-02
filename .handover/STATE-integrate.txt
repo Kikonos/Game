@@ -1,0 +1,23 @@
+START 13:37 worktree /home/user/wt/v026 branch v026 from origin/v025c 6002f6b1. Next: merge crew, bugs, logos, counter
+13:39 merged crew (tsc ok, 32 tests ok), pushed. Next: bugs
+13:42 merged bugs (tsc ok, 17 files 115 tests ok), pushed. Next: logos
+13:46 merged logos (tsc ok, 20 files 109 tests ok), pushed. Next: counter
+13:49 merged counter (1 conflict OfferModal chips/sheet, both kept; tsc ok, 24 files 234 tests ok), pushed. Next: What's New, poll rereg
+13:49 What's New v0.26 committed (no rereg line yet; add one after rereg merge + test word 'Re-register'). Next: poll rereg; meanwhile start bots
+13:52 pre-rereg: bot s1 wide inv 0 err (13 red crew gate no); full vitest running (scratchpad/pre/vitest.txt). Scripts in scratchpad: smoke.cjs, snapinv.sh (snapshots are lz1: UTF16, deserialize does NOT handle it -> unlz.cjs first)
+14:01 merged rereg (1 conflict index.css imports, both kept; tsc ok, 4 files 38 tests). Next: WN rereg line, then full checks
+14:02 WN rereg lines committed. Next: full checks (logs in /home/user/work/v026/integrate/)
+14:02 full checks launched: vitest (bg4p36xhk) + chain inv30/s1/s2/mla/s3mad/det2/snapshots/build (bmrovgbkb), logs /home/user/work/v026/integrate-logs
+14:06 inv30 Chevron 0/0, s1 0 err, s2 done
+14:08 MLA bot: 3 ERRORS sby-where (29 May 2027 BCN, home standby MLA) on merged; bisecting by lane MLA runs in integrate-logs/lanes
+14:10 s3mad: 1 ERROR blocked (Irene Vidal CPT flew DH 30 Oct 2027 while training) - suspect Cat C sim day (bugs). MLA on v26-bugs alone: 0 errors. Running crew/counter MLA + bugs s3mad in lanes/
+14:14 lanes alone: bugs MLA 0, crew MLA 0, counter MLA see file, bugs s3mad 0 -> errors are interactions. vitest stranded.test 1 fail under load, passes alone. Dumping bot saves to scratchpad/dbg
+14:17 fix1 (uncommitted, v026): Cat C sim day only for captains at base (hr.ts). MLA error reproduces from scratchpad/dbg/mla87.json via bot --from (days arg absolute: 92). Debug worktree /home/user/wt/v026-dbg (detached)
+14:22 fix2 (uncommitted v026): roster.ts onFlightsChanged drops standby of riders on retimed legs (MLA from-dump 0 errors)
+14:24 fixes committed+pushed (hr.ts Cat C away, roster.ts riders standby) + tests. Next: rerun all bots/det/invariants/build on new head; vitest full still running on older tree
+14:25 FINAL checks on 6460b43a launched into integrate-logs/final (vitest, bots chain, inv/snap/build chain). Old partial vitest kept as vitest-full-partial-690a2669.txt
+14:28 smoke on 6460b43a: 0 errors iPad/iPhone/Mac (~1100 game min each), shots /home/user/work/v026/shots/v026-integrate. Waiting: vitest, bots, snapshots
+14:40 final bots: all 0 errors, det identical; chevron 0/0. Waiting vitest + snapshots
+14:50 removed debug worktree v026-dbg
+14:52 full vitest on 6460b43a: 387 files 3140 tests passed, exit 1 only from 3 vitest-worker RPC timeouts (onTaskUpdate) under load 11. Rerunning (vitest-full-2.txt)
+01:15 (2 Dec, after restart) all final checks had finished: vitest-full-2 exit 0; 67 snapshots 0 errors; build ok. Writing report.

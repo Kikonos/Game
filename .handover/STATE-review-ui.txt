@@ -1,0 +1,7 @@
+started 01:29; worktree /home/user/wt/r6-ui at 6460b43a
+01:45 read code (zoom, neg, rereg, offer diffs); preview at :4719 serving scratchpad/r6ui-dist; writing shots script scratchpad/r6ui/shots.cjs
+01:50 ipad dark shots done (out/); found: risk meter colour mismatch, Cat C text long, Cat C feasibility need vs need+1; running iphone/mac/light
+01:39 shots: logos (logos.png), rereg, neg, fnc (Malteser snap 00), alarm card s23. Findings so far: risk meter colour, Cat C long text + need vs need+1, Chevron FNC history lost (no quals), northstar reads as crosshair on Chevron tail, rereg 'next in sequence' random per aircraft, alarm card meters contradict why. TODO: iphone/mac/light review, zoom test, conversion popup
+06:16 resumed after restart. DONE: iphone/mac/light shots (out/), zoom test OK (map dbl-tap zooms map, page scale stays 1), conversion toast loop not reproduced on snap 66 (fixed).
+More findings: neg sheet opens below fold on iPhone (Send blind), alarm card rest gauge = rest before THIS duty while why names rest before NEXT duty (s23 CVE845), reply 'Counter again' opens offer only (2 taps), Accept $87K vs $86,500, rereg when-line below fold on iPhone, logo picker tiles low contrast in company colours. Checking: 'Training required' chip shown even when captains qualified (outz/ipad-light-fnc-qualified.png). Then write report.
+06:20 all checks done; writing final report (handback)

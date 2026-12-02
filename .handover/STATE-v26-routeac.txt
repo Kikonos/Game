@@ -1,0 +1,9 @@
+started 2026-12-01T14:06:17Z; step0 setup done
+step1 investigating: cause = materialised rotations never re-planned to series tail; clearForJob subs; candidates ignore cabin & other series tails (rt1 grabbed TTB). plan: candidates rank, reclaimForTail daily+setSeries+onLoad, sub take-back >=7d, downgradeShare 30% <=1500km, narrowbody sub no J, UI reason icon
+step2a engine reclaim committed (tail.ts, candidates rank, hooks). next: sub cabin J + EU261 share, UI, tests
+step2b UI badge + EU261 + sub J + tests (routeTail.test.ts 9 pass) committed. next: network tests, full engine tests, bots, invariants, screenshots
+step2c kept + sub J takeback committed. next: full vitest (engine dirs), bots, invariants, final shots
+step3 bots running (wide, routes MLA) — results in scratchpad bot-*.txt; then --det seed2, invariants save 30d, full network tests, shots final
+step4 shots saved /home/user/work/v026/v26-routeac-shots; bots wide/routes 0 invariant errors; det+baseline running
+step5 det seed2 identical; base routes1 passes margin, ours -7.0% (chaotic divergence?) -> checking seed3 both + invariants save30
+DONE 2026-12-01T14:51:15Z head ad279f4d pushed. all checks done; report delivered

@@ -1,0 +1,12 @@
+started 01:31 setup done
+plan: 1 engine relation+A-D in negotiation.ts (negBasis/termsShare real value, smooth odds, fuzzy riskBand, refusal/threat teeth, tells w/ short+icon) ; 2 tests ; 3 negbalance by band ; 4 UI visual sheet ; 5 checks+shots
+step1 engine committed (WIP; negbalance not updated yet)
+step2a negbalance script written+committed
+UI review items 2,10,11,12 added to lane
+step2 tests committed (negotiation2.test.ts); smooth window 0.5-1.7. next: UI sheet
+step4 UI sheet v1 committed; next screenshots
+step4b polish committed; next chevron charter shots + final shots copy, then checks
+step5 checks: contracts+heads+commercial tests 538 pass
+bots s1/s2 wide inv 0 err, det identical
+inv chevron 30d 0/0; negbalance40 done
+DONE: all steps committed+pushed; report sent

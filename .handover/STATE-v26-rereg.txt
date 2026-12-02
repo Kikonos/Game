@@ -1,0 +1,6 @@
+START Tue Dec  1 07:41:05 UTC 2026
+08:xx engine WIP committed (rereg.ts, maintenance hooks, paintWindow inPlace). Next: UI modal + card row, labels, tests, shots, checks
+07:58 items 1-3 engine+UI done, tests rereg.test.ts pass. Next: related tests, screenshots, checks
+13:36 resumed after usage-limit pause (worked ~20 min before). Running related tests.
+13:45 related tests 17 files pass; shots script in scratchpad; full vitest running; next bots/invariants
+13:59 DONE: full vitest 379/3096 pass, tsc clean, bot 1 365 --wide --inv 0 errors (same as v025c), --det seed 2 identical, invariants Chevron 30d 0 errors (+ with 3 reregs booked 0 errors), shots 33 in shots/v26-rereg. Reported.

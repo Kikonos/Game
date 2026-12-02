@@ -1,0 +1,12 @@
+START Mon Nov 30 20:39:25 UTC 2026
+judge run started; findings: most early 'only a day off' heads-ups resolve by auto buy-back at 72h
+21:05 fixes in progress (uncommitted in worktree): A rosterBuysBack (early heads-up withheld when roster's 72h buy-back crews it, dry run withLookAhead), card text for auto beyond 72h, hereLine drops 'joining', reasons nextWork (next duty/ticket after release), closure text only if closed too late. judge outputs in /home/user/work/v026/crew-tmp/judge-*.txt. concern: alarm 26 CVE636 flew in v025c, cancelled with fix A.
+RESUME Tue Dec  1 06:59:58 UTC 2026 after usage-limit pause (~20 min used before)
+07:10 committed fixes + chevronAlarms.test.ts (fail on base, pass here). running: vitest crew, alarmfile base/mine 30d
+07:35 item3 (card step + buttons) edited, uncommitted; vitest crew2 running; bots 1w mine/base running
+07:45 crew-alarms.md written
+07:50 bot1w mine: 0 err 0 warn, red 2 amber 1 early 1 (base 0 err 21 warn, red 6 amber 9 early 12). started bot2w
+07:58 chevron 30d alarms: base 3 (R1 W1 U1), mine 2 (R1 W1); WRONG F37020 10 Aug = planner place rule (due in LIS for ticket 26 Aug) + published day off: not fixed (planner change)
+08:10 shots ok /home/user/work/v026/shots/v26-crew
+08:25 item3 committed+pushed; bot2w mine == base (0 err); running MLA + det
+08:55 DONE: all checks pass; head de49844d pushed; report returned

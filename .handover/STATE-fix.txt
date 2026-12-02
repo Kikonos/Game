@@ -1,0 +1,16 @@
+06:17 START fix lane, worktree /home/user/wt/v026 head 6460b43a. Plan: own fixes (fun1, fun6, eng2,3,4, ui 1,3-9,13) then merge routeac, poll neg2/routeedit, final checks
+06:18 coordinator: routeedit ready -> merge + fix its open item 1 (small retime cancels sub-chartered departures, LIS-CMN chevron-2aug)
+06:23 eng4 done (harness artifact: module-level early-home dedupe shared by 2 games; now per game WeakMap) committed
+06:25 fun1 done (raw chevron 90d overdue avg 0.4/$65K, 96% on time) committed
+06:29 ui1 + fun6 done committed; next eng2 (Cat C day off), eng3 (maintPlanner rereg), ui3-9,13
+06:32 eng2 done committed
+06:34 eng3 done committed; next ui3 (polaris logo), ui4-6 (Cat C chips/text), ui7, ui8, ui9, ui13
+06:38 ui3-6 done committed; next ui7 seedAirportQuals, ui8 sequenceMark, ui9 ReregModal, ui13 LogoPicker; then merges
+06:42 ui8, ui9, ui13 done committed. own fixes done. next: merge routeac, routeedit, then retime fix
+06:43 merged routeac (clean, tsc ok, routeTail 10 ok) pushed. next merge routeedit
+06:44 merged routeedit (conflicts index.ts exports both, timetable setSeries+tail reclaim) pushed; running network tests; next: retime fix (small retime keeps sub-charters)
+06:52 retime fix committed (LIS-CMN 15 min: 0 cancelled, $4K, rep -0.05; 90 min still rule-priced). next: routeac open items (Schedule icons, J-cabin sub operator, shots), WN lines
+06:57 routeac open items (schedule icon, J sub operator) committed; next WN lines; neg2 not yet
+06:58 WN lines committed. Waiting for neg2; meanwhile pre-checks (vitest full in bg)
+07:00 fix shots taken shots/v026-fix (route icons 14, schedule icons 2, rereg, logos; 0 page errors)
+07:00 neg2 trial merge: 1 conflict OfferModal (take neg2 + reqChips g). waiting report

@@ -1,0 +1,13 @@
+started 01:16 worktree /home/user/wt/r6-engine at 6460b43a
+lead CVE871..: explained (pos legs follow revenue: CVE869 auto-cancelled crew 18Jun17:16 v0.24.2; CVE878, CVE870 sub-chartered by player). checking v026 replay of 42
+lead DONE: not a defect (pos legs replanned/deleted after CVE869 crew-cancel and player sub-charters of CVE878/CVE870); v026 replay of snap42 w/o player: ferry CVE830 crew-short -> CVE869 cancelled (aircraft at TLV), contract closed w/ refund. next: counter exploits, rereg, logos
+F1 MAJOR negotiation.ts TERM_WEIGHT: MGH ask +15% weighs 0.04 but adds ~15% real revenue (targetBH barely above MGH). price -4% + 'more guaranteed hours' => ratio 1.0 => always yes; 18/18 accepted, +10.2% revenue same flying (script scratchpad/r6s/mgh.ts). price+1%+MGH: +15.9% vs +5% plain at same odds. Give MGH -15% costs -7.7% real but weighs -0.03 (trap).
+F2 minor? heads.ts maintPlanner cancelCheck+planA drops rereg riding on A-check silently (not verified yet)
+crewcheck chevron: no short flights. crewcheck bugs.json running bg -> scratchpad/r6/crewcheck-bugs.txt
+F2 VERIFIED (scratchpad/r6s/rereghead.ts): maintPlanner moves A-check -> rereg CS-TQX dropped silently
+rt fixtures v026: play diffs leave(preexisting v025c), guiana dk983 v06 trip v073 -> checking v025c bg scratchpad/r6/rt25.txt
+F3 VERIFIED catc.ts: qualifyCaptainsFor books sim day tomorrow on published day off (2 of 4 on Chevron FNC), isOff stays true, no buy-back
+bisecting trip fixture reload divergence across lanes: scratchpad/r6/rt2-<lane>.txt
+F4 candidate: save-v0721-trip fixture: v026 reload plays differently from direct load (seq off by 1 at 25 Sep 00:05, extra "goes home early" msg); v025c plays identical. 5 other fixtures diverge on v025c too (pre-existing). not rosterBuysBack.
+F4 VERIFIED: from v26-bugs lane; disabling retunePay removes divergence -> loadRelations retune + payment reschedule on load breaks reload determinism (trip fixture). minor.
+DONE: writing final report

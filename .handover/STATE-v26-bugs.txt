@@ -1,0 +1,12 @@
+START Mon Nov 30 20:00:43 UTC 2026
+item1 done (commit 46c28671); saves in /home/user/work/v026/v26bugs-saves; pw scripts scripts/.pw-*.cjs (untracked); vite on 5191
+item2 done cf94a698 20:17
+item3 done f5942f02 20:25; measure: v025c 90d overdue avg 3.2 inv/$683K, max 6/$1.61M, 19% late; v26 0.5/$76K, max 2/$829K, 7% late; expected mix late 15%->8.6%, 30+ 1.4%->0.4%
+item4 done 88c6c45b 20:30; r66 repro: warm-up dry runs gave 2 B737 + 21 B757 cues, now 0
+item5 WIP committed c37ecbf2 20:46, crew tests running
+item6 done (covered by v0.24 dailySubIn end-client rule; test) 8115d11e 20:47
+shots done; fixtures qualifyAll added; crew tests rerunning 20:52
+resumed 07:03; item5 done; bots 1,2 365 0 errors; running det2 + broad tests
+restart at ~06:59; rerunning det2 + broad tests 07:05; invariants chevron 30d 0 errors
+fixed fragile tests; rerunning bots 07:32
+ALL DONE 07:40: head 30e88a2c pushed; bots 1,2 0 errors; det2 identical; chevron inv 30d 0 errors; report returned via handback
