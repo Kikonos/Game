@@ -511,6 +511,25 @@ export function findRotation(g: GameState, rotId: string): { route: Route; rot: 
  * moves them (the small move cost), a day no longer flown cancels them (refunds); new dates are added. Null when done.
  */
 export function setSeries(g: GameState, routeId: string, series: RouteSeries): string | null {
+  const why = seriesProblem(g, routeId, series);
+  if (why) return why;
+  const route = g.network!.routes[routeId];
+  const s: RouteSeries = { ...series, id: series.id || nextId(g, 'se') };
+  const i = route.series.findIndex((x) => x.id === s.id);
+  const old = i >= 0 ? route.series[i] : undefined;
+  if (i >= 0) route.series[i] = s;
+  else route.series.push(s);
+  if (old) reconcile(g, route, old, s);
+  fileRotations(g, route);
+  // v0.23.1 a cabin with or without business: the whole route's departures on sale follow (cabin.ts: seats re-filed,
+  // business passengers moved to economy now with their refund).
+  if (old && (old.layout === 'all-economy') !== (s.layout === 'all-economy')) setRouteCabin(g, route.id, s.layout === 'all-economy' ? 'all-economy' : 'two-class');
+  touchNet(g);
+  return null;
+}
+
+/** v0.26 why setSeries would refuse a series (pure; null: it would take it). The route edit sheet checks its draft with it. */
+export function seriesProblem(g: GameState, routeId: string, series: RouteSeries): string | null {
   const route = g.network?.routes[routeId];
   if (!route) return 'This route no longer exists.';
   const m = marketOfRoute(route);
@@ -527,17 +546,6 @@ export function setSeries(g: GameState, routeId: string, series: RouteSeries): s
   }
   const rangeOk = sample.every((x) => blockOk(series.typeId, x.from, x.to));
   if (!rangeOk) return `${/^[AEIOU]/i.test(typeOf(series.typeId)!.short) ? 'An' : 'A'} ${typeOf(series.typeId)!.short} can't fly one of these sectors.`;
-  const s: RouteSeries = { ...series, id: series.id || nextId(g, 'se') };
-  const i = route.series.findIndex((x) => x.id === s.id);
-  const old = i >= 0 ? route.series[i] : undefined;
-  if (i >= 0) route.series[i] = s;
-  else route.series.push(s);
-  if (old) reconcile(g, route, old, s);
-  fileRotations(g, route);
-  // v0.23.1 a cabin with or without business: the whole route's departures on sale follow (cabin.ts: seats re-filed,
-  // business passengers moved to economy now with their refund).
-  if (old && (old.layout === 'all-economy') !== (s.layout === 'all-economy')) setRouteCabin(g, route.id, s.layout === 'all-economy' ? 'all-economy' : 'two-class');
-  touchNet(g);
   return null;
 }
 

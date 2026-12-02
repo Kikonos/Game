@@ -244,7 +244,11 @@ export interface MoneyParts {
 }
 
 export interface Projection {
-  months: { rev: number; cost: number; result: number; pax: number; seats: number; /** v0.25 the calendar month; its sector load. */ k: number; lf: number }[];
+  months: {
+    rev: number; cost: number; result: number; pax: number; seats: number; /** v0.25 the calendar month; its sector load. */ k: number; lf: number;
+    /** v0.26 of `rev`, the ticket money; of `cost`, the month's fixed costs (station, marketing, office); block hours. */
+    tickets?: number; fixed?: number; bh?: number;
+  }[];
   rev: number;
   cost: number;
   result: number;
@@ -281,13 +285,24 @@ export function planSeries(p: RoutePlan, from: Minute, id = '', months: number |
 }
 
 /**
+ * v0.26 the projection's options. `rampFrom`: the launch ramp counts from this date (a route already flying: its first
+ * flight), not from `start`. `from` / `until`: the plan flies only between these dates (a series that starts later or
+ * ends); `months`: the months it flies (a series' own mask), over the plan's season.
+ */
+export interface ProjectOpt {
+  fifth?: FifthRights; mature?: boolean; rampFrom?: Minute; from?: Minute; until?: Minute; months?: number;
+  /** v0.26 the seats of the aircraft that flies it (a pinned tail) and its aircraft time a block hour, over the type's. */
+  cabin?: { j: number; y: number; total: number }; acBH?: number;
+}
+
+/**
  * 12 months of a plan at a demand multiple (the study's P10/P50/P90), from `start`. Pure. A stopover route's three
  * markets share the seats (`fifth`: the B–C rights assumed; default the route's own, else none).
  */
-export function project(g: GameState, r: Pick<Route, 'marketId' | 'model' | 'tanker' | 'noCaterer' | 'study' | 'reputation' | 'partnerFeeBH'> & { custom?: RouteMarket; fifth?: FifthRights }, p: RoutePlan, start: Minute, demandX: number, opt: { fifth?: FifthRights; mature?: boolean } = {}): Projection {
+export function project(g: GameState, r: Pick<Route, 'marketId' | 'model' | 'tanker' | 'noCaterer' | 'study' | 'reputation' | 'partnerFeeBH'> & { custom?: RouteMarket; fifth?: FifthRights }, p: RoutePlan, start: Minute, demandX: number, opt: ProjectOpt = {}): Projection {
   const m = marketOfRoute(r)!;
   const t = typeOf(p.typeId);
-  const cab = cabinFor(p.typeId, p.layout ?? 'two-class');
+  const cab = opt.cabin ?? cabinFor(p.typeId, p.layout ?? 'two-class');
   const freq = freqPerWeek(p);
   const depsFull = (freq * 52) / 12;
   let deps = depsFull;
@@ -331,7 +346,7 @@ export function project(g: GameState, r: Pick<Route, 'marketId' | 'model' | 'tan
   const capBack = Math.min(cab.total, capPax('back'));
   // v0.25 the aircraft time the route P&L will charge: our own aircraft of the type (an owned one costs its insurance,
   // a leased one its rent too), the list rent only when we have none (the case used list rent on owned jets).
-  const acAir = fleetAcCostBH(g, p.typeId);
+  const acAir = opt.acBH ?? fleetAcCostBH(g, p.typeId);
   const acCrew = crewCostBH(p.typeId, cab.total);
   const away = crewAwayCost(g, m, p.typeId, cab.total, p.nights);
   const monthly = routeMonthCosts({ ...(r as Route), status: 'operating', marketing: p.marketing } as Route);
@@ -340,7 +355,7 @@ export function project(g: GameState, r: Pick<Route, 'marketId' | 'model' | 'tan
   // tour operators' cut (sales.fareOf), so the case did not count the buckets and ran about a fifth too rich.
   const fareMix = BAL.v019.fares.caseBucket * (r.model === 'tour' ? 1 - BAL.v019.sales.anchors.share * BAL.v019.sales.anchors.fareCut : 1);
   // v0.23.2 a seasonal plan: the months out of season have no flights; the station is kept at half cost, no campaign.
-  const flown = planMonths(m, p);
+  const flown = opt.months !== undefined && (opt.months & 4095) !== 4095 ? opt.months & 4095 : opt.months !== undefined ? null : planMonths(m, p);
   const resting = flown ? Object.values(routeMonthCosts({ ...(r as Route), status: 'operating', marketing: p.marketing } as Route, true)).reduce((a, x) => a + (x ?? 0), 0) : 0;
   let rotations = 0;
   // v0.25 the calendar months of the year from the first flight (the first and the last pro-rated): stepping 30.4
@@ -355,19 +370,23 @@ export function project(g: GameState, r: Pick<Route, 'marketId' | 'model' | 'tan
     if (s1 <= s0) continue;
     const wt = (s1 - s0) / (b - a);
     const at = Math.round((s0 + s1) / 2);
-    deps = depsFull * wt;
+    // v0.26 the share of the window the plan flies (a series starting later or ending inside it).
+    const f0 = Math.max(s0, opt.from ?? s0);
+    const f1 = Math.min(s1, opt.until ?? s1);
+    const fly = f1 > f0 ? (f1 - f0) / (s1 - s0) : 0;
+    deps = depsFull * wt * fly;
     let rev = 0, cost = 0, pax = 0, seats = 0;
-    const ps0 = paxSec, ss0 = seatSec;
-    if (flown && !(flown & (1 << new Date(Date.UTC(2000, 0, 1) + at * 60_000).getUTCMonth()))) {
+    const ps0 = paxSec, ss0 = seatSec, pt0 = parts.tickets, bh0 = bh;
+    if (!fly || (flown && !(flown & (1 << new Date(Date.UTC(2000, 0, 1) + at * 60_000).getUTCMonth())))) {
       parts.overheads += resting * wt;
-      months.push({ rev: 0, cost: Math.round(resting * wt), result: -Math.round(resting * wt), pax: 0, seats: 0, k: k0 + i, lf: 0 });
+      months.push({ rev: 0, cost: Math.round(resting * wt), result: -Math.round(resting * wt), pax: 0, seats: 0, k: k0 + i, lf: 0, tickets: 0, fixed: Math.round(resting * wt), bh: 0 });
       continue;
     }
     rotations += deps;
     for (const dir of ['out', 'back'] as Dir[]) {
       const x = {
         freqPerWeek: freq, fares: p.fares, awareness: BAL.v019.demand.awareness.campaign[p.marketing] ?? 0.55, reputation: r.reputation ?? 60,
-        hours: serviceHours(m, p.typeId, dir), truth: demandX, slotX: slotX(outDay, p.out), rampX: opt.mature ? 1 : caseRamp((at - start) / (7 * DAY)),
+        hours: serviceHours(m, p.typeId, dir), truth: demandX, slotX: slotX(outDay, p.out), rampX: opt.mature ? 1 : caseRamp(Math.max(0, at - (opt.rampFrom ?? start)) / (7 * DAY)),
       };
       const d = departureDemand(g, m, at, dir, tag ? { ...x, stop: true } : x);
       const month = new Date(Date.UTC(2000, 0, 1) + at * 60_000).getUTCMonth();
@@ -483,7 +502,7 @@ export function project(g: GameState, r: Pick<Route, 'marketId' | 'model' | 'tan
     parts.overheads += fixed * wt;
     parts.aircraft += hrs * acAir;
     parts.crew += crew;
-    months.push({ rev: Math.round(rev), cost: Math.round(cost), result: Math.round(rev - cost), pax: Math.round(pax), seats: Math.round(seats), k: k0 + i, lf: seatSec > ss0 ? Math.round(((paxSec - ps0) / (seatSec - ss0)) * 1000) / 1000 : 0 });
+    months.push({ rev: Math.round(rev), cost: Math.round(cost), result: Math.round(rev - cost), pax: Math.round(pax), seats: Math.round(seats), k: k0 + i, lf: seatSec > ss0 ? Math.round(((paxSec - ps0) / (seatSec - ss0)) * 1000) / 1000 : 0, tickets: Math.round(parts.tickets - pt0), fixed: Math.round(fixed * wt), bh: bh - bh0 });
   }
   const sum = (k: 'rev' | 'cost' | 'result' | 'pax' | 'seats') => months.reduce((a, x) => a + x[k], 0);
   for (const k of Object.keys(parts) as (keyof MoneyParts)[]) parts[k] = Math.round(parts[k]);
