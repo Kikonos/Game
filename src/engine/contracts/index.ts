@@ -14,6 +14,7 @@ import { dailyRelations, loadRelations, monthlyRelationDrift } from './relations
 import { dailyPrestige, loadPrestige } from './prestige';
 import { loadFilter } from './filter';
 import { repairLostLegs } from './lostLegs';
+import { dailySummerLift } from './summerLift';
 import { loadRivals, onRivalBid, refreshRivals } from './rivals';
 import { dailyDryLease, dailyFarRoute, dailyRepeats, dailySubIn, dailyWorldTour } from './missions';
 
@@ -54,6 +55,8 @@ function daily(g: GameState) {
     dailySubIn(g);
     dailyDryLease(g);
     dailyRepeats(g);
+    // v0.27 a short-notice 'rest of summer' wet lease now and then, late June to July.
+    dailySummerLift(g);
     // v0.12.1 a round-the-world tour now and then, once we fly a widebody with ETOPS 180.
     dailyWorldTour(g);
     // v0.16 a far route (an overseas rotation with a crew change on the way) now and then, once Established.

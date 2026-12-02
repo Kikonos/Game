@@ -3,6 +3,7 @@
 
 import { AlertTriangle, CalendarRange, ChevronRight, Clock, Crown, FileSearch, FileText, Inbox as InboxIcon, Medal, PhoneIncoming, Users } from 'lucide-react';
 import { useMemo } from 'react';
+import { SummerChip } from '../components/SummerChip';
 import { flag } from '../../data/countries';
 import { contractProgress, counterView, idleWindows, type IdleWindow, leadDays, offerClientLine, offerCompetition, standing } from '../../engine/contracts';
 import { dryLeaseView, marketOutlook } from '../../engine/ops';
@@ -86,6 +87,8 @@ function OfferCard({ g, o, windows }: { g: GameState; o: ContractOffer; windows:
           {o.stretch && <span className="badge pr-stretch" data-tip="A client with more stars than yours: a taste of what's to come">Stretch offer</span>}
           {/* v0.19.4 out of reach for the fleet today (a double-decker load). */}
           {o.reach && <span className="badge pr-stretch" data-tip="No aircraft of ours can fly it yet: a taste of progression">Stretch: out of reach</span>}
+          {/* v0.27 a 'rest of summer' lease: a sun and its weeks. */}
+          {o.summer && <SummerChip s={o.summer} compact />}
           {o.urgency !== 'normal' && <span className={`badge ${o.urgency === 'urgent' ? 'bad' : 'warn'}`}>{o.urgency === 'urgent' ? 'Urgent' : 'Short notice'}</span>}
           {pending ? (
             <span className="small accent nowrap" data-tip="The offer cannot lapse while the client considers your counter">Clock paused</span>
@@ -202,6 +205,7 @@ function ContractRow({ g, c, sel }: { g: GameState; c: Contract; sel: boolean })
         <div className="row gap-8 sc-contract-head">
           <ArchIcon a={c.archetype} />
           <button className="v24-contract-title ellipsis" onClick={sheet}>{c.title}</button>
+          {c.summer && open && <SummerChip s={c.summer} compact />}
           {c.status !== 'active' && <span className={`badge ${c.status === 'cancelled' ? 'bad' : ''}`}>{STATUS_LABEL[c.status]}</span>}
           {/* v0.27 legs an older save lost, no aircraft free (contracts/lostLegs.ts): a red mark with the count. */}
           {open && !!c.lostLegs?.length && <button className="badge bad row gap-4" onClick={sheet} data-tip={`${c.lostLegs.length} leg${c.lostLegs.length > 1 ? 's' : ''} with no aircraft`} aria-label="Legs with no aircraft"><AlertTriangle className="sc-ico-s" />{c.lostLegs.length}</button>}

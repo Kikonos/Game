@@ -1,0 +1,11 @@
+/* v0.27 'rest of summer' chip: a sun and a weeks bar (components/SummerChip.tsx). */
+.v27-summer { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; background: rgba(var(--gold-rgb), 0.14); color: var(--gold); border: 1px solid rgba(var(--gold-rgb), 0.4); font-size: 12px; white-space: nowrap; line-height: 18px; }
+.v27-summer .v27-sun { width: 14px; height: 14px; flex: none; animation: v27-sun-turn 12s linear infinite; }
+.v27-summer .v27-weeks { display: inline-flex; gap: 2px; }
+.v27-summer .v27-weeks i { width: 5px; height: 10px; border-radius: 2px; background: rgba(var(--gold-rgb), 0.22); }
+.v27-summer .v27-weeks i.on { background: var(--gold); }
+.v27-summer.compact .v27-weeks i { width: 4px; height: 8px; }
+@keyframes v27-sun-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .v27-summer .v27-sun { animation: none; } }
+/* Lost contract legs (contracts/lostLegs.ts): the red mark on the job card and the sheet's lines. */
+.v27-lost { padding: 8px 10px; border-radius: 10px; background: rgba(var(--bad-rgb), 0.08); border: 1px solid rgba(var(--bad-rgb), 0.35); }
