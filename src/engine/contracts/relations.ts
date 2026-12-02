@@ -449,9 +449,10 @@ export function loadRelations(g: GameState): void {
     if (c.lastJob === undefined) c.lastJob = ks.length ? Math.max(...ks.map((k) => k.end)) : null;
     c.log ??= [];
     c.level ??= levelFor(g, c, undefined);
-    seedRisk(c);
-    // v0.26 fewer late payers: a client on the v0.25 behaviour pays as a new one does.
-    if (retunePay(c)) retuned.add(c.id);
+    // v0.26 fewer late payers: a client on the v0.25 behaviour pays as a new one does; one straight from a v0.24 save
+    // (no risk tier yet) gets its tier's behaviour, and either way its open invoices come in on the new terms.
+    const seeded = seedRisk(c);
+    if (retunePay(c) || seeded) retuned.add(c.id);
   }
   // ... and its open invoices come in no later than its new latest (never before tomorrow): once, with the retune.
   for (const r of g.finance.receivables) {

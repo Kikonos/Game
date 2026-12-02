@@ -51,6 +51,33 @@ describe('late payers (v0.26)', () => {
     expect(partner.payReliability).toBe(0.85);
   });
 
+  it('a save straight from v0.24 (no risk tier yet): the tier is seeded and its open invoices come in on the new terms too', () => {
+    // REVIEW-fun 1: the raw Chevron save had PT MFA's $326K paid 88 days late after the load.
+    const g = newGame(7);
+    const c = Object.values(g.clients).find((x) => x.kind === 'government' && x.risk === 'low')!;
+    const a = Object.values(g.clients).find((x) => x.kind === 'airline' && x.risk === 'high')!;
+    for (const [x, rel, late] of [[c, 0.2, [25, 90]], [a, 0.7, [7, 40]]] as const) {
+      delete x.risk;
+      x.payReliability = rel;
+      x.lateDays = [late[0], late[1]];
+    }
+    const r = invoice(g, { clientId: c.id, contractId: null, desc: 'Old', amount: 326000, cat: 'charterRevenue', dueDays: 7 });
+    r.payAt = r.due + 88 * DAY;
+    const ra = invoice(g, { clientId: a.id, contractId: null, desc: 'Old', amount: 1000, cat: 'charterRevenue', dueDays: 7 });
+    ra.payAt = ra.due + 3 * DAY;
+    loadRelations(g);
+    expect(c.risk).toBe('low');
+    expect(c.payReliability).toBe(PAY.governmentLow.payReliability);
+    expect(r.payAt).toBe(Math.max(g.now + DAY, r.due + PAY.governmentLow.lateDays[1] * DAY));
+    expect(g.queue.some((e) => e.type === 'payment' && e.id === r.id && e.t === r.payAt)).toBe(true);
+    // Already inside its new latest: left alone.
+    expect(ra.payAt).toBe(ra.due + 3 * DAY);
+    // Once: a second load changes nothing.
+    const before = JSON.stringify(g.finance.receivables);
+    loadRelations(g);
+    expect(JSON.stringify(g.finance.receivables)).toBe(before);
+  });
+
   it('the offer shows the pay record: nothing for a good payer, a warning for a sometimes-late one, Late payer for the worst', () => {
     expect(payChip({ ...PAY.airlineLow, level: 'new' })).toBeNull();
     expect(payChip({ ...PAY.airlineHigh, level: 'new' })).toMatchObject({ label: 'Pays late sometimes', tone: 'warn' });

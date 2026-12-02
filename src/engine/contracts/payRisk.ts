@@ -63,13 +63,17 @@ export function retunePay(c: Client): boolean {
 }
 
 /** Load: a client from an older save gets its country's tier and, for an airline or a government, the payment
- *  behaviour that goes with it. Once: the tier marks it done. */
-export function seedRisk(c: Client): void {
-  if (c.risk !== undefined) return;
+ *  behaviour that goes with it. Once: the tier marks it done. True when its payment behaviour changed (v0.26: a save
+ *  straight from v0.24 has its open invoices pulled in like a retuned client's, REVIEW-fun 1). */
+export function seedRisk(c: Client): boolean {
+  if (c.risk !== undefined) return false;
   c.risk = riskTier(c.country);
   // A route partner (id 'cn…', network/launch.ts) settles on its own agreed terms: keep them, so a save and load
   // does not change how it pays (the loaded game must play the same as the one never saved).
-  if (c.id.startsWith('cn')) return;
-  if (c.kind === 'airline' || c.kind === 'government') Object.assign(c, riskPay(c.kind, c.country));
+  if (c.id.startsWith('cn')) return false;
+  if (c.kind !== 'airline' && c.kind !== 'government') return false;
+  const was = `${c.payReliability}|${c.lateDays?.[0]}|${c.lateDays?.[1]}`;
+  Object.assign(c, riskPay(c.kind, c.country));
+  return was !== `${c.payReliability}|${c.lateDays[0]}|${c.lateDays[1]}`;
 }
 
