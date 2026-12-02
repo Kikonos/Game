@@ -9,6 +9,7 @@ import { DAY } from '../../../engine/core/time';
 import type { GameState, Prestige } from '../../../engine/core/types';
 import { Bar, Card } from '../../components/ui';
 import { Help } from '../../components/Help';
+import { TickChips } from '../../components/Visual27';
 
 /** Short names for the four rungs (the strip is narrow on a phone). */
 const RUNG: Record<Prestige, string> = { 1: 'Brochure work', 2: 'Charter market', 3: 'National carriers', 4: 'Majors & governments' };
@@ -27,7 +28,8 @@ export function PrestigeCard({ g }: { g: GameState }) {
         ))}
       </div>
       <div className="small muted mt-8">{v.who}.</div>
-      <ul className="v8-lines mt-8">{v.brings.map((e) => <li key={e}>{e}</li>)}</ul>
+      {/* v0.27 (visuals over text) what the level brings as tick chips. */}
+      <div className="mt-8"><TickChips items={v.brings} /></div>
       {v.iosaNote && <div className="small warn mt-8">{v.iosaNote}</div>}
       {v.next ? (
         <div className="col gap-8 mt-8">

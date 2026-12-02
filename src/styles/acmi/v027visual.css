@@ -59,3 +59,38 @@
 @media (prefers-reduced-motion: reduce) {
   .v27-step-b, .v27-cov-fill { transition: none; }
 }
+
+/* ---------- Company ---------- */
+.v27-ring { position: relative; display: inline-grid; place-items: center; flex-shrink: 0; }
+.v27-ring > svg { position: absolute; inset: 0; }
+.v27-ring-bg { fill: none; stroke: rgba(var(--line-rgb), 0.15); stroke-width: 4; }
+.v27-ring-fg { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; transition: stroke-dasharray 0.5s var(--ease); }
+.v27-ring.good .v27-ring-fg { stroke: var(--good); }
+.v27-ring.warn .v27-ring-fg { stroke: var(--warn); }
+.v27-ring.bad .v27-ring-fg { stroke: var(--bad); }
+.v27-ring-in { position: relative; font-size: 12px; font-weight: 700; color: var(--text); display: inline-flex; }
+.v27-goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px 8px; }
+.v27-goal { display: grid; justify-items: center; gap: 6px; text-align: center; min-width: 0; }
+.v27-goal-t { font-size: 12.5px; line-height: 1.25; color: var(--text-2); overflow-wrap: anywhere; }
+.v27-medals, .v27-ticks { display: flex; flex-wrap: wrap; gap: 6px; }
+.v27-medal, .v27-tick { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 7px; border-radius: 999px; font-size: 12.5px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text-2); }
+.v27-medal { border-color: rgba(var(--good-rgb), 0.35); background: rgba(var(--good-rgb), 0.08); }
+.v27-tick > svg { width: 14px; height: 14px; color: var(--good); flex-shrink: 0; }
+.v27-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.v27-stat { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'i v' 'i l'; column-gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); min-width: 0; }
+.v27-stat-ico { grid-area: i; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: rgba(var(--accent-rgb), 0.12); color: var(--accent); }
+.v27-stat-ico svg { width: 18px; height: 18px; }
+.v27-stat-v { grid-area: v; font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v27-stat-l { grid-area: l; font-size: 11.5px; color: var(--text-3); }
+.v27-facts { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; }
+.v27-facts-lead { color: var(--text-3); margin-right: 2px; }
+.v27-fact { padding: 1px 7px; border-radius: 6px; background: rgba(var(--accent-rgb), 0.08); border: 1px solid rgba(var(--accent-rgb), 0.18); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .v27-ring-fg { transition: none; } }
+.v27-morale { display: grid; gap: 8px; padding-top: 12px; }
+.v27-meter { position: relative; height: 10px; border-radius: 999px; background: rgba(var(--line-rgb), 0.12); }
+.v27-meter-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: var(--accent); transition: width 0.4s var(--ease); }
+.v27-meter-fill.good { background: var(--good); }
+.v27-meter-fill.warn { background: var(--warn); }
+.v27-meter-tick { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--text); }
+.v27-meter-tick.ghost { background: transparent; border: 1px dashed var(--text-3); width: 1px; }
+@media (prefers-reduced-motion: reduce) { .v27-meter-fill { transition: none; } }

@@ -2,7 +2,7 @@
 // v0.7: the Ladder across the top (Ladder.tsx); IOSA and DG stay below as other approvals. DESIGN.md §6.3.
 
 import { AocTypes } from './company/AocTypes';
-import { Award, BadgeCheck, Building2, ChevronRight, Flag as FlagIcon, Medal, Palette, Settings2, ShieldCheck, Target } from 'lucide-react';
+import { Award, BadgeCheck, Building2, CalendarDays, ChevronRight, Flag as FlagIcon, Medal, Palette, Plane, Settings2, ShieldCheck, Target, Users } from 'lucide-react';
 import { rivalSummary, standing, STANDING_NAME } from '../../engine/contracts';
 import { BAL } from '../../engine/core/balance';
 import { fmtDate } from '../../engine/core/time';
@@ -17,7 +17,7 @@ import { Bar, Card, Seg, Stepper, Tabs, Toggle } from '../components/ui';
 import { Help } from '../components/Help';
 import { money } from '../format';
 import { store, useGame } from '../store';
-import { KV, ScreenHead, useRenderCount } from './common';
+import { ScreenHead, useRenderCount } from './common';
 import { LadderCard } from './Ladder';
 import { SafetyCard } from './Safety';
 import { RivalsView } from './Rivals';
@@ -26,6 +26,8 @@ import { AchievementsView } from './Achievements';
 import { achievementsView, headsView } from '../../engine/ops';
 import { ScreenHint } from '../components/ScreenHint';
 import { PrestigeCard } from './company/PrestigeCard';
+import { FactChips, Ring, StatTile, TickChips } from '../components/Visual27';
+import { goalOrder, type GoalTile } from './company/companyVisual';
 
 type View = 'overview' | 'team' | 'rivals' | 'achievements';
 
@@ -39,7 +41,7 @@ export function StandingCard({ g }: { g: GameState }) {
           <span key={t} className={`v8-tier ${t === st.tier ? 'on' : t < st.tier ? 'past' : ''}`}>{STANDING_NAME[t]}</span>
         ))}
       </div>
-      <ul className="v8-lines mt-8">{st.effects.map((e) => <li key={e}>{e}</li>)}</ul>
+      <div className="mt-8"><TickChips items={st.effects} /></div>
       {st.progress.length > 0 && (
         <div className="col gap-8 mt-8">
           {st.progress.map((p) => (
@@ -94,8 +96,7 @@ function Approvals({ g }: { g: GameState }) {
         return (
           <div key={a.id} className="sc-list-row">
             <div className="grow" style={{ minWidth: 0 }}>
-              <div className="row gap-8"><b>{a.name}</b>{held && <span className="badge good"><BadgeCheck /> Held</span>}{p && <span className="badge info">In progress</span>}</div>
-              <div className="small muted">{a.desc}</div>
+              <div className="row gap-8"><b>{a.name}</b><Help title={a.name}>{a.desc}</Help>{held && <span className="badge good"><BadgeCheck /> Held</span>}{p && <span className="badge info">In progress</span>}</div>
               {p && (
                 <div className="row gap-8 small mt-8"><Bar value={prog} size="thin" /><span className="nowrap dim">ready {fmtDate(p.done)}</span></div>
               )}
@@ -173,8 +174,9 @@ function PolicyForm({ g }: { g: GameState }) {
   const p = g.company.policies;
   const set = (patch: Partial<Policies>) => store.act((gg) => setPolicies(gg, patch), { toastOk: false });
   // v0.22 `help`: the rule behind a policy sits behind a '?' by its name; the line under it stays a short fact.
+  // v0.27 (visuals over text) the line under a policy's name moved behind its '?'; its effect shows as chips.
   const row = (label: string, desc: string, ctl: React.ReactNode, fx?: string, help?: string) => (
-    <div className="set-row sc-policy"><div><b>{label}</b>{help && <> <Help title={label}>{help}</Help></>}<div className="tiny dim">{desc}</div>{fx && <div className="tiny sc-policy-fx">{fx}</div>}</div>{ctl}</div>
+    <div className="set-row sc-policy"><div><b>{label}</b> <Help title={label}><p>{desc}.</p>{help && <p>{help}</p>}</Help>{fx && <div className="tiny sc-policy-fx"><FactChips text={fx} /></div>}</div>{ctl}</div>
   );
   const market = policyPreview(g, { perDiemPct: 100, rotationWeeks: 5, hotelTier: 4 });
   return (
@@ -191,36 +193,52 @@ function PolicyForm({ g }: { g: GameState }) {
       {row('Crew hotels', 'Wet leases: client hotels', <Seg<number> value={p.hotelTier} onChange={(v) => set({ hotelTier: v as Policies['hotelTier'] })} options={[3, 4, 5].map((v) => ({ value: v, label: `${v}★` }))} />, effect(g, { hotelTier: 4 }, { hotelTier: 5 }, 'At 5★', hotelMorale))}
       {row('Per diems', '100% is the market rate', <Stepper value={p.perDiemPct} min={80} max={150} step={10} onChange={(v) => set({ perDiemPct: v })} format={(v) => `${v}%`} />, effect(g, { perDiemPct: 100 }, { perDiemPct: 110 }, 'At 110%', () => null))}
       {row('Rotation', 'Weeks away before crews rotate home', <Seg<number> value={p.rotationWeeks} onChange={(v) => set({ rotationWeeks: v as Policies['rotationWeeks'] })} options={[4, 5, 6].map((v) => ({ value: v, label: `${v} wk` }))} />, effect(g, { rotationWeeks: 5 }, { rotationWeeks: 4 }, 'At 4 weeks', () => null))}
-      <div className="set-row sc-policy sc-policy-sum">
-        <div><b>Crew morale target {market.targetNow}</b> <Help title="Crew morale target">Crew drift toward it. Hotels, long tours and time back from leave move them day to day.</Help>{market.target !== market.targetNow && <div className="tiny dim">{market.target} at market policies</div>}</div>
-        <span className="num muted small nowrap">{Object.keys(g.crew).length ? `now ${moraleSummary(g).avg}` : ''}</span>
+      {/* v0.27 (visuals over text) morale now against the target (and the market policies' target) on one 0-100 meter. */}
+      <div className="sc-policy sc-policy-sum v27-morale">
+        <div className="row between gap-8"><span><b>Crew morale</b> <Help title="Crew morale target">Crew drift toward the target. Hotels, long tours and time back from leave move them day to day.{market.target !== market.targetNow ? ` At market policies the target is ${market.target}.` : ''}</Help></span>
+          <span className="small muted nowrap">{Object.keys(g.crew).length ? <>now <b className="num">{moraleSummary(g).avg}</b> · </> : null}target <b className="num">{market.targetNow}</b></span></div>
+        <div className="v27-meter" role="img" aria-label={`Morale ${Object.keys(g.crew).length ? `now ${moraleSummary(g).avg}, ` : ''}target ${market.targetNow}${market.target !== market.targetNow ? `, ${market.target} at market policies` : ''}`}>
+          {Object.keys(g.crew).length > 0 && <span className={`v27-meter-fill ${moraleSummary(g).avg >= market.targetNow ? 'good' : 'warn'}`} style={{ width: `${Math.max(0, Math.min(100, moraleSummary(g).avg))}%` }} />}
+          <span className="v27-meter-tick" style={{ left: `${Math.max(0, Math.min(100, market.targetNow))}%` }} />
+          {market.target !== market.targetNow && <span className="v27-meter-tick ghost" style={{ left: `${Math.max(0, Math.min(100, market.target))}%` }} />}
+        </div>
       </div>
     </div>
   );
 }
 
+/** v0.27 (visuals over text) the goals as ring tiles: open ones first (furthest along first), those done as medals. */
 function Goals({ g }: { g: GameState }) {
+  const tiles: GoalTile[] = GOALS.map((d) => {
+    const st = g.goals.find((x) => x.id === d.id);
+    let v = 0;
+    try {
+      v = st?.done ? 1 : d.progress(g);
+    } catch {
+      v = 0;
+    }
+    return { id: d.id, title: d.title, desc: d.desc, done: st?.done ?? null, progress: v };
+  });
+  const { open, done } = goalOrder(tiles);
   return (
     <div className="col gap-12">
-      {GOALS.map((d) => {
-        const st = g.goals.find((x) => x.id === d.id);
-        let v = 0;
-        try {
-          v = st?.done ? 1 : d.progress(g);
-        } catch {
-          v = 0;
-        }
-        return (
-          <div key={d.id} className="sc-goal">
-            <div className="row between">
-              <b className="row gap-8">{st?.done ? <Award className="sc-ico-s good" /> : <Target className="sc-ico-s dim" />}{d.title}</b>
-              <span className="small dim">{st?.done ? `done ${fmtDate(st.done)}` : `${Math.min(99, Math.floor(v * 100))}%`}</span>
-            </div>
-            <div className="small muted">{d.desc}</div>
-            <Bar value={v} size="thin" tone={st?.done ? 'good' : undefined} />
+      <div className="v27-goals">
+        {open.map((t) => (
+          <div key={t.id} className="v27-goal" title={t.desc}>
+            <Ring value={t.progress} size={46} tone={t.progress > 0 ? 'accent' : undefined} label={`${t.title}: ${Math.min(99, Math.floor(t.progress * 100))}%`}>
+              {t.progress > 0 ? <span className="num">{Math.min(99, Math.floor(t.progress * 100))}</span> : <Target className="sc-ico-s dim" />}
+            </Ring>
+            <span className="v27-goal-t">{t.title}</span>
           </div>
-        );
-      })}
+        ))}
+      </div>
+      {done.length > 0 && (
+        <div className="v27-medals" aria-label={`${done.length} goals done`}>
+          {done.map((t) => (
+            <span key={t.id} className="v27-medal" title={`${t.desc} Done ${fmtDate(t.done!)}`}><Award className="sc-ico-s good" aria-hidden />{t.title}</span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -303,15 +321,19 @@ function Overview({ g, fleet }: { g: GameState; fleet: number }) {
           {/* v0.16 the prestige ladder: our level and what the next one needs (ui/screens/company/PrestigeCard.tsx). */}
           <PrestigeCard g={g} />
           <StandingCard g={g} />
-          <Card title="Goals" icon={<FlagIcon className="ico" />}><Goals g={g} /></Card>
+          <Card title={<>Goals <Help title="Goals">{GOALS.map((d) => <p key={d.id}><b>{d.title}</b>: {d.desc}</p>)}</Help></>} icon={<FlagIcon className="ico" />}><Goals g={g} /></Card>
           <Card title="Company" icon={<Building2 className="ico" />}>
-            <KV rows={[
-              // v0.15 a scenario's airline had its AOC for years.
-              ['Operating since', fmtDate(g.company.aocAt ?? g.started)],
-              ['Aircraft', String(fleet)],
-              ['Crew', String(Object.keys(g.crew).length)],
-              ['Approvals held', c.approvals.length ? c.approvals.map((a) => APPROVALS.find((x) => x.id === a)?.name ?? a.toUpperCase()).join(', ') : 'none'],
-            ]} />
+            {/* v0.27 (visuals over text) four tiles; the approvals held as badges. */}
+            <div className="v27-stats">
+              {/* v0.15 a scenario's airline had its AOC for years. */}
+              <StatTile icon={<CalendarDays />} value={fmtDate(g.company.aocAt ?? g.started)} label="Operating since" />
+              <StatTile icon={<Plane />} value={fleet} label="Aircraft" />
+              <StatTile icon={<Users />} value={Object.keys(g.crew).length} label="Crew" />
+              <StatTile icon={<BadgeCheck />} value={c.approvals.length} label="Approvals held" />
+            </div>
+            {c.approvals.length > 0 && (
+              <div className="v27-ticks mt-8">{c.approvals.map((a) => <span key={a} className="v27-tick"><BadgeCheck aria-hidden />{APPROVALS.find((x) => x.id === a)?.name ?? a.toUpperCase()}</span>)}</div>
+            )}
           </Card>
         </div>
         <div className="col gap-16">
