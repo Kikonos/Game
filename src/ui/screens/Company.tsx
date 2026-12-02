@@ -194,7 +194,7 @@ function PolicyForm({ g }: { g: GameState }) {
       {row('Per diems', '100% is the market rate', <Stepper value={p.perDiemPct} min={80} max={150} step={10} onChange={(v) => set({ perDiemPct: v })} format={(v) => `${v}%`} />, effect(g, { perDiemPct: 100 }, { perDiemPct: 110 }, 'At 110%', () => null))}
       {row('Rotation', 'Weeks away before crews rotate home', <Seg<number> value={p.rotationWeeks} onChange={(v) => set({ rotationWeeks: v as Policies['rotationWeeks'] })} options={[4, 5, 6].map((v) => ({ value: v, label: `${v} wk` }))} />, effect(g, { rotationWeeks: 5 }, { rotationWeeks: 4 }, 'At 4 weeks', () => null))}
       {/* v0.27 (visuals over text) morale now against the target (and the market policies' target) on one 0-100 meter. */}
-      <div className="sc-policy sc-policy-sum v27-morale">
+      <div className="sc-policy-sum v27-morale">
         <div className="row between gap-8"><span><b>Crew morale</b> <Help title="Crew morale target">Crew drift toward the target. Hotels, long tours and time back from leave move them day to day.{market.target !== market.targetNow ? ` At market policies the target is ${market.target}.` : ''}</Help></span>
           <span className="small muted nowrap">{Object.keys(g.crew).length ? <>now <b className="num">{moraleSummary(g).avg}</b> · </> : null}target <b className="num">{market.targetNow}</b></span></div>
         <div className="v27-meter" role="img" aria-label={`Morale ${Object.keys(g.crew).length ? `now ${moraleSummary(g).avg}, ` : ''}target ${market.targetNow}${market.target !== market.targetNow ? `, ${market.target} at market policies` : ''}`}>
