@@ -355,9 +355,9 @@ function ticketWhy(g: GameState, p: Pairing, crewId: string, out: boolean, t?: T
   return out ? 'Trip out' : 'Trip home';
 }
 
-/** v0.25 who had an early-home note this minute (one line per person). */
-let notedAt = -1;
-const noted = new Set<string>();
+/** v0.25 who had an early-home note this minute (one line per person). v0.26 per game: a second game in the same
+ *  page (a preview copy, a test running two games side by side) never hides a note of the first. */
+const notedBy = new WeakMap<GameState, { at: Minute; ids: Set<string> }>();
 
 /**
  * Rotations round: a tour's crew member going home before the rotation ends is told plainly in the Inbox. v0.25 a burst
@@ -368,9 +368,10 @@ const noted = new Set<string>();
  */
 export function earlyHomeNote(g: GameState, c: CrewMember, set: string, why: string, tail: string): void {
   // v0.25 one line per person: taken off two parts of the set's trip in the same minute is still one name.
-  if (notedAt !== g.now) { notedAt = g.now; noted.clear(); }
-  if (noted.has(`${c.id}|${set}`)) return;
-  noted.add(`${c.id}|${set}`);
+  let nb = notedBy.get(g);
+  if (!nb || nb.at !== g.now) notedBy.set(g, (nb = { at: g.now, ids: new Set() }));
+  if (nb.ids.has(`${c.id}|${set}`)) return;
+  nb.ids.add(`${c.id}|${set}`);
   const name = crewName(c);
   const suffix = `. ${set}, ${tail}`;
   const prev = g.messages.find((m) => m.t === g.now && !m.read && m.cat === 'crew' && / go(es)? home early$/.test(m.title) && m.body.endsWith(suffix));
