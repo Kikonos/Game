@@ -521,22 +521,9 @@ export function findRotation(g: GameState, rotId: string): { route: Route; rot: 
  * moves them (the small move cost), a day no longer flown cancels them (refunds); new dates are added. Null when done.
  */
 export function setSeries(g: GameState, routeId: string, series: RouteSeries): string | null {
-  const route = g.network?.routes[routeId];
-  if (!route) return 'This route no longer exists.';
-  const m = marketOfRoute(route);
-  if (!m) return 'Unknown market.';
-  if (!typeOf(series.typeId)) return 'Unknown aircraft type.';
-  if (!series.monthly && !(series.days & 127)) return 'Pick at least one day.';
-  if (series.to <= series.from) return 'The end date is before the start.';
-  if (series.from < g.now - DAY && !route.series.some((x) => x.id === series.id)) return 'A new series starts in the future.';
-  // The sample rotation must turn legally and miss the curfews.
-  const sample = rotationTimes(m, series, localToUtc(m.from, Math.max(g.now, series.from) + 2 * DAY, series.out));
-  for (const x of sample) {
-    if (inCurfew(x.from, x.std, false)) return `${x.from} is closed at night at ${fmtTime(x.std, x.from)} local (curfew).`;
-    if (inCurfew(x.to, x.sta, false)) return `It would land at ${x.to} at ${fmtTime(x.sta, x.to)} local, in its night closure.`;
-  }
-  const rangeOk = sample.every((x) => blockOk(series.typeId, x.from, x.to));
-  if (!rangeOk) return `${/^[AEIOU]/i.test(typeOf(series.typeId)!.short) ? 'An' : 'A'} ${typeOf(series.typeId)!.short} can't fly one of these sectors.`;
+  const why = seriesProblem(g, routeId, series);
+  if (why) return why;
+  const route = g.network!.routes[routeId];
   const s: RouteSeries = { ...series, id: series.id || nextId(g, 'se') };
   const i = route.series.findIndex((x) => x.id === s.id);
   const old = i >= 0 ? route.series[i] : undefined;
@@ -554,6 +541,27 @@ export function setSeries(g: GameState, routeId: string, series: RouteSeries): s
     reclaimTail(g, route);
   }
   touchNet(g);
+  return null;
+}
+
+/** v0.26 why setSeries would refuse a series (pure; null: it would take it). The route edit sheet checks its draft with it. */
+export function seriesProblem(g: GameState, routeId: string, series: RouteSeries): string | null {
+  const route = g.network?.routes[routeId];
+  if (!route) return 'This route no longer exists.';
+  const m = marketOfRoute(route);
+  if (!m) return 'Unknown market.';
+  if (!typeOf(series.typeId)) return 'Unknown aircraft type.';
+  if (!series.monthly && !(series.days & 127)) return 'Pick at least one day.';
+  if (series.to <= series.from) return 'The end date is before the start.';
+  if (series.from < g.now - DAY && !route.series.some((x) => x.id === series.id)) return 'A new series starts in the future.';
+  // The sample rotation must turn legally and miss the curfews.
+  const sample = rotationTimes(m, series, localToUtc(m.from, Math.max(g.now, series.from) + 2 * DAY, series.out));
+  for (const x of sample) {
+    if (inCurfew(x.from, x.std, false)) return `${x.from} is closed at night at ${fmtTime(x.std, x.from)} local (curfew).`;
+    if (inCurfew(x.to, x.sta, false)) return `It would land at ${x.to} at ${fmtTime(x.sta, x.to)} local, in its night closure.`;
+  }
+  const rangeOk = sample.every((x) => blockOk(series.typeId, x.from, x.to));
+  if (!rangeOk) return `${/^[AEIOU]/i.test(typeOf(series.typeId)!.short) ? 'An' : 'A'} ${typeOf(series.typeId)!.short} can't fly one of these sectors.`;
   return null;
 }
 

@@ -4,7 +4,7 @@
 
 import '../../../styles/acmi/v019live.css';
 import { geoPath, type GeoProjection } from 'd3-geo';
-import { CalendarClock, CircleSlash, Route as RouteIcon, X } from 'lucide-react';
+import { CalendarClock, CircleSlash, Pencil, Route as RouteIcon, X } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { AIRPORT_BY_CODE } from '../../../data/airports';
 import { DAY, fmtDay, fmtTime, fmtWeekdayTime, monthKey } from '../../../engine/core/time';
@@ -208,6 +208,8 @@ export function RouteCard({ g, routeIds, onClose }: { g: GameState; routeIds: st
               </div>
               <div className="row wrap gap-6">
                 <button className="btn btn-sm" onClick={() => store.openModal({ kind: 'route', routeId: r.id })}><RouteIcon /> Route page</button>
+                {/* v0.26 the edit sheet straight from the map. */}
+                {net.editable(r) && <button className="btn btn-sm btn-primary" onClick={() => store.openModal({ kind: 'routeEdit', routeId: r.id })}><Pencil /> Edit</button>}
               </div>
               <RouteActionButtons r={r} back={back} />
             </section>
