@@ -544,7 +544,7 @@ function seasonBase(ctx: Ctx): Draft | null {
       archetype: 'seasonBase', client, summer: S,
       title: `Rest of summer at ${city(base)}`,
       blurb:
-        `${client.name} is short of lift: ${S.cause}. They want an A320 or a 737 (${seatsText(minSeats, layout)}) based at ${base} for ${S.weeks} weeks, ${joinDays(fmtDay(toLocal(base, from)), fmtDay(toLocal(base, to - 1)), ' to ')}, ` +
+        `${client.name} is short of lift: ${S.cause}. They want an A320- or 737-size aircraft (${seatsText(minSeats, layout)}) based at ${base} for ${S.weeks} weeks, ${joinDays(fmtDay(toLocal(base, from)), fmtDay(toLocal(base, to - 1)), ' to ')}, ` +
         `flying to ${listCities(dests)}: ${waves.length} wave${waves.length > 1 ? 's' : ''} a day from ${hhmm(waves[0])} local. MGH ${mgh} BH a month; they plan about ${targetBH}. ` +
         `${base === g.company.homeBase ? 'Crews fly from home.' : `Crews live in ${city(base)} hotels at the client's cost.`}`,
       pattern: { kind: 'base', base, dests, from, to, targetBH, waves, prefix: clientPrefix(client.name), maintEvery: 7 },

@@ -17,7 +17,8 @@ const RESTORE_LEAD = 12 * 60;
 
 /** The contract's future client legs with no flight of the job (any status) under their flight number. Pure. */
 export function lostLegsOf(g: GameState, k: Contract): LegTemplate[] {
-  if ((k.status !== 'signed' && k.status !== 'active') || k.pattern.kind !== 'legs' || k.product?.kind === 'dry' || k.dry) return [];
+  // A route contract's flights are the network's rotations (network/), not pattern legs.
+  if ((k.status !== 'signed' && k.status !== 'active') || k.pattern.kind !== 'legs' || k.archetype === 'scheduled' || k.product?.kind === 'dry' || k.dry) return [];
   const nos = new Set<string>();
   for (const f of Object.values(g.flights)) if (f.contractId === k.id && f.kind !== 'positioning' && f.kind !== 'deadhead') nos.add(f.no);
   return k.pattern.legs.filter((t) => t.dep > g.now && !!t.flightNo && !nos.has(t.flightNo) && !(k.subLegs ?? []).includes(t.dep));
