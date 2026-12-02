@@ -830,6 +830,8 @@ export interface Contract {
   extraPaid?: boolean;
   /** v0.7.2 std of legs handed to rivals (90-day reliability cost). */
   subLegs?: Minute[];
+  /** v0.27 client legs an older save lost and no aircraft is free to fly (contracts/lostLegs.ts): a red mark on the job. */
+  lostLegs?: LegTemplate[];
   /** v0.8 dry lease out (ops/dryLease.ts). */
   dry?: DryLeaseState;
   /** v0.8 billing terms inside [start, end) (Hajj phases): MGH only over these. */

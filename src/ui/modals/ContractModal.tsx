@@ -1,14 +1,15 @@
 // v0.24 the signed contract, read back (Contracts › Active › a contract's sheet button): who, what, the terms it was
 // signed on and how it stands. v0.25 the actions moved here from the card: the crew setting, sub-charter and cancel.
 
-import { CalendarRange, ChevronDown, ChevronRight, CircleSlash, Handshake, Palette, Users } from 'lucide-react';
+import { AlertTriangle, CalendarRange, ChevronDown, ChevronRight, CircleSlash, Handshake, Palette, Users } from 'lucide-react';
 import { useState } from 'react';
 import { cancelContract, cancelCost } from '../../engine/contracts';
-import { fmtDay } from '../../engine/core/time';
+import { fmtDateTime, fmtDay } from '../../engine/core/time';
 import type { Contract, CrewExtra } from '../../engine/core/types';
 import { crewExtraFor, extraCabinMax, setCrewExtra } from '../../engine/crew';
 import { cancelWarning, lockOf } from '../../engine/scenario';
 import { LockNote, lockedProps } from '../components/Locked';
+import { Help } from '../components/Help';
 import { Stepper, Toggle } from '../components/ui';
 import { money } from '../format';
 import { flag } from '../../data/countries';
@@ -108,6 +109,16 @@ export function ContractModal({ contractId }: { contractId: string }) {
           <span className="row gap-8"><b>{cl ? `${flag(cl.country)} ${cl.name}` : 'Client'}</b>{cl && <ClientStars n={clientStars(cl)} size={12} />}{c.broker && <span className="chip sc-chip sc-broker">via {c.broker}</span>}</span>
           {cl && !cl.own && <button className="btn btn-ghost btn-sm" onClick={() => store.openModal({ kind: 'client', clientId: cl.id })}>Client <ChevronRight /></button>}
         </div>
+        {/* v0.27 client legs an older save lost and no aircraft is free for (contracts/lostLegs.ts): red, one line each. */}
+        {open && !!c.lostLegs?.length && (
+          <div className="col gap-4 v27-lost" role="alert">
+            {c.lostLegs.map((t, i) => (
+              <div key={t.flightNo} className="small bad row gap-4"><AlertTriangle className="sc-ico-s" /><span className="mono">{t.flightNo} {t.from}→{t.to}</span> {fmtDateTime(t.dep)} <span className="muted">no aircraft</span>
+                {i === 0 && <Help title="Legs with no aircraft">These legs were missing from the plan in an older save. Free the job's aircraft for them and they go back on by themselves the next day, or cancel the job (its penalty applies).</Help>}
+              </div>
+            ))}
+          </div>
+        )}
         <div className="upper dim">How it stands</div>
         <KV rows={sheet.status} />
         {c.paint?.accepted && open && <div className="small muted row gap-4"><Palette className="sc-ico-s" />{paintLine(g, c)}</div>}

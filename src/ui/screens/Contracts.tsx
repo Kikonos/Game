@@ -203,6 +203,8 @@ function ContractRow({ g, c, sel }: { g: GameState; c: Contract; sel: boolean })
           <ArchIcon a={c.archetype} />
           <button className="v24-contract-title ellipsis" onClick={sheet}>{c.title}</button>
           {c.status !== 'active' && <span className={`badge ${c.status === 'cancelled' ? 'bad' : ''}`}>{STATUS_LABEL[c.status]}</span>}
+          {/* v0.27 legs an older save lost, no aircraft free (contracts/lostLegs.ts): a red mark with the count. */}
+          {open && !!c.lostLegs?.length && <button className="badge bad row gap-4" onClick={sheet} data-tip={`${c.lostLegs.length} leg${c.lostLegs.length > 1 ? 's' : ''} with no aircraft`} aria-label="Legs with no aircraft"><AlertTriangle className="sc-ico-s" />{c.lostLegs.length}</button>}
           <ShapeTags s={shapeOf(c, (id) => g.fleet[id]?.typeId)} compact className="sc-contract-shape" />
           <OriginTag v={contractOrigin(g, c)} help />
         </div>

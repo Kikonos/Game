@@ -287,8 +287,8 @@ describe('previews and apply', () => {
     // One message for the event.
     expect(g.messages.length - n).toBe(1);
     expect(g.messages[0].title).toBe('AW816 cancelled with 1 more: crew shortage');
-    // v0.9 round 4 (§V): 'cancelled' once (the title); the legs, the reason and the cost.
-    expect(g.messages[0].body).toMatch(/^AW816 \w{3}–\w{3}, AW817 \w{3}–\w{3}: no legal crew\. \$30K compensation, reliability −3\.$/);
+    // v0.9 round 4 (§V): 'cancelled' once (the title); the legs, the reason and the cost. (v0.27 led by the job it belongs to)
+    expect(g.messages[0].body).toMatch(/^Fixture: AW816 \w{3}–\w{3}, AW817 \w{3}–\w{3}: no legal crew\. \$30K compensation, reliability −3\.$/);
     expect(g.messages[0].body).not.toMatch(/cancelled/);
     expect(g.messages[0].tone).toBe('bad');
   });
