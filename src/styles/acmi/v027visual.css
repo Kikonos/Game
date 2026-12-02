@@ -114,3 +114,14 @@
 .v27-money-bar .loss, .v27-money-keys .k-loss { background: repeating-linear-gradient(135deg, var(--bad) 0 4px, rgba(var(--bad-rgb), 0.4) 4px 7px); }
 .v27-money-keys { display: flex; flex-wrap: wrap; gap: 3px 12px; color: var(--text-2); }
 .v27-money-keys i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+/* ---------- Inbox ---------- */
+.v27-msg-ico { position: relative; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; align-self: flex-start; margin-top: 2px;
+  background: rgba(var(--info-rgb), 0.12); color: var(--info); }
+.v27-msg-ico .sc-ico-s { width: 18px; height: 18px; }
+.v27-msg-ico.good { background: rgba(var(--good-rgb), 0.13); color: var(--good); }
+.v27-msg-ico.warn { background: rgba(var(--warn-rgb), 0.14); color: var(--warn); }
+.v27-msg-ico.bad { background: rgba(var(--bad-rgb), 0.13); color: var(--bad); }
+.v27-msg-ico.gold { background: rgba(var(--warn-rgb), 0.16); color: var(--gold, var(--warn)); }
+.v27-msg-ico.unread::after { content: ''; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel-solid); }
+.sc-msg.read .v27-msg-ico { opacity: 0.75; }

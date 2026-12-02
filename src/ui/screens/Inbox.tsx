@@ -3,11 +3,11 @@
 // (money / passengers / lateness) and an Explain button that unfolds the four-line card in place.
 
 import type { RatingFamily } from '../../data/acmiTypes';
-import { CheckCheck, ChevronDown, ChevronRight, ChevronUp, HelpCircle, History, Hourglass, Inbox as InboxIcon, PencilLine, ShieldAlert, TimerOff, Trophy, Users, X } from 'lucide-react';
+import { Banknote, Briefcase, Building2, CheckCheck, ChevronDown, ChevronRight, ChevronUp, Flag, Globe2, HelpCircle, History, Hourglass, Inbox as InboxIcon, PencilLine, Plane, Route, ShieldAlert, Tag, TimerOff, TrendingUp, Trophy, Users, Wrench, X } from 'lucide-react';
 import { HEAD_DEFS } from '../../data/heads';
 import type { HeadId } from '../../engine/core/types';
 import { NamedIcon } from '../components/NamedIcon';
-import { useEffect, useMemo, useState } from 'react';
+import { type ComponentType, useEffect, useMemo, useState } from 'react';
 import { fmtDateTime, fmtTime } from '../../engine/core/time';
 import type { GameState, Message } from '../../engine/core/types';
 import { hurtBadges, messageBadges, problemAt, problemFor, problems, usdShort } from '../../engine/problems';
@@ -21,6 +21,7 @@ import type { ToastLogEntry } from '../toastLogic';
 import { Dot, ScreenHead, useRenderCount } from './common';
 import { expiryLabel, filterMessages, isOpportunity, isProblemMessage, messageGoLabel, MSG_CATS, offerModal, PROBLEM_RECENT, refTarget, type MsgFilter } from './screenLogic';
 import { ScreenHint } from '../components/ScreenHint';
+import { msgGlyph, type MsgGlyph } from './inboxVisual';
 
 const PAGE = 80;
 
@@ -145,13 +146,25 @@ function CheckedLines({ m }: { m: Message }) {
 }
 
 /** v0.9 the row's mark: crew out of hours (TimerOff) and crew shortage (Users) at the red stage, an achievement's trophy,
- *  a department head's icon; otherwise the tone dot. */
+ *  a department head's icon. v0.27 (visuals over text) every message wears a tile: its topic's or category's icon,
+ *  tinted by its tone, with a dot while unread (inboxVisual.ts msgGlyph). */
+const GLYPH: Record<Exclude<MsgGlyph, 'head'>, ComponentType<{ className?: string }>> = {
+  hours: TimerOff, crewRed: Users, trophy: Trophy, market: Tag, world: Globe2, route: Route, ladder: TrendingUp, scenario: Flag,
+  ops: Plane, crew: Users, commercial: Briefcase, tech: Wrench, finance: Banknote, company: Building2, goal: Flag,
+};
+const GLYPH_LABEL: Partial<Record<MsgGlyph, string>> = { hours: 'Crew out of hours', crewRed: 'Crew shortage', trophy: 'Achievement' };
+
 function MsgIcon({ m }: { m: Message }) {
-  if (m.topic === 'crewHours' || m.problem?.kind === 'crewHours') return <TimerOff className={`sc-ico-s ${m.tone === 'bad' ? 'bad' : 'warn'} v9-msg-ico`} aria-label="Crew out of hours" />;
-  if (m.topic === 'crewRed') return <Users className="sc-ico-s bad v9-msg-ico" aria-label="Crew shortage" />;
-  if (m.topic === 'achievement') return <Trophy className="sc-ico-s gold v9-msg-ico" aria-label="Achievement" />;
-  if (m.topic === 'head' && m.ref?.kind === 'head' && HEAD_DEFS[m.ref.id as HeadId]) return <NamedIcon name={HEAD_DEFS[m.ref.id as HeadId].icon} className="sc-ico-s accent v9-msg-ico" />;
-  return <Dot tone={m.tone} />;
+  const k = msgGlyph(m);
+  const head = k === 'head' && m.ref?.kind === 'head' ? HEAD_DEFS[m.ref.id as HeadId] : undefined;
+  // A head's note about something else (a receivable, a flight) wears its category's icon.
+  const Ico = k === 'head' ? (head ? null : GLYPH[m.cat]) : GLYPH[k];
+  const tone = k === 'trophy' ? 'gold' : k === 'crewRed' ? 'bad' : m.tone;
+  return (
+    <span className={`v27-msg-ico ${tone} ${m.read ? '' : 'unread'}`} aria-label={GLYPH_LABEL[k]} role={GLYPH_LABEL[k] ? 'img' : undefined}>
+      {head ? <NamedIcon name={head.icon} className="sc-ico-s" /> : Ico && <Ico className="sc-ico-s" />}
+    </span>
+  );
 }
 
 /** The badge of a message: an offer's money is work on the table (blue), everything else what it costs. */
