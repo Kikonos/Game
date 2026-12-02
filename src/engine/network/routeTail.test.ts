@@ -153,3 +153,38 @@ describe('v0.26 the series chosen aircraft', () => {
     expect(rot.sectors[0].flownJ ?? 0).toBe(0);
   });
 });
+
+describe('v0.26 a small retime moves departures in place (route edit, LIS–CMN 15 minutes)', () => {
+  it('no cancellations, sub-charters fly at the new time, passengers told, no refunds, the route barely touched', async () => {
+    const { editDraft, quoteRouteEdit, applyRouteEdit } = await import('./edit');
+    const g = deserialize(raw());
+    const route = Object.values(g.network!.routes).find((r) => r.series.length && r.rotations.some((x) => x.sectors.some((s) => s.to === 'CMN')))!;
+    const subs = route.rotations.filter((x) => x.operatedBy && (x.status === 'planned' || x.status === 'flights') && x.dep > g.now + 3 * DAY);
+    const d = editDraft(g, route.id)!;
+    d.series[0] = { ...d.series[0], out: d.series[0].out + 15 };
+    const q = quoteRouteEdit(g, route.id, d);
+    expect(q.ok).toBe(true);
+    expect(q.cancelled).toBe(0);
+    expect(q.refunds).toBe(0);
+    expect(q.added).toBe(0);
+    expect(q.moved).toBeGreaterThan(100);
+    expect(q.cost).toBeLessThan(20_000);
+    const rep = route.reputation;
+    const cash = g.company.cash;
+    const deps = new Map(subs.map((x) => [x.id, x.dep] as const));
+    expect(applyRouteEdit(g, route.id, d)).toBeNull();
+    const r = g.network!.routes[route.id];
+    expect(r.reputation).toBeGreaterThan(rep - 0.2);
+    expect(cash - g.company.cash).toBeLessThan(20_000);
+    for (const x of r.rotations.filter((y) => deps.has(y.id))) {
+      expect(x.status === 'planned' || x.status === 'flights').toBe(true);
+      expect(x.operatedBy).toBeTruthy();
+      expect(x.dep - deps.get(x.id)!).toBe(15);
+    }
+    // A move of more than an hour still follows the change rules (it costs at short notice).
+    const g2 = deserialize(raw());
+    const d2 = editDraft(g2, route.id)!;
+    d2.series[0] = { ...d2.series[0], out: d2.series[0].out + 90 };
+    expect(quoteRouteEdit(g2, route.id, d2).cost).toBeGreaterThan(q.cost);
+  }, 120_000);
+});

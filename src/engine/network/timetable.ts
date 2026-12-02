@@ -347,6 +347,8 @@ export interface MoveQuote {
   repDelta: number;
   pax: number;
   notes: string[];
+  /** v0.26 a sub-chartered departure moved: the operator's change fee (USD). */
+  subFee?: number;
 }
 
 /** The notice band of a departure: 0 (≥ 14 days), 1 (7–13), 2 (2–6), 3 (< 48 h). */
@@ -367,7 +369,10 @@ export function quoteMoveRotation(g: GameState, rotId: string, deltaMin: number)
   const dep = rot.dep + deltaMin;
   const pax = bookedOf(rot);
   if (rot.status !== 'planned' && rot.status !== 'flights') return { ...none, dep, pax, why: 'It has flown or been cancelled.' };
-  if (rot.operatedBy) return { ...none, dep, pax, why: 'Another operator flies it: it keeps its times.' };
+  const P = BAL.v019.pax.change;
+  // v0.26 a small retime (up to an hour): a sub-charter moves too, for the operator's change fee; not inside 48 h.
+  const small = Math.abs(deltaMin) <= P.smallMin;
+  if (rot.operatedBy && !(small && noticeBand(g, Math.min(rot.dep, dep)) < 3)) return { ...none, dep, pax, why: 'Another operator flies it: it keeps its times.' };
   const times = rotationSchedule(g, route, rot);
   if (times[0].std <= g.now + 60 || g.flights[rot.sectors[0].flightId ?? '']?.status === 'enroute') return { ...none, dep, pax, why: 'It is about to leave or has left.' };
   if (dep <= g.now + 120) return { ...none, dep, pax, why: 'Too soon: at least 2 hours from now.' };
@@ -395,17 +400,18 @@ export function quoteMoveRotation(g: GameState, rotId: string, deltaMin: number)
     }
   }
   const band = noticeBand(g, Math.min(rot.dep, dep));
-  const P = BAL.v019.pax.change;
-  const cost = Math.round(pax * P.move[band]);
-  const repDelta = P.rep[band];
+  const cost = Math.round(pax * (small ? P.smallMove[band] : P.move[band]));
+  const repDelta = small ? P.smallRep[band] : P.rep[band];
+  const subFee = rot.operatedBy ? Math.round(rot.sectors.reduce((a, s) => a + (s.accrued || s.voided ? 0 : s.subCost ?? 0), 0) * P.subMoveFee[band]) : 0;
   if (Math.abs(deltaMin) > BAL.v019.ops.slotFreeMin && route.model === 'own') notes.push(`More than an hour from the held slot: ${AIRPORT_BY_CODE[rot.sectors[0]?.from ?? '']?.city ?? 'the airport'} gives a new slot for it.`);
-  if (pax) notes.push(`${pax} booked passenger${pax === 1 ? '' : 's'} told and rebooked${band ? ' at short notice' : ''}.`);
+  if (pax) notes.push(small ? `${pax} booked passenger${pax === 1 ? '' : 's'} told of the new time.` : `${pax} booked passenger${pax === 1 ? '' : 's'} told and rebooked${band ? ' at short notice' : ''}.`);
+  if (rot.operatedBy) notes.push(`${rot.operatedBy} flies it at the new time${subFee ? ` (change fee ${usd(subFee)})` : ''}.`);
   if (acId) notes.push('The crew are re-planned for the new times.');
-  return { ok: true, dep, cost, repDelta, pax, notes };
+  return { ok: true, dep, cost, repDelta, pax, notes, ...(subFee ? { subFee } : {}) };
 }
 
 /** §D.4 moves a whole rotation (all its sectors). False when refused. */
-export function moveRotation(g: GameState, rotId: string, deltaMin: number): boolean {
+export function moveRotation(g: GameState, rotId: string, deltaMin: number, opt: { rep?: (d: number) => void } = {}): boolean {
   const q = quoteMoveRotation(g, rotId, deltaMin);
   if (!q.ok || !deltaMin) return false;
   const { route, rot } = findRotation(g, rotId)!;
@@ -421,7 +427,10 @@ export function moveRotation(g: GameState, rotId: string, deltaMin: number): boo
     post(g, 'paxComp', -q.cost);
     pnlOf(route, g.now).direct += q.cost;
   }
-  if (q.repDelta) bumpRoute(g, route.id, q.repDelta, 'A flight moved at short notice');
+  if (q.subFee) post(g, 'subcharter', -q.subFee);
+  // (A timetable change moving many departures takes its reputation once: setSeries' reconcile collects it.)
+  if (opt.rep) opt.rep(q.repDelta);
+  else if (q.repDelta) bumpRoute(g, route.id, q.repDelta, 'A flight moved at short notice');
   g.network!.stats.moves++;
   route.rotations.sort((a, b) => a.dep - b.dep);
   if (rot.aircraftId) {
@@ -572,11 +581,22 @@ function blockOk(typeId: string, from: string, to: string): boolean {
 /** After a series changed: rotations on sale move to the new time (or are cancelled when their day is gone). */
 function reconcile(g: GameState, route: Route, old: RouteSeries, s: RouteSeries): void {
   const dates = new Set(seriesDates(g, route, s));
+  // v0.26 one change of the timetable: the route's name takes the worst of its moves once, not once a departure
+  // (LIS–CMN: 300 departures moved 15 minutes took its reputation from 4.6 to 0).
+  let rep = 0;
+  const noteRep = (d: number) => { rep = Math.min(rep, d); };
   for (const rot of [...route.rotations]) {
-    if (rot.seriesId !== old.id || (rot.status !== 'planned' && rot.status !== 'flights') || rot.dep <= g.now + 120) continue;
+    if (rot.seriesId !== old.id || rot.dep <= g.now + 120) continue;
     const m = marketOfRoute(route)!;
     const moved = localToUtc(m.from, rot.dep - (rot.moved ?? 0) + 12 * 60 - (old.out - s.out), s.out);
     const target = [...dates].find((d) => Math.abs(d - moved) < DAY / 2);
+    // v0.26 a departure cancelled earlier stays cancelled at the new time: it stands for its date (fileRotations' moved
+    // check), so a retime does not put it back on sale empty.
+    if (rot.status === 'cancelled') {
+      if (target !== undefined && target !== rot.dep) rot.moved = rot.dep - target;
+      continue;
+    }
+    if (rot.status !== 'planned' && rot.status !== 'flights') continue;
     if (target === undefined) {
       if (!rot.sectors.some((x) => x.bookedJ + x.bookedY)) {
         // Nothing booked: it just goes.
@@ -586,8 +606,23 @@ function reconcile(g: GameState, route: Route, old: RouteSeries, s: RouteSeries)
       } else cancelRotation(g, rot.id, 'Timetable changed');
       continue;
     }
-    const delta = target - rot.dep;
-    if (delta && !moveRotation(g, rot.id, delta)) cancelRotation(g, rot.id, 'Timetable changed');
+    // v0.26 a departure the player moved by hand keeps its own offset from the series time (LIS–CMN: one moved 10 h 45
+    // was put back to the series time and, clashing there, cancelled with its 179 passengers, for a 15-minute retime).
+    const own = rot.moved ?? 0;
+    const delta = target + own - rot.dep;
+    if (delta && moveRotation(g, rot.id, delta, { rep: noteRep })) {
+      // (The filing date is now the target: the offset stays the player's own.)
+      if (own) rot.moved = own;
+      else delete rot.moved;
+    } else if (delta) {
+      // v0.26 a sub-charter that cannot move (inside 48 h) keeps its old time rather than being cancelled for it.
+      // (It stands for the new date: no second departure is filed beside it, fileRotations' moved check.)
+      if (rot.operatedBy && Math.abs(delta) <= BAL.v019.pax.change.smallMin) {
+        rot.moved = own - delta;
+        continue;
+      }
+      cancelRotation(g, rot.id, 'Timetable changed');
+    }
     // Its seats follow the new type and cabin when it has no flights yet.
     if (rot.status === 'planned') {
       const cab = cabinFor(s.typeId, s.layout);
@@ -599,6 +634,7 @@ function reconcile(g: GameState, route: Route, old: RouteSeries, s: RouteSeries)
   }
   // Dates already covered by a moved rotation are not filed twice.
   void dates;
+  if (rep) bumpRoute(g, route.id, rep, 'Timetable changed at short notice');
 }
 
 /** Ends a series from a date (its rotations after it are cancelled, refunds paid). Null when done. */
