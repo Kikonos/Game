@@ -2,7 +2,7 @@
 <html lang="en" style="background: #070b14">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#070b14" />
     <meta name="color-scheme" content="dark light" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -29,18 +29,20 @@
         document.documentElement.style.colorScheme = th;
         document.querySelector('meta[name="theme-color"]').content = bg;
         document.querySelector('meta[name="color-scheme"]').content = th;
+        // iOS reads the status bar style once, at launch: dark text on the light look.
+        document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content = th === 'light' ? 'default' : 'black';
       } catch (e) {}
     </script>
     <script>
       // GitHub Pages serves this repository as-is; the playable build lives in play/.
       if (/\.github\.io$/.test(location.hostname) && !/\/play\//.test(location.pathname)) location.replace('play/' + location.search);
     </script>
-    <script type="module" crossorigin src="./assets/index-BudMrnyA.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/vendor-DoL3BORm.js">
-    <link rel="modulepreload" crossorigin href="./assets/engine-B1Fi2C86.js">
+    <script type="module" crossorigin src="./assets/index-mViBKZgP.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/vendor-pgHfTEEt.js">
+    <link rel="modulepreload" crossorigin href="./assets/engine-cxPQDBl5.js">
     <link rel="modulepreload" crossorigin href="./assets/flags-hjMu7sUS.js">
-    <link rel="modulepreload" crossorigin href="./assets/aircraft-Cx7pGk3I.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-CoYDmzYB.css">
+    <link rel="modulepreload" crossorigin href="./assets/aircraft-IznRVyVF.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-CG1AyZpE.css">
   <link rel="manifest" href="./manifest.webmanifest"></head>
   <body>
     <div id="root"></div>
