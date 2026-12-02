@@ -878,3 +878,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 2 Dec ~02:00: review-engine DONE (REVIEW-engine.md). Waiting review-ui + routeedit, then fix.
 - 2 Dec 02:00: haggling v2 lane v26-neg2 (agent a4c0576a41f846533, brief-v26-neg2.md from origin/v026): relationship-driven, meter fuzz, refusal/threat teeth, real term values, visuals. brief-fix.md now: merge neg2 + routeac + routeedit, fix REVIEW-fun 1/6, REVIEW-engine 2/3/4, REVIEW-ui; then release. Running: routeedit a2375354c3b96053d, review-ui a957bb7f6ea9e2be1, neg2.
 - 2 Dec 06:15: limit 01:55-06:10 stopped neg2, review-ui, routeedit; resumed all three at 06:15 via SendMessage (hourly task fired every hour but queued until the session came back).
+- 2 Dec ~06:40: review-ui DONE (REVIEW-ui.md). Neg items 2/10/11/12 + visual ideas sent to neg2 lane; rest for fix stage.
