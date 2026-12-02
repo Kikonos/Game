@@ -16,6 +16,26 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.27',
+    name: 'Crew gauge, rest of summer leases, screens at a glance',
+    features: [
+      'Crew Planning shows a gauge of crews needed, crews you have and idle crew. It asks you to hire only when idle crew can\'t fill the gap, and needs fewer crews from November to March.',
+      'New Rest of summer offers from late June to July: airlines short of aircraft wet-lease yours for 4 to 8 weeks. Look for the sun chip and its weeks bar.',
+      'Finance, Company, Crew Planning, offers and the Inbox now show it at a glance: profit steps, covenant meters, goal rings, crew bars per role, check chips and icon tiles. Details sit behind ?',
+    ],
+    improvements: [
+      'A crew member who joins a set later now flies home on the set\'s own booking, not a ticket of their own.',
+      'Cancel and sub-charter cards name the client\'s flight and the job.',
+    ],
+    fixes: [
+      'Cancel on a delivery ferry\'s card no longer cancels the next job.',
+      'Legs an older save lost come back on the plan, or show a red mark on the job.',
+      'A captain between two tours at one station can fly a trip from elsewhere and go home after it, so a false crew alarm is gone.',
+      'A trip cancelled after you delay it no longer leaves its crew at the far airport with a ticket home.',
+      'A route\'s return flight no longer stays before its outbound lands when other work pushes the outbound late.',
+    ],
+  },
+  {
     version: 'v0.26',
     name: 'Your bug report, new logos, re-registration, tougher haggling',
     features: [
