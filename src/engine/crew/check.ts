@@ -320,6 +320,14 @@ function planOne(g: GameState, c: CrewMember, p: Pairing, base: Seg[], existing:
     forLeave = leaveNext && last.restAt !== c.base;
     // v0.22.1 a set on station flying a side trip between its own tour duties goes back to the station after it.
     let station = leaveNext ? null : tourStationFor(g, c, p, first.report, last.release, loc, guest, also);
+    // v0.27 (F37020 JED–PFO, the Chevron save): a tour period at that station under way, but their own way out to it a
+    // ticket booked from elsewhere later (their first duty of it weeks on): that ticket is where they need to be, so they
+    // go back there (home), not to the station. Sent to the station, the ticket out left from where they were not, and a
+    // captain free for the trip was refused ("due in Lisbon for their ticket out to TB4062").
+    if (station) {
+      const nx = nextWork(base, last.release);
+      if (nx?.kind === 'pos' && nx.ticketId && nx.from && nx.from !== station && nx.at === station) station = nx.from === c.base ? null : nx.from;
+    }
     // v0.23 "back to where they need to be": away from base with their next work (a duty, or the ticket out to their
     // next tour) starting from where they are now, they come back there after this trip, not home (bots: crew waiting at
     // Nantes for a ticket to their next station were refused for one duty elsewhere, "due in Nantes for their ticket").

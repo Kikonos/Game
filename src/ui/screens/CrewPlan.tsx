@@ -2,10 +2,10 @@
 // the joiners, a clean per-role table and one verdict line; Round up opens the hire flow pre-filled with exactly the
 // crew that complete the sets. The People view keeps a one-line summary per family that links here.
 
-import { CalendarClock, Check, GraduationCap, UserPlus } from 'lucide-react';
+import { CalendarClock, Check, GraduationCap, CirclePause, TriangleAlert, UserPlus } from 'lucide-react';
 import type { RatingFamily } from '../../data/acmiTypes';
 import type { GameState } from '../../engine/core/types';
-import { awayOnDryLease, conversionClasses, crewPeakCard, crewPlan, crewUtilisation, deploymentSets, planHoldLine, familyName, peakForecast, peakGroups, peakId, roundTargets, setWords, type FamilyPlan } from '../../engine/crew';
+import { awayOnDryLease, conversionClasses, crewPeakCard, crewPlan, crewUtilisation, deploymentSets, planGauge, planHoldLine, familyName, peakForecast, peakGroups, peakId, roundTargets, setWords, UTIL_TYPICAL, type FamilyPlan, type PlanGauge } from '../../engine/crew';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { fmtDay } from '../../engine/core/time';
 import { ProblemCardView, runAction } from '../components/ProblemCard';
@@ -55,10 +55,49 @@ function bookedLine(g: GameState, family: RatingFamily): string | null {
   return `Classes for this type: ${n} ${n === 1 ? 'person' : 'people'} · last one ends ${baseDay(g, Math.max(...ks.map((k) => k.end)) - 1)}`;
 }
 
-function FamilyCard({ p, lock, trainLock, booked, held }: { p: FamilyPlan; lock?: string | null; trainLock?: string | null; booked?: string | null; held?: string | null }) {
+/**
+ * v0.27 (F1) the sets gauge: one track for the sets needed (the tick), complete now (solid) and with the joiners (light),
+ * and the share of it whose crew sit idle (hatched); short keys under it and one status chip (short, hold or complete),
+ * the why behind '?'. Replaces the verdict and hold sentences.
+ */
+function SetsGauge({ p, x, held }: { p: FamilyPlan; x: PlanGauge; held: string | null }) {
+  // (A little room past the larger of need and have, so the need tick shows at the end too.)
+  const max = Math.max(x.need, x.have, 1) * 1.06;
+  const pct = (n: number) => `${(Math.max(0, Math.min(n, max)) / max) * 100}%`;
+  const short = x.have < x.need;
+  const joining = Math.max(0, x.have - x.now);
+  const gap = p.roles.filter((r) => r.balance < 0).map((r) => `${-r.balance} ${r.role}`).join(' · ');
+  const spare = x.have - x.need;
+  return (
+    <div className="cp-gauge">
+      <div className="cp-g-track" role="img" aria-label={`${x.need} sets needed, ${x.now} complete now${joining ? `, ${x.have} with joiners` : ''}, ${x.idle} of ${x.atWork} crew idle`}>
+        <span className="cp-g-join" style={{ width: pct(x.have) }} />
+        <span className="cp-g-now" style={{ width: pct(x.now) }} />
+        {x.idleSets > 0 && <span className="cp-g-idle" style={{ left: pct(x.now - x.idleSets), width: pct(x.idleSets) }} />}
+        <span className={`cp-g-need ${short ? 'short' : ''}`} style={{ left: `calc(${pct(x.need)} - 1px)` }} />
+      </div>
+      <div className="cp-g-keys">
+        <span className="cp-g-key"><i className="k-need" />Need <b className="num">{x.need}</b><span className="tiny muted">{perAircraftText(p.setsNeeded, p.aircraft, p.setsPerAircraft)}/ac</span></span>
+        <span className="cp-g-key"><i className="k-have" />Have <b className={`num ${x.now < x.need ? 'warn' : ''}`}>{x.now}</b>{joining > 0 && <span className="tiny muted">+{joining} joining</span>}</span>
+        <span className="cp-g-key"><i className="k-idle" />Idle <b className={`num ${x.atWork && x.idle / x.atWork > 0.25 ? 'warn' : ''}`}>{x.idle}</b><span className="tiny muted">of {x.atWork}</span></span>
+        {held ? (
+          <span className="cp-g-chip hold"><CirclePause className="sc-ico-s" /> Hold <Help title="No need to hire yet">
+            <p>{held.replace(/^No need to hire yet: (.)/, (_, x: string) => x.toUpperCase())}</p>
+            <p>Idle: under {UTIL_TYPICAL.idle28} h flown in 28 days. Crew with nothing on the roster for 28 days fill the gap first.</p>
+          </Help></span>
+        ) : short ? (
+          <span className="cp-g-chip short"><TriangleAlert className="sc-ico-s" /> {gap || `Short ${x.need - x.have}`}</span>
+        ) : (
+          <span className="cp-g-chip ok"><Check className="sc-ico-s" /> {spare > 0 ? `+${spare} spare` : 'Complete'}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FamilyCard({ p, lock, trainLock, booked, held, gauge }: { p: FamilyPlan; lock?: string | null; trainLock?: string | null; booked?: string | null; held?: string | null; gauge: PlanGauge }) {
   const t = roundTargets(p);
   const short = p.setsComplete < p.setsNeeded;
-  const pct = (n: number) => `${Math.min(100, (n / Math.max(1, p.setsNeeded)) * 100)}%`;
   return (
     <div className={`card cp-card ${short ? 'short' : ''}`}>
       <div className="row between gap-8 cp-head">
@@ -68,18 +107,8 @@ function FamilyCard({ p, lock, trainLock, booked, held }: { p: FamilyPlan; lock?
         </span>
         <span className="small muted">{p.types.map((x) => `${x.short} ×${x.aircraft}`).join(' · ')}</span>
       </div>
-      <div className="cp-sets">
-        <div className="cp-num"><span className="tiny dim">Sets needed</span><b className="num">{p.setsNeeded}</b><span className="tiny muted">{perAircraftText(p.setsNeeded, p.aircraft, p.setsPerAircraft)} per aircraft</span></div>
-        <div className="cp-num"><span className="tiny dim">Complete now</span><b className={`num ${p.setsNow < p.setsNeeded ? 'warn' : ''}`}>{p.setsNow}</b><span className="tiny muted">working today</span></div>
-        <div className="cp-num"><span className="tiny dim">With joiners</span><b className={`num ${short ? 'warn' : 'good'}`}>{p.setsComplete}</b><span className="tiny muted">{p.limiting ? `limited by ${ROLE_WORD[p.limiting].toLowerCase()}` : 'all roles covered'}</span></div>
-        <div className="cp-bar" aria-hidden>
-          <span className="cp-bar-now" style={{ width: pct(p.setsNow) }} />
-          <span className="cp-bar-join" style={{ width: pct(p.setsComplete) }} />
-        </div>
-      </div>
-      <div className={`small cp-verdict ${short ? 'warn' : 'good'}`}>{p.verdict}</div>
-      {/* v0.25 r2 short on paper while the crew fly little: the crew desk's hold, as Utilisation shows it. */}
-      {held && <div className="tiny muted cp-held">{held}</div>}
+      <SetsGauge p={p} x={gauge} held={held ?? null} />
+      {p.limiting && <div className="tiny muted">Limited by {ROLE_WORD[p.limiting].toLowerCase()}</div>}
       <div className="tiny muted">
         <Term id="crewSet">One set</Term>: {p.types.map((x) => `${p.types.length > 1 ? `${x.short} ` : ''}${setWords(x.set)}`).join(' · ')}{p.augmented ? ' · plus a third pilot (FO) or a second CPT + FO for the long days flown with 3 or 4 pilots' : ''}
       </div>
@@ -181,7 +210,8 @@ export function PeakHeadsUp({ g }: { g: GameState }) {
 export function CrewPlanView({ g }: { g: GameState }) {
   const plans = crewPlan(g);
   const idle = idleTypes(g, plans);
-  const u = plans.some((p) => p.setsComplete < p.setsNeeded) ? crewUtilisation(g) : null;
+  // v0.27 every card's gauge reads the idle crew (Utilisation's under-15-h count).
+  const u = crewUtilisation(g);
   // v0.23.1 the planner for the card most likely opened, worked out in idle time (Plan classes then opens at once).
   useClassPlanWarmup(g, plans.map((p) => p.family), !!lockOf(g, 'training'));
   return (
@@ -189,7 +219,7 @@ export function CrewPlanView({ g }: { g: GameState }) {
       <PeakHeadsUp g={g} />
       {!plans.length && <div className="small muted">No aircraft in the fleet yet.</div>}
       <div className="cp-grid">
-        {plans.map((p) => <FamilyCard key={p.family} p={p} lock={lockOf(g, 'hiring')} trainLock={lockOf(g, 'training')} booked={bookedLine(g, p.family)} held={u && p.setsComplete < p.setsNeeded ? planHoldLine(g, p, u) : null} />)}
+        {plans.map((p) => <FamilyCard key={p.family} p={p} lock={lockOf(g, 'hiring')} trainLock={lockOf(g, 'training')} booked={bookedLine(g, p.family)} held={p.setsComplete < p.setsNeeded ? planHoldLine(g, p, u) : null} gauge={planGauge(g, p, u)} />)}
       </div>
       {idle.length > 0 && (
         <div className="small muted cp-idle">

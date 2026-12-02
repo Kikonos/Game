@@ -6,7 +6,7 @@
 import { ACMI_TYPES, type RatingFamily } from '../../data/acmiTypes';
 import { BAL } from '../core/balance';
 import { isPilot, typeOf } from '../core/perf';
-import { DAY } from '../core/time';
+import { DAY, toDate } from '../core/time';
 import type { Aircraft, Contract, GameState, Minute, Role } from '../core/types';
 import { dropClientSeats } from './clientCrew';
 import { restOf } from './restPlan';
@@ -23,7 +23,7 @@ export const SET_ROLES: Role[] = ['CPT', 'FO', 'PUR', 'CC'];
  * ≈ 30.4 − 9 off − 2.3 leave − ≈ 1 sick/training ≈ 18 work days a person a month; 5 sets give ≈ 90 crew-days per seat
  * against 30–45 flying days, the rest is standby.
  */
-export const SETS_WHY = '5 sets per aircraft at home (more when it flies more): each person has 8–10 days off a month in 2–3-day blocks and 4 weeks’ leave; every other day is flying or standby.';
+export const SETS_WHY = 'At home 5 sets per aircraft Apr–Oct and 4 Nov–Mar (more when it flies more): each person has 8–10 days off a month in 2–3-day blocks and 4 weeks’ leave; every other day is flying or standby.';
 
 /** v0.9 fix: the Planning view's line for a fleet with a detached aircraft (replaces 'its sets on station plus 2 at base'). */
 export const SETS_DETACHED = 'A detached aircraft needs its sets on station plus one in five for leave and change-overs.';
@@ -100,10 +100,30 @@ export function homeFlying(g: GameState): Map<string, { duties: number; bh: numb
   return out;
 }
 
-/** v0.18.2 sets an aircraft based at home needs for its flying (was 5 whatever it flew): at least SIZING.homeMin. Pure. */
-export function setsForHome(fly: { duties: number; bh: number } | undefined): number {
-  if (!fly) return SIZING.homeMin;
-  return Math.max(SIZING.homeMin, Math.ceil((fly.duties * SIZING.reserve) / SIZING.homeDutiesMonth - 1e-9), Math.ceil((fly.bh * SIZING.reserve) / SIZING.bhMonth - 1e-9));
+/**
+ * v0.27 (FINAL3 F1: Planning asked to hire while crew sat idle) the home floor by type and season: the sets an aircraft
+ * at home keeps for the charters that come at a few days' notice, whatever it flies: 5 in the busy months and 4 in the
+ * quiet ones (November to March: the charter market runs at about two thirds of its summer load). Per body: a
+ * widebody keeps the same this round (4 and 3 broke the dual-rated fleet checks, and no bot flies widebodies at home
+ * to tune it on). The quiet floor holds only
+ * while the months `lookAhead` on (what hires take to join) are quiet too, so hires for the spring are asked for in time.
+ */
+export const HOME_FLOOR = { narrow: { busy: 5, quiet: 4 }, wide: { busy: 5, quiet: 4 }, quietMonths: [10, 11, 0, 1, 2] as number[], lookAhead: 60 * DAY };
+
+/** v0.27 the home floor for an aircraft of `typeId` at `t` (HOME_FLOOR). Pure. */
+export function homeFloor(typeId: string | undefined, t: Minute): number {
+  const f = typeId && ACMI_TYPES[typeId] && typeOf(typeId).body === 'wide' ? HOME_FLOOR.wide : HOME_FLOOR.narrow;
+  const quiet = (m: Minute) => HOME_FLOOR.quietMonths.includes(toDate(m).getUTCMonth());
+  return quiet(t) && quiet(t + HOME_FLOOR.lookAhead) ? f.quiet : f.busy;
+}
+
+/**
+ * v0.18.2 sets an aircraft based at home needs for its flying (was 5 whatever it flew): at least the home floor (v0.27
+ * by type and season: homeFloor; `floor` defaults to SIZING.homeMin). Pure.
+ */
+export function setsForHome(fly: { duties: number; bh: number } | undefined, floor: number = SIZING.homeMin): number {
+  if (!fly) return floor;
+  return Math.max(floor, Math.ceil((fly.duties * SIZING.reserve) / SIZING.homeDutiesMonth - 1e-9), Math.ceil((fly.bh * SIZING.reserve) / SIZING.bhMonth - 1e-9));
 }
 
 export interface SetRole {
@@ -348,7 +368,7 @@ export function familyNeeds(g: GameState) {
     const t = typeOf(ac.typeId);
     // v0.18.2 by its flying: a deployment's sets on station plus one in five, else the duties and hours it flies at home.
     const st = onStation.get(ac.id);
-    const sets = st ? st + (spare.get(ac.id) ?? 0) : setsForHome((fly ??= homeFlying(g)).get(ac.id));
+    const sets = st ? st + (spare.get(ac.id) ?? 0) : setsForHome((fly ??= homeFlying(g)).get(ac.id), homeFloor(ac.typeId, g.now));
     // The most extra crew its long work over the next 60 days asks for (as the staffing model).
     let x = crewExtraFor(g, ac.id, null);
     for (const k of Object.values(g.contracts)) {
