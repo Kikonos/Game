@@ -161,7 +161,7 @@ describe('the risk meter and the answers', () => {
       expect(counterOffer(g, o.id, ask, [id]).ok).toBe(true);
       run(g, o.counter!.replyAt + 1);
       tried++;
-      if (o.counter!.result === 'walked') walked++;
+      if ((o.counter!.result as string) === 'walked') walked++;
       else if (g.clients[o.clientId].log?.some(([, d, why]) => d < 0 && /after their no/.test(why))) goodwill = true;
     }
     expect(tried).toBeGreaterThan(5);
