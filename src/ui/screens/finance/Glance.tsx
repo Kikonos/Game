@@ -195,8 +195,9 @@ function HourBars({ g, pick, onPick }: { g: ReturnType<typeof perBlockHour> & ob
       <div className={`gl-hres ${g.profit >= 0 ? 'good' : 'bad'}`}>
         {g.profit >= 0 ? <>Each block hour keeps <b className="num">{perH(g.profit)}</b></> : <>Each block hour loses <b className="num">{perH(-g.profit)}</b></>}
       </div>
-      <div className="small muted gl-htop">
-        Biggest costs an hour: {top.map((t, i) => <span key={t.id}>{i ? ' · ' : ''}<span className="gl-sw sm" style={{ background: COST_COLOR[t.id] }} aria-hidden /> {COST_GROUPS.find((d) => d.id === t.id)!.label} <b className="num">{perH(t.amount)}</b></span>)}
+      {/* v0.27 (visuals over text) the three biggest costs an hour as swatch chips. */}
+      <div className="small muted gl-htop v27-ticks" aria-label="Biggest costs an hour">
+        {top.map((t) => <span key={t.id} className="v27-tick"><span className="gl-sw sm" style={{ background: COST_COLOR[t.id] }} aria-hidden />{COST_GROUPS.find((d) => d.id === t.id)!.label} <b className="num">{perH(t.amount)}</b></span>)}
       </div>
       <div className="tiny dim">{Math.round(g.bh).toLocaleString('en-US')} block hours flown{g.oneOffsLeftOut > 0 ? ` · one-offs (${money(g.oneOffsLeftOut)}) left out` : ''}</div>
     </div>
