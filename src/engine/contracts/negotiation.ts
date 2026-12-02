@@ -118,9 +118,9 @@ export function negProfile(g: GameState, o: ContractOffer): NegProfile {
   const broker = !!o.broker || kind === 'broker';
   const burnt = !!cl && pushedBefore(g, cl.id);
   const floor = o.floor + (o.depositAsk?.floorDelta ?? 0);
-  // The relationship moves the room smoothly: about −8 points for a very poor relation to +8 for a strong partner.
+  // The relationship moves the room smoothly: about −8 points for a very poor relation to +6 for a strong partner (v0.26 fix: +10 put a partner's smart haggling at +18 %, now +14 %).
   let room = floor - 1 + 0.08 + (o.urgency === 'urgent' ? 0.16 : o.urgency === 'short' ? 0.05 : 0) + (tight ? 0.03 : slack ? -0.02 : 0) - (rival ? 0.03 : 0)
-    + 0.08 * qp - 0.08 * qn + (KIND_ROOM[kind ?? 'airline'] ?? 0);
+    + 0.06 * qp - 0.08 * qn + (KIND_ROOM[kind ?? 'airline'] ?? 0);
   room = clamp(room, 0.03, 0.45);
   const loyal = relation >= 30 && (lvl === 'trusted' || lvl === 'partner' || relation >= 45);
   const patience = clamp(0.55 + 0.25 * qp - 0.3 * qn - (broker ? 0.15 : 0) - (rival ? 0.1 : 0) + (kind === 'government' ? 0.1 : 0) - (burnt ? 0.1 : 0), 0.12, 0.92);

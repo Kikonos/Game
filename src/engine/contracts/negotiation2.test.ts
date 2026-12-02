@@ -37,10 +37,10 @@ describe('relationship drives the haggle', () => {
       expect(ps[i].room).toBeGreaterThanOrEqual(ps[i - 1].room - 1e-12);
       expect(ps[i].patience).toBeGreaterThanOrEqual(ps[i - 1].patience - 1e-12);
     }
-    // About −8 points for a very poor relation to +8 for a strong partner.
+    // About −8 points for a very poor relation to +6 for a strong partner.
     const neutral = ps[3].room;
     expect(ps[0].room - neutral).toBeCloseTo(-0.08, 2);
-    expect(ps[7].room - neutral).toBeCloseTo(0.08, 2);
+    expect(ps[7].room - neutral).toBeCloseTo(0.06, 2);
     // The same +12 % ask: walk-away odds fall and yes odds rise with the relation.
     const odds = ps.map((p) => negOdds(p, 1.12, p.patience, 1, { condition: true }));
     for (let i = 1; i < odds.length; i++) {
