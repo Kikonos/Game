@@ -57,6 +57,7 @@ export function initCore(g: GameState): void {
 
 export function onLoad(g: GameState): void {
   for (const m of MODULES) m.load?.(g);
+  for (const m of MODULES) m.loaded?.(g);
 }
 
 /**

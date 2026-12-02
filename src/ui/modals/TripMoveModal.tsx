@@ -7,6 +7,7 @@ import { AIRPORT_BY_CODE } from '../../data/airports';
 import { typeOf } from '../../engine/core/perf';
 import { fmtDateTime, fmtDuration, fmtTime } from '../../engine/core/time';
 import { MONEY_LINES, moneyTotal, moveTrip, quoteTripMove, type TripMoney, type TripMoveQuote } from '../../engine/ops/tripMove';
+import { keepRotations } from '../../engine/network/tail';
 import { Modal } from '../components/ui';
 import { Help } from '../components/Help';
 import { subleaseTrip } from '../../engine/ops/sublease';
@@ -75,7 +76,12 @@ export function TripMoveModal({ flightId, targetId, back }: { flightId: string; 
   const q = quoteTripMove(g, flightId, targetId);
   const src = g.fleet[q.sourceId];
   const go = () => {
-    const r = store.act((gg) => moveTrip(gg, flightId, targetId, q.net));
+    // v0.26 a route rotation moved by hand stays on the aircraft the player put it on.
+    const r = store.act((gg) => {
+      const x = moveTrip(gg, flightId, targetId, q.net);
+      if (x.ok) keepRotations(gg, [flightId]);
+      return x;
+    });
     if (r.ok) close();
   };
   // v0.12 or another operator flies the trip for us (the player's 'sub-lease'; a sub-charter).

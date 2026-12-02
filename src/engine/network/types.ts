@@ -152,6 +152,11 @@ export interface Rotation {
   reprotect?: { ours: number; rival: number; refunded: number };
   /** The no-aircraft card was given. */
   carded?: true;
+  /**
+   * v0.26 when the player moved it to another aircraft or sub-chartered it by hand: it stays as set (the series' chosen
+   * aircraft does not take it back) until the player chooses an aircraft for the series again.
+   */
+  kept?: Minute;
 }
 
 /** §J.2 a route's month. Revenue positive, costs positive amounts (the result is rev − direct − acTime). */

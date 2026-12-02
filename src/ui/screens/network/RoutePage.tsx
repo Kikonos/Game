@@ -1,7 +1,7 @@
 // v0.19 the route page (docs/UPDATE-0.19.md §J.2, §K): a sheet with Overview · Timetable · Sales · Costs. Loads by
 // class, cargo, money per sector and per month with trends, and the controls a route needs (no more).
 
-import { ArrowRightLeft, BarChart3, CalendarClock, CircleSlash, Fuel, Handshake, Megaphone, Pencil, Plane, Plus, Ticket, TrendingUp, Utensils } from 'lucide-react';
+import { ArrowRightLeft, Ban, BarChart3, Briefcase, CalendarClock, CircleSlash, Clock, Fuel, Handshake, Megaphone, Pencil, Pin, Plane, Plus, RefreshCw, Shuffle, Ticket, TrendingUp, TriangleAlert, Utensils, Wrench } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AIRPORT_BY_CODE } from '../../../data/airports';
 import { ROUTE_STATIONS } from '../../../data/routes';
@@ -18,6 +18,7 @@ import { StatusChip, TrendArrow } from './bits';
 import { net } from './netApi';
 import { sectorCost, type RouteLegCost } from '../../../engine/network/costs';
 import { rivalOf } from '../../../engine/network/launch';
+import { offTail, type OffTail, type OffTailCode } from '../../../engine/network/tail';
 import {
   cargoLine, chainOf, depWords, history, kg, lastQuarters, lfTone, marketOf, modelLabel, monthBars, ratios, repWord, rotationLoad, rotationResult,
   routeCode, routeName, sectorLoad, seatsLine, seriesAircraft, seriesWords, hhmm, trend, upcoming, launchSpend, caseVsActual,
@@ -146,6 +147,25 @@ function rotActions(g: GameState, r: Route, rot: Rotation) {
   };
 }
 
+const OFF_ICON: Record<OffTailCode, typeof Wrench> = { kept: Pin, maint: Wrench, aog: TriangleAlert, job: Briefcase, route: Shuffle, out: Ban, soon: Clock, subKept: Handshake, free: RefreshCw };
+
+/** v0.26 a rotation not on its series' chosen aircraft: an icon (why), business seats short, the reason behind "?". */
+function OffTailBadge({ o }: { o: OffTail }) {
+  const Icon = OFF_ICON[o.code];
+  return (
+    <span className="nw-offtail row gap-4 nowrap">
+      <span className={`nw-offtail-ico ${o.jShort ? 'bad' : 'warn'}`} aria-label={`Not on ${o.reg}`}><Icon />{o.jShort ? <b className="tiny num">{o.jShort}J</b> : null}</span>
+      <Help title={`Not on ${o.reg}`}>
+        <p>{o.why}</p>
+        {o.jShort ? <p>{o.jShort} business passenger{o.jShort === 1 ? '' : 's'} would fly economy: each is refunded part of the fare (EU261 Art. 10) and given a voucher.</p> : null}
+        {o.code === 'kept'
+          ? <p>Choose {o.reg} for the series again (Change) to send it back.</p>
+          : <p>It goes back to {o.reg} as soon as {o.reg} is free for it (48 h or more before departure; a sub-charter a week or more before, or 48 h when it has no business cabin).</p>}
+      </Help>
+    </span>
+  );
+}
+
 function TimetableTab({ g, r }: { g: GameState; r: Route }) {
   const m = marketOf(r);
   const [edit, setEdit] = useState<string | 'new' | null>(null);
@@ -161,7 +181,27 @@ function TimetableTab({ g, r }: { g: GameState; r: Route }) {
             <div key={s.id} className="nw-series">
               <div className="col grow">
                 <b className="small">{seriesWords(s)} · {hhmm(s.out)} local{s.nights ? `, ${s.nights} night${s.nights > 1 ? 's' : ''}` : ', same day'}</b>
-                <span className="tiny muted">{seriesAircraft(g, s)} · {s.roll ? `from ${fmtDayRel(s.from, g.now)}, no end date` : fmtDayRange(s.from, s.to)}{s.tail ? ` · ${g.fleet[s.tail]?.reg ?? s.tail}` : ''}</span>
+                <span className="tiny muted row gap-6" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span>{seriesAircraft(g, s)} · {s.roll ? `from ${fmtDayRel(s.from, g.now)}, no end date` : fmtDayRange(s.from, s.to)}{s.tail ? ` · ${g.fleet[s.tail]?.reg ?? s.tail}` : ''}</span>
+                  {s.tail && (() => {
+                    // v0.26 how many of the next rotations fly on another aircraft than the one chosen, and why.
+                    const offs = upcoming(r, g.now).filter((x) => x.seriesId === s.id).slice(0, 30).map((x) => offTail(g, r, x)).filter((x): x is OffTail => !!x);
+                    if (!offs.length) return null;
+                    const reg = g.fleet[s.tail]?.reg ?? s.tail;
+                    const by = new Map<string, number>();
+                    for (const o of offs) by.set(o.why.replace(/ \(.*\)\.$/, '.'), (by.get(o.why.replace(/ \(.*\)\.$/, '.')) ?? 0) + 1);
+                    return (
+                      <span className="row gap-4 nowrap warn" style={{ alignItems: 'center' }}>
+                        <Shuffle className="sc-ico-s" /> <b className="num">{offs.length}</b>
+                        <Help title={`${offs.length} of the next 30 not on ${reg}`}>
+                          <p>{reg} is the first choice for this series. These fly on another aircraft or a sub-charter because {reg} cannot:</p>
+                          <ul>{[...by].map(([w, n]) => <li key={w}>{n} × {w}</li>)}</ul>
+                          <p>Each goes back to {reg} as soon as it is free for it. The icon on each rotation below says why.</p>
+                        </Help>
+                      </span>
+                    );
+                  })()}
+                </span>
               </div>
               <button className="btn btn-sm" onClick={() => setEdit(s.id)} aria-label="Change this series"><Pencil /> Change</button>
             </div>
@@ -184,11 +224,15 @@ function TimetableTab({ g, r }: { g: GameState; r: Route }) {
           const ac = rot.aircraftId ? g.fleet[rot.aircraftId] : undefined;
           const rival = rot.operatedBy ? g.rivals.find((x) => x.id === rot.operatedBy)?.name : undefined;
           const l = rotationLoad(rot);
+          const off = offTail(g, r, rot);
           return (
             <div key={rot.id} className="nw-rotrow">
               <div className="col grow nw-rotrow-main">
                 <span className="small"><b>{depWords(rot.dep, m?.from ?? g.company.homeBase)}</b></span>
-                <span className="tiny muted ellipsis">{chainOf(rot)} · {rival ? `operated by ${rival}` : ac ? `${ac.reg} · ${ac.cabin.label}` : 'aircraft picked nearer the day'} · booked {seatsLine(l)}</span>
+                <span className="tiny muted row gap-6" style={{ alignItems: 'center', minWidth: 0 }}>
+                  <span className="ellipsis">{chainOf(rot)} · {rival ? `operated by ${rival}` : ac ? `${ac.reg} · ${ac.cabin.label}` : 'aircraft picked nearer the day'} · booked {seatsLine(l)}</span>
+                  {off && <OffTailBadge o={off} />}
+                </span>
               </div>
               <div className="nw-rotrow-act">
                 <button className="btn btn-sm btn-icon" onClick={a.move} aria-label="Move earlier or later" title="Move earlier or later"><CalendarClock /></button>

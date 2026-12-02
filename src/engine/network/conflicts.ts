@@ -15,6 +15,7 @@ import { moveTrip, quoteTripMove } from '../ops/tripMove';
 import { costTotal, noteRouteSub, routeLegCost } from './costs';
 import { marketOfRoute, usd } from './model';
 import { dirSectors, expectedPax, fareFor, fareOf } from './sales';
+import { downgradeShare } from './revenue';
 import { candidates, cancelRotation, findRotation, moveRotation, quoteCancelRotation, quoteMoveRotation, rotationSchedule, subCost, subRival } from './timetable';
 import type { RouteChoice, Rotation, Route } from './types';
 import { BAL } from '../core/balance';
@@ -99,7 +100,7 @@ function downgradeCost(g: GameState, route: Route, rot: Rotation, targetId: stri
   const n = Math.max(0, ...rot.sectors.map((s) => s.bookedJ - capJ));
   if (!n) return { n: 0, cost: 0 };
   const P = BAL.v019.pax;
-  const share = marketOfRoute(route)?.eu261 === 'long' ? P.downgrade[2] : P.downgrade[1];
+  const share = downgradeShare(route);
   return { n, cost: Math.round(n * (fareFor(g, route, 'J', rot.dep) * share + P.voucher * P.voucherCost) * 2) };
 }
 
