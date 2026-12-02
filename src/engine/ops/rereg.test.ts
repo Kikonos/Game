@@ -197,3 +197,35 @@ describe('re-register: saves', () => {
     expect(Object.values(again.fleet).map((a) => a.reg)).toEqual(Object.values(g.fleet).map((a) => a.reg));
   });
 });
+
+describe('v0.26 review: the maintenance planner moving an A-check keeps its new marks (REVIEW-engine 3)', () => {
+  it('a clash moves the check and the marks go with it', async () => {
+    const { newGame, owned } = await import('../contracts/testkit');
+    const { nextPlanned } = await import('./maintenance');
+    const { dailyHeads, hireHead, unlockHead } = await import('./heads');
+    const { addFlight } = await import('../core/entities');
+    const { blockMinutes } = await import('../core/perf');
+    const g = newGame(7, 'LIS');
+    const a = owned(g);
+    for (const f of Object.values(g.flights)) if (f.aircraftId === a.id) f.status = 'cancelled';
+    for (const m of Object.values(g.maintenance)) if (m.aircraftId === a.id) m.status = 'cancelled';
+    const at = Math.ceil((g.now + 5 * DAY) / 60) * 60;
+    expect(scheduleCheck(g, a.id, 'A', at, g.company.homeBase, { dropLegs: true }).ok).toBe(true);
+    const r = bookRereg(g, a.id, 'TQX');
+    expect(r.ok).toBe(true);
+    const chk = nextPlanned(g, a.id, 'A')!;
+    expect(chk.rereg?.to).toBe('CS-TQX');
+    unlockHead(g, 'maintPlanner');
+    expect(hireHead(g, 'maintPlanner', 2).ok).toBe(true);
+    const b = blockMinutes(a.typeId, 'LIS', 'FNC');
+    addFlight(g, { no: 'AW1', aircraftId: a.id, contractId: null, kind: 'revenue', from: 'LIS', to: 'FNC', std: chk.start + 60, sta: chk.start + 60 + b, pax: 100 });
+    addFlight(g, { no: 'AW2', aircraftId: a.id, contractId: null, kind: 'revenue', from: 'FNC', to: 'LIS', std: chk.start + 105 + b, sta: chk.start + 105 + 2 * b, pax: 100 });
+    dailyHeads(g);
+    const n = nextPlanned(g, a.id, 'A')!;
+    expect(n.id).not.toBe(chk.id);
+    expect(g.maintenance[chk.id].status).toBe('cancelled');
+    expect(n.rereg?.to).toBe('CS-TQX');
+    expect(reregOf(g, a.id)?.id).toBe(n.id);
+    expect(g.messages.some((m) => /The new marks CS-TQX go on during it/.test(m.body))).toBe(true);
+  });
+});

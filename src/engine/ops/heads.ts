@@ -609,14 +609,17 @@ function maintPlanner(g: GameState): void {
           }
           continue;
         }
+        // v0.26 (REVIEW-engine 3) new registration marks booked with the check move with it (as maintMove does).
+        const rereg = planned.rereg;
         cancelCheck(g, planned.id);
         planA(g, ac, due, true);
         const m = nextPlanned(g, ac.id, 'A');
+        if (m && rereg) m.rereg = rereg;
         const early = !!m && slips(g, h);
         const lost = Math.round(checkCostOf(ac, 'A') * 0.15);
         if (early) post(g, 'checks', -lost);
         done(g, h, 'tech', m ? `${firstName(h)} moved ${ac.reg}'s A-check to ${fmtDay(m.start)} ${fmtTime(m.start)}` : `${firstName(h)} took ${ac.reg}'s A-check off: ${clash.no} flies then`,
-          m ? `It clashed with ${clash.no}; the new slot is at ${m.at}.` : 'No other free slot before it is due: book one on the Fleet screen.', { kind: 'aircraft', id: ac.id },
+          m ? `It clashed with ${clash.no}; the new slot is at ${m.at}.${rereg ? ` The new marks ${rereg.to} go on during it.` : ''}` : `No other free slot before it is due: book one on the Fleet screen.${rereg ? ` The new marks ${rereg.to} are called off: book them again.` : ''}`, { kind: 'aircraft', id: ac.id },
           early ? `The new slot is about 15 % early, so that share of the interval is lost (${usd(lost)}).` : undefined);
         continue;
       }
