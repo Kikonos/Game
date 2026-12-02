@@ -88,6 +88,16 @@ async function shot(page, name, scroll) {
       await shot(page, `${v}-${theme}-3-changes-scrolled`, true);
       const hint = page.locator('.re-hint').first();
       if (await hint.count()) { await hint.click(); await shot(page, `${v}-${theme}-4-hint`); }
+      if (theme === 'dark') {
+        // Confirm: the sheet goes back to the route page and the route has the draft.
+        const before = await page.evaluate((r) => JSON.stringify(window.__contrail.game.network.routes[r].series), id);
+        await sleep(600);
+        await page.locator('.modal-foot button', { hasText: 'Confirm changes' }).click();
+        await shot(page, `${v}-${theme}-5-confirmed`);
+        const after = await page.evaluate((r) => ({ s: JSON.stringify(window.__contrail.game.network.routes[r].series), kind: window.__contrail.modal?.kind, note: window.__contrail.game.messages.some((m) => /route changed/.test(m.title)) }), id);
+        if (after.s === before || after.kind !== 'route' || !after.note) problems.push(`${v}: confirm did not apply (${after.kind}, note ${after.note})`);
+        else console.log('confirm ok', v);
+      }
       await ctx.close();
     }
   }
