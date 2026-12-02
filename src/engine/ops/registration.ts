@@ -100,9 +100,12 @@ export function regCountry(g: GameState): string {
 }
 
 /** Every registration in use in the game: our fleet (signed, delivering, leased out) and the jets chartered for our
- *  crews. */
+ *  crews. v0.26 also the marks our aircraft wore before (their history keeps them: never given out again) and the
+ *  new marks booked for a re-registration (reserved at the registry). */
 export function regsInUse(g: GameState): Set<string> {
   const used = new Set(Object.values(g.fleet).map((a) => a.reg.toUpperCase()));
+  for (const a of Object.values(g.fleet)) for (const x of a.exRegs ?? []) used.add(x.reg.toUpperCase());
+  for (const m of Object.values(g.maintenance)) if (m.rereg && (m.status === 'planned' || m.status === 'inWork')) used.add(m.rereg.to.toUpperCase());
   for (const f of Object.values(g.flights)) if (f.charter?.reg) used.add(f.charter.reg.toUpperCase());
   return used;
 }
@@ -127,7 +130,8 @@ export function checkRegistration(g: GameState, suffix: string, opt: { prefix?: 
   const reg = prefix + s;
   if (reg !== opt.except && regsInUse(g).has(reg)) {
     const by = Object.values(g.fleet).find((a) => a.reg.toUpperCase() === reg);
-    return { ok: false, reason: by ? `Already used by our ${reg}` : `${reg} is already registered` };
+    const was = Object.values(g.fleet).find((a) => a.exRegs?.some((x) => x.reg.toUpperCase() === reg));
+    return { ok: false, reason: by ? `Already used by our ${reg}` : was ? `${reg} was our ${was.reg}: not given out again` : `${reg} is already registered` };
   }
   return { ok: true, reg };
 }

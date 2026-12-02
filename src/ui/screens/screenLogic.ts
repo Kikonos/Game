@@ -4,6 +4,7 @@ import { sourceBadge } from './market/marketLogic';
 import type { RatingFamily } from '../../data/acmiTypes';
 import { COST_CATS, REVENUE_CATS, statementTotals } from '../../engine/core/ledger';
 import { problemFor } from '../../engine/problems';
+import { aircraftByReg } from '../../engine/ops/rereg';
 import { DAY, HOUR, fmtDay, joinDays, monthKey, toLocal } from '../../engine/core/time';
 import { mghLabel } from '../../engine/contracts/pricing';
 import { jobDays } from '../../engine/contracts/accept';
@@ -12,9 +13,12 @@ import { maxPax, seatNeedText } from '../../engine/contracts/plan';
 import type { IdleWindow } from '../../engine/contracts/offers';
 import type { FeasibilityReport } from '../../engine/contracts/feasibility';
 import type {
-  Aircraft, AircraftOffer, Archetype, Contract, Minute, ContractOffer, CrewMember, CrewStatus, GameState, LedgerCat, Message, MessageCat, MonthStatement, Product, Ref, Requirements, Role, SchedulePattern,
+  Aircraft, AircraftOffer, Archetype, Client, Contract, Minute, ContractOffer, CrewMember, CrewStatus, GameState, LedgerCat, Message, MessageCat, MonthStatement, Product, Ref, Requirements, Role, SchedulePattern,
 } from '../../engine/core/types';
 import { money } from '../format';
+import { BAL } from '../../engine/core/balance';
+import { CAT_C_QUAL } from '../../data/catC';
+import { catCCity, catCOfPattern, catCWhy, qualifiedCaptains } from '../../engine/crew/airportQual';
 import type { ModalSpec, Tab } from '../store';
 
 export const ARCH_LABEL: Record<Archetype, string> = {
@@ -160,20 +164,21 @@ export function v09Chips(o: Pick<ContractOffer, 'slip' | 'jumbo' | 'requirements
  * reads '166 seats (166 passengers)' (seats = passengers; stretchers the only extra).
  */
 /** `shape`: the body and haul tags are shown beside (ui/components/ShapeTags.tsx), so no body or distance chip. */
-export function reqChips(r: Requirements, pattern?: SchedulePattern, opts: { shape?: boolean } = {}): Chip[] {
+/** `g` (v0.26 review): a Category C airport the captains already hold reads green ('Funchal: 24 captains qualified'). */
+export function reqChips(r: Requirements, pattern?: SchedulePattern, opts: { shape?: boolean; g?: GameState } = {}): Chip[] {
   // v0.8: a dry lease needs no seats (aircraft only).
   const layouts = r.layouts ?? (r.layout ? [r.layout] : null);
   const pax = pattern ? maxPax(pattern) : 0;
   const allY = layouts?.length === 1 && layouts[0] === 'all-economy';
   const maxSeats = !pax && allY && r.minSeats >= 174;
-  // 'Max seats N+' already says the seats; no plain chip beside it.
+  // '180+ seats, all economy' already says the seats; no plain chip beside it.
   const out: Chip[] = r.minSeats > 0 && !maxSeats
     ? [pax && pattern ? { label: seatNeedText({ pattern, requirements: r }), tip: 'Seats the client needs: one for each passenger' } : { label: r.maxSeats ? `${r.minSeats}–${r.maxSeats} seats` : `${r.minSeats}+ seats`, tip: 'Seats the client needs' }]
     : [];
   if (r.body && !opts.shape) out.push({ label: r.body === 'wide' ? 'Widebody' : 'Narrowbody', tip: `The client wants a ${r.body === 'wide' ? 'widebody' : 'narrowbody'}` });
   if (r.families?.length && r.families.length <= 2) out.push({ label: r.families.join(' / ') });
   // v0.7: accepted layouts (supersede `layout`) and premium seats.
-  if (maxSeats) out.push({ label: `Max seats ${r.minSeats}+`, tone: 'warn', tip: 'All-economy, high-density cabin' });
+  if (maxSeats) out.push({ label: `${r.minSeats}+ seats, all economy`, tone: 'warn', tip: 'High-density cabin: every seat in economy' });
   else if (pax && allY) out.push({ label: 'All economy', tone: 'warn', tip: 'Every seat in economy (high density)' });
   else if (layouts?.length === 1 && layouts[0] === 'vip') out.push({ label: 'VIP cabin', tone: 'warn', tip: 'Needs a VIP layout (refit on the Fleet card)' });
   else if (layouts && !layouts.includes('all-economy')) out.push({ label: layouts.length === 1 ? layouts[0].replace('-', ' ') : 'Premium cabin', tip: `Cabins: ${layouts.map((l) => (l === 'vip' ? 'VIP' : l)).join(', ')}` });
@@ -186,6 +191,13 @@ export function reqChips(r: Requirements, pattern?: SchedulePattern, opts: { sha
   // v0.6: the client pays for extra cabin crew above the minimum when we fly at least n.
   if (r.extraCabinPaid) out.push({ label: `Client pays +${pctLabel(r.extraCabinPaid.pct / r.extraCabinPaid.n)} per extra cabin crew`, tone: 'good', tip: `Fly ${r.extraCabinPaid.n} or more extra cabin crew and the client pays ${pctLabel(r.extraCabinPaid.pct)} more` });
   if (r.noTechStops) out.push({ label: 'No fuel stops' });
+  // v0.26 a Category C airport (EASA ORO.FC.105): captains need its qualification first.
+  for (const code of pattern ? catCOfPattern(pattern) : []) {
+    // (REVIEW-ui 4: the chip stayed amber with every captain qualified; two cover a set and its spare.)
+    const have = opts.g ? qualifiedCaptains(opts.g, code, r.families?.length === 1 ? r.families[0] : undefined).length : 0;
+    if (have >= 2) out.push({ label: `${catCCity(code)}: ${have} captains qualified`, tone: 'good', tip: `Category C airport (${catCWhy(code)}): only qualified captains fly it` });
+    else out.push({ label: `Training required: ${catCCity(code)}`, tone: 'warn', tip: `Category C airport (${catCWhy(code)}): captains need a briefing and a simulator day first (${money(CAT_C_QUAL.cost)} each)` });
+  }
   return out;
 }
 
@@ -195,13 +207,29 @@ export const baseDay = (g: Pick<GameState, 'company'>, t: number) => fmtDay(toLo
 /** '0.75%' / '1.5%': a price share as a short percentage. */
 export const pctLabel = (x: number) => `${Math.round(x * 10_000) / 100}%`;
 
-/** Risk chips for risks of 0.35 or more. */
-export function riskChips(risk: ContractOffer['risk']): Chip[] {
+/**
+ * v0.26 the client's pay record, from how it pays now (its level's boost included): nothing for a good payer (9 in 10
+ * on time or better), 'Pays late sometimes' for a minority late, 'Late payer' when a third or more are late.
+ */
+export function payChip(c: Pick<Client, 'payReliability' | 'lateDays' | 'level'> | undefined): Chip | null {
+  if (!c) return null;
+  const boost = c.level ? BAL.v08.perks[c.level].payBoost : 0;
+  const onTime = boost ? Math.min(0.98, c.payReliability + boost) : c.payReliability;
+  if (onTime >= 0.9) return null;
+  const late = Math.max(1, Math.round((1 - onTime) * 10));
+  const tip = `About ${late} in 10 invoices are paid late, ${c.lateDays[0]}–${c.lateDays[1]} days after the due date`;
+  return onTime > 0.65 ? { label: 'Pays late sometimes', tone: 'warn', tip } : { label: 'Late payer', tone: 'bad', tip };
+}
+
+/** Risk chips for risks of 0.35 or more; v0.26 with the client, its pay record instead of the payment risk. */
+export function riskChips(risk: ContractOffer['risk'], client?: Pick<Client, 'payReliability' | 'lateDays' | 'level'>): Chip[] {
   const out: Chip[] = [];
   const add = (v: number, label: string, tip: string) => {
     if (v >= 0.35) out.push({ label, tone: v >= 0.65 ? 'bad' : 'warn', tip });
   };
-  add(risk.payment, 'Late payer', 'The client often pays after the due date');
+  const pc = client ? payChip(client) : null;
+  if (pc) out.push(pc);
+  else if (!client) add(risk.payment, 'Late payer', 'The client often pays after the due date');
   add(risk.disruption, 'Disruption', 'Delays, diversions and schedule changes likely');
   add(risk.politics, 'Politics', 'Sensitive work: reputation and morale at stake');
   add(risk.permit, 'Permits', 'Overflight and landing permits may come late');
@@ -463,7 +491,8 @@ export function liveHook(g: GameState, o: ContractOffer, windows: IdleWindow[]):
   if (!o.hook) return undefined;
   const m = /^(?:Follow-on: |Fits )(\S+?):? /.exec(o.hook);
   if (!m) return o.hook;
-  const ac = Object.values(g.fleet).find((a) => a.reg === m[1]);
+  // v0.26 the text names the mark of then: an aircraft re-registered since is found by its old mark.
+  const ac = aircraftByReg(g, m[1]);
   const at = /free at ([A-Z]{3})/.exec(o.hook)?.[1];
   const w = ac && windows.find((x) => x.aircraftId === ac.id && x.from <= o.start + 2 * DAY && x.to > o.start && (!at || x.at === at));
   if (!ac || !w) return undefined;
@@ -524,7 +553,7 @@ export const layoutLabel = (l: string) => (l === 'vip' ? 'VIP' : l);
  */
 export function hangarWord(g: Pick<GameState, 'maintenance'>, ac: Pick<Aircraft, 'maintId' | 'id'>): string {
   const m = ac.maintId ? g.maintenance[ac.maintId] : undefined;
-  return m?.kind === 'refit' ? 'in refit' : m?.kind === 'paint' ? 'in the paint shop' : m?.kind === 'return' ? 'lease return' : m?.kind === 'AOG' ? 'in repair' : 'in check';
+  return m?.kind === 'refit' ? 'in refit' : m?.kind === 'paint' ? (m.rereg ? 'in the hangar' : 'in the paint shop') : m?.kind === 'return' ? 'lease return' : m?.kind === 'AOG' ? 'in repair' : 'in check';
 }
 
 /** 'In refit' from 'in refit'. */

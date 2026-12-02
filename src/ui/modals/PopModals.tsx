@@ -2,11 +2,12 @@
 // counter-offer with the buttons that still apply, and an aircraft handed over (a celebration card, then "Follow the
 // delivery flight?"). Queued like ladder steps, never over another dialog.
 
-import { Check, ClipboardCheck, Eye, MapPinned, PartyPopper, Plane, Route, X } from 'lucide-react';
+import { Check, ClipboardCheck, Eye, Handshake, MapPinned, PartyPopper, Plane, Route, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { ACMI_TYPES, artFor } from '../../data/acmiTypes';
 import { AIRPORT_BY_CODE } from '../../data/airports';
-import { acceptOffer, counterLift, declineOffer, fmtPrice, setPrice } from '../../engine/contracts';
+import { acceptOffer, canCounterAgain, counterLift, declineOffer, fmtPrice, setPrice } from '../../engine/contracts';
+import { NegAnswerArt } from './offer/Negotiation';
 import { fmtDay, fmtDayRel, fmtTime } from '../../engine/core/time';
 import type { ContractOffer, Flight, GameState, Product } from '../../engine/core/types';
 import { liveryOf } from '../../engine/ops';
@@ -35,16 +36,19 @@ export function CounterReplyModal({ offerId, contractId, title, body }: { offerI
     const ids = o.counter?.aircraftIds ?? [];
     // v0.12.1 as countered: paint, cabin and extra crew (the price on the table is final).
     const k = o.counter;
-    const r = store.act((gg) => acceptOffer(gg, o.id, ids, { paint: k?.paint !== false, cabin: k?.cabin, crewExtra: k?.crewExtra, priced: k?.result === 'halfway' }));
+    const r = store.act((gg) => acceptOffer(gg, o.id, ids, { paint: k?.paint !== false, cabin: k?.cabin, crewExtra: k?.crewExtra, priced: k?.result === 'halfway' || !!k?.table }));
     if (r.ok) close();
   };
   const decline = () => {
     if (!o) return;
     if (store.act((gg) => declineOffer(gg, o.id), { toastOk: false }).ok) close();
   };
+  // v0.26 round 2 (UI review #11) 'Counter again' opens the offer with the negotiation sheet open: one tap.
+  const again = open && !!o && canCounterAgain(o);
+  const src = o ?? (k ? g.offers[k.offerId] : undefined);
   const look = () => {
     close();
-    if (open && o) store.openModal({ kind: 'offer', offerId: o.id });
+    if (open && o) store.openModal({ kind: 'offer', offerId: o.id, ...(again ? { neg: true } : {}) });
     else if (k) store.navigate('contracts', { sel: { kind: 'contract', id: k.id } });
   };
   const regs = (o?.counter?.aircraftIds ?? []).map((id) => g.fleet[id]?.reg).filter(Boolean).join(', ');
@@ -53,8 +57,8 @@ export function CounterReplyModal({ offerId, contractId, title, body }: { offerI
       open ? (
         <>
           <button className="btn" onClick={decline}><X /> Decline</button>
-          <button className="btn" onClick={look}><Eye /> Open the offer</button>
-          <button className="btn btn-primary" onClick={accept} disabled={!regs}><Check /> Accept {fmtPrice(liftedProduct(o!))}</button>
+          <button className="btn" onClick={look}>{again ? <><Handshake /> Counter again</> : <><Eye /> Open the offer</>}</button>
+          <button className="btn btn-primary" onClick={accept} disabled={!regs}><Check /> {o?.counter?.result === 'threat' ? 'Match' : 'Accept'} {fmtPrice(liftedProduct(o!))}</button>
         </>
       ) : (
         <>
@@ -64,10 +68,13 @@ export function CounterReplyModal({ offerId, contractId, title, body }: { offerI
       )
     }>
       <div className="v91-reply">
+        {src?.counter?.result && <NegAnswerArt o={src} />}
         <b>{title}</b>
         <p>{body}</p>
-        {open && regs && <p className="small muted">On {regs}, as countered. One counter per offer: accept this price or let it go.</p>}
-        {open && o && <p className="small muted">Answer by {fmtDay(o.expires)} {fmtTime(o.expires)} UTC.</p>}
+        {/* v0.25 r2: the deadline and "let it go" once each: the client's message usually says them already. */}
+        {/* v0.26 up to three rounds: what is left, and a rival's deadline. */}
+        {open && regs && <p className="small muted">On {regs}, as countered.{!again && o?.counter?.result !== 'threat' ? ' Their answer is final.' : ''}</p>}
+        {open && o && !body.includes(`${fmtDay(o.expires)} ${fmtTime(o.expires)} UTC`) && <p className="small muted">Answer by {fmtDay(o.expires)} {fmtTime(o.expires)} UTC.</p>}
       </div>
     </Modal>
   );

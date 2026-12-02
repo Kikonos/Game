@@ -90,7 +90,10 @@ export function halfwayPrice(p: Product, asking: number, counter: number): numbe
 export const leftOf = (o: ContractOffer): number => o.counter?.left ?? Math.max(120, o.expires - (o.counter?.at ?? o.expires));
 
 export interface CounterView {
-  state: 'pending' | 'accepted' | 'refused' | 'halfway';
+  state: 'pending' | 'accepted' | 'refused' | 'halfway' | 'condition' | 'threat' | 'walked';
+  /** v0.26 the round (1–3) and whether another may be sent. */
+  round: number;
+  again: boolean;
   /** Our counter, and the price now on the table (the halfway price after 'halfway'), in counter units. */
   price: number;
   asking: number;
@@ -115,21 +118,28 @@ export function counterView(g: GameState, offerId: string): CounterView | null {
   const k = o?.counter;
   if (!o || !k) return null;
   const asking = askingPrice(o);
+  const round = k.round ?? 1;
+  const open = o.status === 'open';
+  const again = open && !!k.result && k.result !== 'accepted' && k.result !== 'walked' && k.result !== 'threat' && round < 3;
+  const base = { price: k.price, asking, round, again };
   if (o.status === 'countered' && !k.result) {
     const expiresAt = g.now + leftOf(o);
-    return { state: 'pending', price: k.price, asking, replyBy: k.replyAt, expiresAt, text: `Counter ${money(o.product, k.price)}${o.depositAsk ? ` · deposit ${Math.round(o.depositAsk.pct * 100)} %` : ''} sent · reply by ${when(k.replyAt)} · clock paused`, tone: 'info' };
+    return { ...base, state: 'pending', replyBy: k.replyAt, expiresAt, text: `${round > 1 ? `Round ${round}: ` : 'Counter '}${money(o.product, k.price)}${o.depositAsk ? ` · deposit ${Math.round(o.depositAsk.pct * 100)} %` : ''} sent · reply by ${when(k.replyAt)} · clock paused`, tone: 'info' };
   }
   const client = g.clients[o.clientId]?.name ?? 'The client';
-  const open = o.status === 'open';
-  if (k.result === 'halfway') {
-    return {
-      state: 'halfway', price: k.price, asking, replyBy: null, expiresAt: o.expires, tone: open ? 'warn' : 'info',
-      text: open ? `${client} met us halfway: ${money(o.product, asking)} · accept by ${when(o.expires)}` : `${client} met us halfway at ${money(o.product, asking)}`,
-    };
+  const r = k.result ?? 'refused';
+  const until = `accept by ${when(o.expires)}`;
+  if (r === 'halfway' || r === 'condition' || r === 'threat') {
+    const text = !open ? `${client} offered ${money(o.product, asking)}`
+      : r === 'halfway' ? `${client} met us partway: ${money(o.product, asking)} · ${until}`
+        : r === 'condition' ? `${client}: yes at ${money(o.product, asking)}, with a condition · ${until}`
+          : `${client}: ${money(o.product, asking)} or ${k.threat ?? 'a rival'} gets it · by ${when(o.expires)}`;
+    return { ...base, state: r, replyBy: null, expiresAt: o.expires, tone: open ? (r === 'threat' ? 'bad' : 'warn') : 'info', text };
   }
-  if (k.result === 'accepted') return { state: 'accepted', price: k.price, asking, replyBy: null, expiresAt: o.expires, text: `Counter ${money(o.product, k.price)} accepted`, tone: 'good' };
+  if (r === 'accepted') return { ...base, state: 'accepted', replyBy: null, expiresAt: o.expires, text: `Counter ${money(o.product, k.price)} accepted`, tone: 'good' };
+  if (r === 'walked') return { ...base, state: 'walked', replyBy: null, expiresAt: o.expires, text: `${client} walked away`, tone: 'bad' };
   return {
-    state: 'refused', price: k.price, asking, replyBy: null, expiresAt: o.expires, tone: open ? 'warn' : 'bad',
+    ...base, state: 'refused', replyBy: null, expiresAt: o.expires, tone: open ? 'warn' : 'bad',
     text: open ? `Counter refused · ${money(o.product, asking)} stands until ${when(o.expires)}` : `Counter ${money(o.product, k.price)} refused`,
   };
 }

@@ -365,10 +365,11 @@ function medical(ctx: Ctx): Draft | null {
 // ---------- humanitarian (§5, world events only) ----------
 
 function humanitarian(ctx: Ctx): Draft | null {
+  // v0.25 relief flights come from aid agencies; Frontex (role 'aid' for its return flights) sends none.
   const { g, o } = ctx;
   const dest = o.airport;
   if (!dest || !exists(dest)) return null;
-  const client = (o.client && g.clients[o.client]) || nearClient({ ...ctx, window: undefined }, clientsOf(g, ['agency', 'government'], (c) => roleOf(c) === 'aid' && exists(c.base)));
+  const client = (o.client && g.clients[o.client]) || nearClient({ ...ctx, window: undefined }, clientsOf(g, ['agency', 'government'], (c) => roleOf(c) === 'aid' && !/Frontex/.test(c.name) && exists(c.base)));
   if (!client) return null;
   const hubs = [client.base, 'DXB', 'BRU', 'FCO', 'GVA', 'NBO'].filter((c) => exists(c) && c !== dest && km(c, dest) > 600 && km(c, dest) < (ctx.wide ? 9000 : 5000));
   if (!hubs.length) return null;
@@ -506,7 +507,8 @@ function capacityLease(ctx: Ctx): Draft | null {
   d.archetype = 'capacityLease';
   d.mult = V.arch.capacity;
   // v0.14 a widebody capacity lease guarantees 330 BH (was 280: under the 300 of any widebody wet lease now).
-  d.mghPerMonth = wide ? 330 : 220;
+  // v0.25 r3 a narrowbody one 275 BH (was 220: under the 250 of any season base now), a Trusted client's base hours.
+  d.mghPerMonth = wide ? 330 : Math.round(BAL.mgh.narrow * 1.1);
   if (d.pattern.kind === 'base') d.pattern.targetBH = Math.round(d.mghPerMonth * 1.15);
   const mon = (t: Minute) => fmtDay(t).replace(/^\d+ /, '');
   d.title = `Capacity lease: one ${fam} for ${d.client.name}, ${mon(d.start)}–${mon(d.end)}`;

@@ -221,3 +221,35 @@ describe('Crew Control beside an Auto-fix that replaces crew out of hours (code 
     expect(delay.why).toBe('A crew can take it on time: use Auto-fix');
   });
 });
+
+describe('v0.26 a rest a few minutes short (REVIEW-fun 6)', () => {
+  it('hurts by the wait for that rest, not by a fresh crew hours later', () => {
+    const { g, f, d, p, cpt } = trip(24);
+    // The captain's last duty ends a few minutes too late for the minimum rest before this report.
+    const c = g.crew[cpt];
+    c.log.push({ start: d.report - 20 * 60, end: d.report - 12 * 60 + 3, fdp: 8 * 60 - 3, block: 6 * 60, sectors: 2, augmented: false, disruptive: false });
+    c.log.sort((a, b) => a.start - b.start);
+    c.restUntil = Math.max(c.restUntil, d.report + 3);
+    touchCrewState(g);
+    recheckPairing(g, p);
+    const list = outOfHours(g, f.id);
+    expect(list.map((x) => x.limit)).toEqual(['rest']);
+    const card = problemFor(g, { kind: 'crewHours', ref: { kind: 'flight', id: f.id } })!;
+    const wait = Math.max(...list.map((x) => x.overMin));
+    expect(wait).toBeLessThan(60);
+    expect(card.hurt.delayMin).toBe(wait);
+    expect(card.hurt.text).not.toMatch(/h late/);
+    expect(card.hurt.level).not.toBe('high');
+    expect(card.actions.some((a) => a.label === `Delay 0:${String(wait).padStart(2, '0')} for the rest`)).toBe(true);
+  });
+});
+
+describe('v0.26 the rest gauge shows the rest that blocks (REVIEW-ui 1)', () => {
+  it('a reason about the rest before the next duty puts that rest, in red, on the Rest gauge', async () => {
+    const { blockingRestForTest } = await import('./control');
+    const gs = blockingRestForTest([{ id: 'fdp', label: 'Day length', value: 150, limit: 660, unit: 'hm', text: '2:30 of 11:00', tone: 'good' }, { id: 'rest', label: 'Rest', value: 600, limit: 600, unit: 'hm', text: '10:50 · min 10:00', tone: 'good' }], 'rostered next on F37082 Jeddah–Antalya (5 Jun 2028): only 6:10 rest before it, 10:00 needed', 'c4');
+    const r = gs.find((x) => x.id === 'rest')!;
+    expect(r).toMatchObject({ value: 370, limit: 600, tone: 'bad', text: '6:10 of 10:00 before F37082' });
+    expect(gs.length).toBe(2);
+  });
+});

@@ -4,7 +4,8 @@
 import { BAL } from '../core/balance';
 import { describe, expect, it } from 'vitest';
 import { generateOffer } from '../contracts';
-import { counterBase, counterOdds } from '../contracts/counter';
+import { counterBase } from '../contracts/counter';
+import { moodOf, negOdds, negProfile } from '../contracts/negotiation';
 import { addFlight } from '../core/entities';
 import { takeCues } from '../core/cues';
 import { pushDecision } from '../core/messages';
@@ -262,7 +263,8 @@ describe('§5.3 daily and hourly work', () => {
     expect(state()).toBe(s0);
     expect(['take', 'counter', 'pass', 'busy']).toContain(a.verdict);
     expect(a.lines.length).toBeGreaterThan(0);
-    if (a.counter) expect(counterOdds(o!, a.counter / counterBase(o!)).accept).toBeGreaterThanOrEqual(0.6 - 1e-9);
+    // v0.26 the negotiation's first-round odds; the counter is rounded down to a quote step (a little safer still).
+    if (a.counter) expect(negOdds(negProfile(g, o!), a.counter / counterBase(o!), moodOf(g, o!), 1).accept).toBeGreaterThanOrEqual(0.6 - 1e-9);
   });
 });
 

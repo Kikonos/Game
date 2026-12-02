@@ -7,14 +7,16 @@
 import { BAL } from '../core/balance';
 import { accrue, invoice, post } from '../core/ledger';
 import { typeOf } from '../core/perf';
+import { distanceNm } from '../core/geo';
 import { DAY, monthKey } from '../core/time';
 import type { Flight, GameState } from '../core/types';
 import { costTotal, passThrough, routeDisruptionCost, routeLegCost, sectorPax } from './costs';
-import { cargoDepX, freqPerWeek, marketOfRoute, paxKgOf, routeStation, type Dir } from './model';
+import { cargoDepX, freqPerWeek, marketOfRoute, paxKgOf, routeStation, usd, type Dir } from './model';
 import { pushRouteNote } from './notes';
 import { bumpRoute } from './reputation';
 import { dirSectors, fareFor, payloadMax, seriesOf } from './sales';
 import { netRoll } from './side';
+import { subCapJ } from './tail';
 import type { Rotation, Route, RoutePnl, SectorLoad } from './types';
 
 const EMPTY: RoutePnl = { rev: 0, tickets: 0, cargo: 0, ancillary: 0, direct: 0, acTime: 0, result: 0, pax: 0, seats: 0, bh: 0, sectors: 0, onTime: 0, cargoKg: 0, launch: 0, paxSec: 0 };
@@ -25,8 +27,16 @@ export function dirOf(route: Route, rot: Rotation, idx: number): Dir {
   return dirSectors(route, rot, 'out').includes(idx) ? 'out' : 'back';
 }
 
-/** EU261 Art. 10 downgrade refund share by the route's distance band. */
-export const downgradeShare = (route: Route) => (marketOfRoute(route)?.eu261 === 'long' ? BAL.v019.pax.downgrade[2] : BAL.v019.pax.downgrade[1]);
+/**
+ * EU261 Art. 10(2) downgrade refund share by the route's distance: 30 % of the fare up to 1,500 km, 50 % to 3,500 km,
+ * 75 % beyond (v0.26: the 30 % band; Lisbon–Casablanca, 590 km, paid 50 %).
+ */
+export const downgradeShare = (route: Route) => {
+  const m = marketOfRoute(route);
+  const D = BAL.v019.pax.downgrade;
+  if (m?.eu261 === 'long') return D[2];
+  return m && distanceNm(m.from, m.to) * 1.852 <= 1500 ? D[0] : D[1];
+};
 
 /**
  * §F.1 the cargo a direction carries on a rotation (kg): general, mail, perishables, NGO supplies and live animals,
@@ -123,8 +133,9 @@ export function onSectorDep(g: GameState, f: Flight, rot: Rotation, idx: number)
   let comp = 0;
   if (head) {
     // §H.3 the cabin flown against what was sold.
-    const capJ = ac ? ac.cabin.j + ac.cabin.w : s.capJ;
-    const capY = boardY(ac, s);
+    // v0.26 a sub-charter's narrowbody flies all-economy (tail.ts subCapJ): business passengers on it are downgraded.
+    const capJ = ac ? ac.cabin.j + ac.cabin.w : rot.operatedBy ? Math.min(s.capJ, subCapJ(g, rot)) : s.capJ;
+    const capY = ac ? boardY(ac, s) : s.capY + s.capJ - capJ;
     const noShowJ = Math.round(s.bookedJ * BAL.v019.sales.noShow * (0.6 + 0.8 * netRoll(g, `show:${rot.id}:${dir}:J`)));
     const noShowY = Math.round(s.bookedY * BAL.v019.sales.noShow * (0.6 + 0.8 * netRoll(g, `show:${rot.id}:${dir}:Y`)));
     let j = s.bookedJ - noShowJ;
@@ -141,7 +152,7 @@ export function onSectorDep(g: GameState, f: Flight, rot: Rotation, idx: number)
       (route.dents ??= []).push({ cls: 'J', x: 1 - P.jDent, until: g.now + P.jDentDays * DAY });
       g.network!.stats.downgrades++;
       route.consistent = 0;
-      pushRouteNote(g, route, 'warn', `${f.no}: ${down} business passenger${down === 1 ? '' : 's'} downgraded`, `${ac?.reg ?? 'The aircraft'} has ${capJ ? `only ${capJ}` : 'no'} business seats. Each was refunded part of the fare and given a voucher; business bookings on this route dip for two months.`, `down:${rot.id}`);
+      pushRouteNote(g, route, 'warn', `${f.no}: ${down} business passenger${down === 1 ? '' : 's'} downgraded`, `${ac?.reg ?? (rot.operatedBy ? `${g.rivals.find((r) => r.id === rot.operatedBy)?.name ?? 'The sub-charter'}'s aircraft` : 'The aircraft')} has ${capJ ? `only ${capJ}` : 'no'} business seats. Each was refunded ${Math.round(downgradeShare(route) * 100)} % of the fare (EU261) and given a voucher; business bookings on this route dip for two months.`, `down:${rot.id}`);
     }
     let denied = 0;
     if (y > capY) {
@@ -151,7 +162,14 @@ export function onSectorDep(g: GameState, f: Flight, rot: Rotation, idx: number)
       denied = over - vol;
       const band = marketOfRoute(route)?.eu261 === 'long' ? 2 : 1;
       comp += vol * P.volunteerVoucher + denied * (P.eu261[band] + BAL.v019.pax.change.reprotectFare[3]);
-      if (denied) bumpRoute(g, route.id, -denied / 10, 'Passengers denied boarding');
+      if (denied) {
+        bumpRoute(g, route.id, -denied / 10, 'Passengers denied boarding');
+        // v0.25 said, as a downgrade is (it used to pass in silence).
+        const paid = denied * P.eu261[band];
+        const what = ac ? `${ac.reg} (${typeOf(ac.typeId)?.short ?? ac.typeId}, ${capJ + capY} seats)` : `The aircraft (${capJ + capY} seats)`;
+        pushRouteNote(g, route, 'warn', `${f.no}: ${denied} passenger${denied === 1 ? '' : 's'} denied boarding`,
+          `${what} had ${over} more passengers than seats.${vol ? ` ${vol} took a voucher to fly later;` : ''} EU261 ${usd(paid)} paid to ${denied === 1 ? 'the one' : `the ${denied}`} left behind, and each is rebooked.`, `denied:${rot.id}:${dir}`);
+      }
     }
     if (tag) {
       // Through passengers: the same show-up as the sector's, out of those booked to fly on.
@@ -200,8 +218,9 @@ export function onSectorDep(g: GameState, f: Flight, rot: Rotation, idx: number)
     const ns = (n: number, k: string) => Math.round(n * BAL.v019.sales.noShow * (0.6 + 0.8 * netRoll(g, `show:${rot.id}:${dir}:${k}2`)));
     const lj = Math.max(0, (s.localJ ?? 0) - ns(s.localJ ?? 0, 'J'));
     const ly = Math.max(0, (s.localY ?? 0) - ns(s.localY ?? 0, 'Y'));
-    const capJ = ac ? ac.cabin.j + ac.cabin.w : s.capJ;
-    const capY = boardY(ac, s);
+    // v0.26 a sub-charter's narrowbody flies all-economy (tail.ts subCapJ): business passengers on it are downgraded.
+    const capJ = ac ? ac.cabin.j + ac.cabin.w : rot.operatedBy ? Math.min(s.capJ, subCapJ(g, rot)) : s.capJ;
+    const capY = ac ? boardY(ac, s) : s.capY + s.capJ - capJ;
     const thJ = h.thruJ ?? Math.max(0, (h.flownJ ?? 0) - (h.localJ ?? 0));
     const thY = h.thruY ?? Math.max(0, (h.flownY ?? 0) - (h.localY ?? 0));
     s.flownJ = Math.min(capJ, thJ + lj);
@@ -296,7 +315,9 @@ export function onSectorArr(g: GameState, f: Flight, rot: Rotation, idx: number)
   s.cost = Math.round(cost + comp);
   const p = pnlOf(route, g.now);
   p.direct += Math.round(cost + comp);
-  p.bh += ac ? Math.round((block / 60) * 100) / 100 : 0;
+  const hrs = ac ? Math.round((block / 60) * 100) / 100 : 0;
+  p.bh += hrs;
+  if (ac) (p.acBh ??= {})[ac.id] = Math.round(((p.acBh?.[ac.id] ?? 0) + hrs) * 100) / 100;
   p.sectors++;
   if (onTime) p.onTime++;
   // The rotation's last sector: flown; slot use; product consistency.

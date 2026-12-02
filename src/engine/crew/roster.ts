@@ -11,7 +11,7 @@ import { DAY, fmtDateTime, fmtDay, fmtTime, monthKey } from '../core/time';
 import { flightNoAt, isDeparture, nextDeparture, prevDeparture } from '../ops/commercial';
 import type { ActionResult, CrewMember, CrewSlot, Duty, Flight, GameState, Legality, Minute, Pairing, Role } from '../core/types';
 import { acceptable, COVER_AHEAD, crewIds, crewIssuesFor, crewKey, mergeSegs, openDuties, otherTrip, overForAnyone, planCrew, type CrewPlan } from './check';
-import { deletePairing, dropGoneCrew, dutyLegality, emptyDuty, longLead, noteCrewOkWhy, unboardGone, planAircraft, queueDuty, refreshPairing, setCrewOkHook, setCrewTakeHook, setCrewTrailOkHook, setDropBuyBackHook, setReleaseHook, setRetickHook, splitPairing, splitUnderWay, syncDuty } from './duties';
+import { deletePairing, dropGoneCrew, dutyLegality, emptyDuty, longLead, TOUR_STAGGER, noteCrewOkWhy, unboardGone, planAircraft, queueDuty, refreshPairing, setCrewOkHook, setCrewTakeHook, setCrewTrailOkHook, setDropBuyBackHook, setReleaseHook, setRetickHook, splitPairing, splitUnderWay, syncDuty } from './duties';
 import { crewName } from './generate';
 import { callIfOnStandby, dropStandby, standbyFor, callFromStandby } from './standby';
 import { applyBuyBack, buyBackFor, buyBackMode, undoBuyBack, type BuyBack } from './buyBack';
@@ -21,10 +21,13 @@ import { setOffTourHook } from './leave';
 import { confirmAlarm } from './selfCheck';
 import { restMarked } from './restMarks';
 import { lateChange, moraleShock, nextReport } from './morale';
-import { cabinFdpCap, DISCRETION, evalSegs, levelOf, LIMITS, minRest, mkSeg, recoveryAnchor, tzDeltaH, worst, type LegalityIssue, type Seg } from './rules';
+import { cabinFdpCap, DISCRETION, evalSegs, levelOf, LIMITS, TICKET_CONNECT, minRest, mkSeg, recoveryAnchor, tzDeltaH, worst, type LegalityIssue, type Seg } from './rules';
 import { cabinOwnReport, emptyLegsOnly, planRest, restCabinN, restLegs, restOf, restPlan } from './restPlan';
-import { aboard, aboveEmpty, cabinEarly, block28, crewCount, crewIx, crewRev, requiredEmpty, ctxOf, dhBlock, droppableHome, dutySegs, extCutAt, freshReport, locAt, noteRiders, OUT_CONNECT, outExtra, outMerges, outStillFits, passengers, planHome, planOut, posSeg, revenueRide, rideCheckIn, rideHomeFrom, rideLegIds, rideRoom, rideSeats, segsOf, segsTagOf, standsBy, slotAfter, snapDeparture, takeLostRides, takeSkippedFull, ticketPrice, touchCrew, touchCrewState, typeIdOf, withoutTickets } from './timeline';
+import { aboard, aboveEmpty, cabinEarly, block28, crewCount, crewIx, crewRev, requiredEmpty, ctxOf, dhBlock, droppableHome, dutySegs, extCutAt, freshReport, locAt, noteRiders, OUT_CONNECT, outExtra, outMerges, outStillFits, passengers, planHome, planOut, posSeg, revenueRide, rideCheckIn, rideHomeFrom, rideLegIds, rideRoom, rideSeats, segsOf, segsTagOf, standsBy, slotAfter, snapDeparture, ticketSlotOk, takeLostRides, takeSkippedFull, ticketPrice, touchCrew, touchCrewState, typeIdOf, withoutTickets } from './timeline';
 import { deploymentOf, guestOn, homeOf, tourDay, tourHolding, tourHomePlan, tourSpan } from './tours';
+import { plainWhy } from './reasons';
+import { previewCopy } from './atomic';
+import { isolatePauses } from '../core/pause';
 import { isAnnual, leaveBackPlan, leaveBackTaken, leaveHomePlan, leaveHomeTrip, leaveHorizon, leaveTicketsOf, LEAVE_BACK_BUFFER, LEAVE_BACK_GAP } from './leaveTrips';
 
 export { buildDuties } from './duties';
@@ -352,8 +355,88 @@ function ticketWhy(g: GameState, p: Pairing, crewId: string, out: boolean, t?: T
   return out ? 'Trip out' : 'Trip home';
 }
 
+/** v0.25 who had an early-home note this minute (one line per person). v0.26 per game: a second game in the same
+ *  page (a preview copy, a test running two games side by side) never hides a note of the first. */
+const notedBy = new WeakMap<GameState, { at: Minute; ids: Set<string> }>();
+
+/**
+ * Rotations round: a tour's crew member going home before the rotation ends is told plainly in the Inbox. v0.25 a burst
+ * (the Malteser save, 3 Aug 2027: seven notes in one minute, 'Block 28d 102:07 > 100:00') is one note per set: an unread
+ * note for the same set this minute takes the name ('Set 2 at RUH: 7 crew go home early' / 'Caruana, Rossi and Vella:
+ * over 100 block hours in 28 days.'), the reason in plain words. The note is read back from its own text, so a game
+ * loaded in that minute merges alike.
+ */
+export function earlyHomeNote(g: GameState, c: CrewMember, set: string, why: string, tail: string): void {
+  // v0.25 one line per person: taken off two parts of the set's trip in the same minute is still one name.
+  let nb = notedBy.get(g);
+  if (!nb || nb.at !== g.now) notedBy.set(g, (nb = { at: g.now, ids: new Set() }));
+  if (nb.ids.has(`${c.id}|${set}`)) return;
+  nb.ids.add(`${c.id}|${set}`);
+  const name = crewName(c);
+  const suffix = `. ${set}, ${tail}`;
+  const prev = g.messages.find((m) => m.t === g.now && !m.read && m.cat === 'crew' && / go(es)? home early$/.test(m.title) && m.body.endsWith(suffix));
+  if (!prev) {
+    pushMessage(g, { tone: 'info', cat: 'crew', cue: 'message', title: `${name} goes home early`, body: `${why}${suffix}`, ref: { kind: 'crew', id: c.id } });
+    return;
+  }
+  const head = prev.body.slice(0, -suffix.length);
+  const one = / goes home early$/.exec(prev.title) ? prev.title.replace(/ goes home early$/, '') : null;
+  const entries: { names: string[]; why: string }[] = one
+    ? [{ names: [one], why: head }]
+    : head.split('; ').map((x) => {
+      const k = x.indexOf(': ');
+      return { names: x.slice(0, k).split(/, | and /), why: x.slice(k + 2) };
+    });
+  const low = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
+  const same = entries.find((e) => low(e.why) === low(why));
+  if (same) same.names.push(name);
+  else entries.push({ names: [name], why });
+  const list = (n: string[]) => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : n[0]);
+  const n = entries.reduce((a, e) => a + e.names.length, 0);
+  prev.title = `${set}: ${n} crew go home early`;
+  prev.body = `${entries.map((e) => `${list(e.names)}: ${low(e.why)}`).join('; ')}${suffix}`;
+  delete prev.ref;
+}
+
+/** v0.25 early-home notes held while a re-roster runs (null: none runs, a note is written at once). */
+let heldHome: { crewId: string; depId: string; set: number; from: Minute; args: [string, string, string] }[] | null = null;
+
+/**
+ * v0.25 the held early-home notes once the re-roster is done: written only for crew who no longer fly any duty of
+ * their set's tour from where they were taken off (the Malteser save: 'Set 3 at DEL: 7 crew go home early' while all
+ * seven flew on out of DEL until the tour ended). Those who stay keep no reason for a ticket home.
+ */
+function flushEarlyHome(g: GameState, held: NonNullable<typeof heldHome>): void {
+  for (const h of held) {
+    const c = g.crew[h.crewId];
+    if (!c) continue;
+    const stays = (crewIx(g).pairingsOf.get(c.id) ?? []).some((q) => q.status !== 'done' && q.status !== 'broken' && q.tour?.set === h.set
+      && q.deploymentId === h.depId && !guestOn(q, c.id) && q.slots.some((s) => s.crewId === c.id) && openDuties(g, q).some((d) => d.report >= h.from));
+    if (!stays) earlyHomeNote(g, c, ...h.args);
+    else if (c.homeWhy?.at === g.now) delete c.homeWhy;
+  }
+}
+
+/** v0.25 runs `fn` (a re-roster) with the early-home notes held to its end (flushEarlyHome); nested runs join the outer. */
+export function holdEarlyHome<T>(g: GameState, fn: () => T): T {
+  if (heldHome) return fn();
+  heldHome = [];
+  let ok = false;
+  try {
+    const r = fn();
+    ok = true;
+    return r;
+  } finally {
+    const held = heldHome;
+    heldHome = null;
+    if (ok) flushEarlyHome(g, held);
+  }
+}
+
 /** Takes a crew member off a pairing: slot, flights still to fly and unused tickets (cancelled when empty). */
-export function releaseCrew(g: GameState, p: Pairing, crewId: string, why?: string): void {
+export function releaseCrew(g: GameState, p: Pairing, crewId: string, whyRaw?: string): void {
+  // v0.25 the reason in plain words wherever it is shown (the seat, the ticket home, the Inbox).
+  const why = whyRaw === undefined ? undefined : plainWhy(whyRaw);
   if (crewId !== ownRelease && p.slots.some((s) => s.crewId === crewId)) lateChange(g, crewId, nextReport(g, p));
   const wasGuest = guestOn(p, crewId);
   for (const s of p.slots) {
@@ -378,12 +461,11 @@ export function releaseCrew(g: GameState, p: Pairing, crewId: string, why?: stri
     const span = tourSpan(g, p);
     const td = tourDay(g, p);
     if (dep && span && td && !wasGuest && cm.loc === dep.base && span.to - g.now > 2 * DAY && why !== 'Leaving the company') {
-      pushMessage(g, {
-        tone: 'info', cat: 'crew', cue: 'message',
-        title: `${crewName(cm)} goes home early`,
-        body: `${why}. Set ${p.tour!.set + 1} at ${dep.base}, day ${td.day} of ${td.of}; the set was due home ${fmtDateTime(span.to)}.`,
-        ref: { kind: 'crew', id: cm.id },
-      });
+      const args: [string, string, string] = [`Set ${p.tour!.set + 1} at ${dep.base}`, why, `day ${td.day} of ${td.of}; the set was due home ${fmtDateTime(span.to)}.`];
+      // v0.25 inside a re-roster the note waits for its end: a crew member taken off only a split-off part of the trip
+      // and put back on it (or on another part of the tour) stays on station and does not go home.
+      if (heldHome) heldHome.push({ crewId, depId: dep.id, set: p.tour!.set, from: openDuties(g, p)[0]?.report ?? g.now, args });
+      else earlyHomeNote(g, cm, ...args);
     }
   }
   // An extra seat exists only while someone holds it.
@@ -550,6 +632,31 @@ function retick(g: GameState, p: Pairing, c: CrewMember): boolean {
   return true;
 }
 
+/** v0.25 moving ticket f to [std, sta] breaks no limit for crew member `id` that their timeline keeps now. */
+export function shiftOk(g: GameState, f: Flight, id: string, std: Minute, sta: Minute): boolean {
+  const o = g.crew[id];
+  if (!o) return true;
+  const segs = segsOf(g, o);
+  const seg = segs.find((x) => x.ticketId === f.id && x.kind === 'pos');
+  let moved: Seg[];
+  if (seg) moved = segs.map((x) => (x === seg ? { ...x, start: x.start + std - f.std, end: x.end + sta - f.sta } : x)).sort((a, b) => a.start - b.start);
+  else {
+    // v0.25 r3 fix: a ticket out that lands close to the report is part of its duty's seg (no 'pos' seg of its own), so
+    // a move was never checked (bot seed 3 MAD: a captain's re-plan moved the set's ticket out from the day of the trip
+    // to six days earlier and took the FO past his 168 h recovery rest). Moved away from that duty it is a ride of its
+    // own: checked as one (the duty's seg kept as it is, so this only ever finds more).
+    if (!aboard(f, id)) return true;
+    const ride = posSeg({ ...f, std, sta }, o);
+    if (segs.some((x) => x.start < ride.end && x.end > ride.start)) return true;
+    moved = mergeSegs(segs, [ride]);
+  }
+  const ctx = ctxOf(g, o);
+  // (Being somewhere else than the trip's start is what the move mends: only the other limits count.)
+  const bad = (s: Seg[]) => new Set(evalSegs(ctx, s).filter((i) => i.level === 'illegal' && i.code !== 'location').map((i) => `${i.code} ${i.dutyId ?? ''}`));
+  const was = bad(segs);
+  return [...bad(moved)].every((k) => was.has(k));
+}
+
 /**
  * Rotations round: c's booked ticket on p (an airline ticket not yet left, same route as the new plan, everyone aboard it
  * seated on p) is moved to the new plan's time and onto the trip's last duty (`out`: its first duty, a ticket out). The
@@ -566,6 +673,10 @@ function moveHome(g: GameState, p: Pairing, c: CrewMember, home: TicketLike, out
       if (!f || f.kind !== 'deadhead' || f.status !== 'scheduled' || f.charter || f.std <= g.now + BAL.deadheadCheckIn || !aboard(f, c.id)) continue;
       if ((out ? f.sta > d.report : f.sta <= d.report) || f.from !== home.from || f.to !== home.to) continue;
       if (!f.crewIds.every((id) => p.slots.some((s) => s.crewId === id))) continue;
+      // v0.25 a ticket shared with the rest of the set moves only when it moves legally for each of them (bot seed 11: a
+      // tour grew by a day, a pilot's re-plan moved the set's ticket out three days earlier and took a cabin crew member
+      // past her 168 h recovery rest and a captain 6 h after his standby). Else this one gets a ticket of their own.
+      if (f.std !== home.std && f.crewIds.some((id) => id !== c.id && !shiftOk(g, f, id, home.std, home.sta))) return null;
       if (f.std !== home.std) {
         retimeFlight(g, f, home.std, home.sta);
         fitStandby(g, f.crewIds);
@@ -822,7 +933,12 @@ function sendHome(g: GameState, c: CrewMember, p?: Pairing, force = false): void
   // v0.12.1 a ticket or ride home already held is never bought twice (a released duty's ticket home was bought again at
   // release: a second fare and the leave pushed back). Forced, only an earlier one is bought, and the later one dropped.
   const homeHeld = next && !ahead && next.to === c.base ? [next] : [];
-  if (homeHeld.length && !force) return;
+  // v0.25 r2 (crew-awaychain) ... unless it is days off and waiting for it would keep them away past the rotation (a
+  // leave's ticket home three weeks after their tour ended: a purser and a cabin crew member sat 26 days at the Riyadh
+  // hotel with nothing to fly). They go home now; the later ticket is dropped below.
+  const R = g.company.policies.rotationWeeks * 7 * DAY;
+  const longWait = homeHeld.length > 0 && homeHeld[0].std - ready > DAY && homeHeld[0].sta - (c.awaySince ?? g.now) > R + TOUR_STAGGER * DAY;
+  if (homeHeld.length && !force && !longWait) return;
   // A ticket from where they are takes them on; v0.12.1 one for a trip days ahead does not: they go home first, and
   // that trip is ticketed from base.
   if (!force && next && !homeHeld.length && (!ahead || (ahead.tour && !guestOn(ahead, c.id)) || waitsAway(g, c, ahead, Math.min(next.std - BAL.deadheadCheckIn, ahead.start), ready))) return;
@@ -928,6 +1044,74 @@ function sendHome(g: GameState, c: CrewMember, p?: Pairing, force = false): void
   // or too soon after it for the rest it needs, is re-fitted: dropped, or kept as reserve when that is legal. Invariant
   // seed 1: cabin crew sent home MAD → LIS at 02:00 kept their hotel standby at Madrid from 04:00 (0:50 after landing).
   fitStandby(g, [c.id]);
+  // v0.25 a later ticket out of base (held from an earlier plan) that the ticket home lands too late for.
+  unclashTickets(g, [c.id]);
+}
+
+/**
+ * v0.25 two tickets of one crew member that do not connect: the second checks in before the first lands plus the
+ * connection time (TICKET_CONNECT). Bot seed 3 (Madrid): a captain's trip ended at Athens instead of Madrid, his ticket
+ * home landed 09:40 and his ticket on to the set at Nimes left Madrid at 10:00; bot seed 9: a ticket back to the set at
+ * Amsterdam moved to the next day and landed 35 min before the ticket out to the Monterrey set. Mended per person:
+ * - the first only takes them to the second (no trip of its own, not a ticket home): both go, and they fly from where
+ *   they are straight to where the second was going;
+ * - else the second goes and is bought again from where the first lands.
+ * A second ticket that belongs to a planned trip is planned again with that trip (retick), else the next trip is
+ * re-checked (the roster re-crews it when that fails). `only`: these crew members. Returns those mended.
+ */
+export function unclashTickets(g: GameState, only?: Iterable<string>): string[] {
+  const ci = BAL.deadheadCheckIn;
+  const mended: string[] = [];
+  const ids = only ? [...only] : [...crewIx(g).tickets.keys()];
+  for (const id of ids) {
+    const c = g.crew[id];
+    if (!c) continue;
+    const ix = crewIx(g);
+    const tk = (ix.tickets.get(id) ?? []).filter((f) => f.status === 'scheduled' && f.sta > g.now && aboard(f, id)).sort((a, b) => a.std - b.std || a.sta - b.sta);
+    for (let i = 1; i < tk.length; i++) {
+      const a = tk[i - 1];
+      const b = tk[i];
+      if (b.std - ci >= a.sta + TICKET_CONNECT || b.std - ci <= g.now || b.leaveTrip || b.kind !== 'deadhead') continue;
+      const tripOf = (f: Flight) => g.pairings[g.duties[ix.ticketDuty.get(f.id) ?? '']?.pairingId ?? ''];
+      const qa = tripOf(a);
+      const qb = tripOf(b);
+      const db = g.duties[ix.ticketDuty.get(b.id) ?? ''];
+      // The first ticket is mended away only when nothing else needs it: not under way, not a trip's still to fly, not
+      // a leave's, and it lands where the second leaves (a ticket home only for the second to leave half a day later).
+      const free = a.kind === 'deadhead' && a.std - ci > g.now && !a.leaveTrip && a.to === b.from && (a.to !== c.base || b.std - a.sta < 12 * 60) && !(qa && qa.status !== 'done' && qa !== qb);
+      const from = free ? a.from : a.to;
+      const earliest = free ? Math.max(a.std, g.now + ci) : a.sta + ci + TICKET_CONNECT;
+      const why = b.why;
+      dropWhy = 'tickets clash';
+      if (free) dropPlanned(g, id, [a.id]);
+      dropPlanned(g, id, [b.id]);
+      dropWhy = 'dropped';
+      touchCrew(g);
+      if (qb?.status === 'planned') {
+        if (!retick(g, qb, c)) recheckNext(g, [id]);
+      } else {
+        // A ticket no planned trip holds (the way back to a set after a side trip): bought again from `from`.
+        if (from !== b.to) {
+          const blk = dhBlock(from, b.to);
+          const std = slotAfter(g, from, b.to, earliest, blk);
+          if (std !== null) {
+            const cost = ticketPrice(from, b.to);
+            const f = addDeadhead(g, { crewIds: [id], from, to: b.to, std, sta: std + blk, cost, contractId: b.contractId });
+            if (why) f.why = why;
+            db?.deadheadIds.push(f.id);
+            leaveAfterTicket(g, [id], f);
+            if (cost) post(g, 'deadhead', -cost);
+          }
+        }
+        touchCrew(g);
+        fitStandby(g, [id]);
+        recheckNext(g, [id]);
+      }
+      mended.push(id);
+      break;
+    }
+  }
+  return mended;
 }
 
 /**
@@ -1649,7 +1833,8 @@ export function recheckPairing(g: GameState, p: Pairing, priorOnly = false): { l
     const c = g.crew[s.crewId];
     if (!c) continue;
     const base = segsOf(g, c, p.id);
-    const plan = planCrew(g, c, p, priorOnly ? base.filter((x) => x.kind === 'log' || x.start < p.start) : base, true);
+    // (v0.25 work already begun or over is history, never 'later work': a tour's hotel standby days since its start count.)
+    const plan = planCrew(g, c, p, priorOnly ? base.filter((x) => x.kind === 'log' || x.start < p.start || x.start <= g.now) : base, true);
     // This pairing's own issues (a later trip's problem is flagged on that trip when it is checked; a loose
     // ticket's, without a duty, is no trip's).
     const mine = plan.issues.filter((i) => i.code !== 'fdp' && !!i.dutyId && own.has(i.dutyId));
@@ -1805,6 +1990,49 @@ function slipTourForRest(g: GameState, p: Pairing, firstOpen: Duty, ids: string[
     tourSlipping = false;
   }
   return true;
+}
+
+/**
+ * v0.25 the mirror of earlyHome for a ticket OUT: crew short only of the rest before the airline ticket out to the trip's
+ * first duty (their last duty released a few minutes late) move to the route's next departure after their rest. When
+ * that one lands too late for the report, the trip's first leg waits for them (up to REST_SLIP, as slipForRest). Hunter
+ * save m42: FR2045 landed 2 min late, the Dublin crew's 12:00 ticket to Nantes left them 9:58 of rest for 10:00, all five
+ * came off V7892 and it was cancelled ($30K). A shared booking moves for everyone aboard, and only when all of them are
+ * on this trip and short of that rest alone. 'moved': the ticket moved and the trip still reports on time (`kept`);
+ * 'slipped': the first leg waits too (the trip is re-synced: the caller re-checks it later); null: nothing done.
+ */
+function laterOut(g: GameState, p: Pairing, d: Duty, ids: string[], issue: Map<string, LegalityIssue>): { kept: Set<string>; slipped: boolean } | null {
+  const ci = BAL.deadheadCheckIn;
+  const f0 = g.flights[d.flightIds[0]];
+  const dep = f0?.from ?? d.restAt;
+  if (!f0 || f0.status !== 'scheduled' || !p.aircraftId || d.report <= g.now) return null;
+  const restOnly = (id: string) => issue.get(id)?.code === 'rest' && issue.get(id)?.dutyId === d.id && ids.includes(id);
+  const t = d.deadheadIds.map((x) => g.flights[x]).find((f) => !!f && f.kind === 'deadhead' && f.status === 'scheduled' && !f.charter && f.to === dep && f.sta <= d.report && f.std - ci > g.now && f.crewIds.some(restOnly));
+  if (!t || !t.crewIds.every((x) => restOnly(x) && p.slots.some((s) => s.crewId === x))) return null;
+  const blk = t.sta - t.std;
+  const ready = Math.max(...t.crewIds.map((x) => g.crew[x]?.restUntil ?? 0));
+  const std = nextDeparture(t.from, t.to, Math.max(t.std + 1, ready + ci), 2);
+  if (std === null || std > t.std + 6 * 60 || !ticketSlotOk(g, t.from, t.to, std, std + blk)) return null;
+  const slip = Math.max(0, Math.ceil((std + blk + OUT_CONNECT - d.report) / 5) * 5);
+  if (slip > REST_SLIP || (slip && (!restDelayHook || tourSlipping))) return null;
+  const was = t.std;
+  retimeFlight(g, t, std, std + blk);
+  if (slip) {
+    tourSlipping = true;
+    try {
+      if (!restDelayHook!(g, f0, f0.std + slip)) {
+        retimeFlight(g, t, was, was + blk);
+        return null;
+      }
+    } finally {
+      tourSlipping = false;
+    }
+  }
+  leaveAfterTicket(g, t.crewIds, t);
+  fitStandby(g, t.crewIds);
+  touchCrew(g);
+  if (slip) onFlightsChanged(g, p.aircraftId, g.now);
+  return { kept: new Set(t.crewIds), slipped: slip > 0 };
 }
 
 /** Rotations round: limits a rest or a day off cures; the crew member stays on station for the rest of the tour. */
@@ -2065,6 +2293,85 @@ function previousCrew(g: GameState, p: Pairing): Set<string> {
 /** v0.7.2 a captain in an FO seat, augmented pairs' too (the auto-roster's last resort). */
 const asFo = (slot: Role, role: Role) => role === 'CPT' && slot === 'FO';
 
+/**
+ * v0.25 r2 (crew-awaychain) a crew member already away from base is put last for more work there or elsewhere that
+ * keeps them away past the rotation length (Settings › tours of 4–6 weeks, the sets' changes a few days apart: TOUR_STAGGER):
+ * the next tour is flown by crew from home and they go home at its change. Their own set's tour, and a seat they hold as a
+ * guest for a duty or two, are not counted (the tour's own length is the rotation's). Was: crew at a station took the
+ * next period, or a tour elsewhere with a ticket across (player's save: 73 days SCL then NTE). Pure.
+ */
+export function awayTooLong(g: GameState, c: CrewMember, p: Pairing, segs: Seg[], report: Minute, end: Minute, guest: boolean): boolean {
+  if (guest) return false;
+  let since: Minute | null = c.loc !== c.base ? c.awaySince ?? g.now : null;
+  for (const s of segs) {
+    if (s.start >= report) break;
+    if (s.kind === 'log' || s.end <= g.now || !s.at) continue;
+    if (s.at === c.base) since = null;
+    else since ??= s.start;
+  }
+  if (since === null) return false;
+  if (end - since <= g.company.policies.rotationWeeks * 7 * DAY + TOUR_STAGGER * DAY) return false;
+  // Their own set's tour (a later part of it).
+  return !(p.tour && (crewIx(g).pairingsOf.get(c.id) ?? []).some((q) => q.id !== p.id && q.tour && q.deploymentId === p.deploymentId && q.tour.set === p.tour!.set && q.tour.from === p.tour!.from && !guestOn(q, c.id)));
+}
+
+/**
+ * v0.25 r2 once on load: tours an older build planned that keep a crew member away past the rotation (awayTooLong, the
+ * roster's last resort since round 2) are crewed again from home where someone else takes the seat, and the crew member
+ * goes home at the end of their present work. Each tour is tried on a copy first and changed only when every seat of
+ * it is filled again (a tour nobody else can take keeps its crew). Tours starting within two days are left as they are.
+ * Was: round 2 changed only new assignments (player's save: a cabin crew member 73 days away, SCL then NTE). Returns
+ * the crew sent home.
+ */
+export function repairAwayOnLoad(g: GameState): string[] {
+  const out: string[] = [];
+  if (!g.company.policies.autoRoster) return out;
+  const weeks = g.company.policies.rotationWeeks;
+  const over = (h: GameState, p: Pairing): string[] => {
+    const ds = openDuties(h, p);
+    if (!ds.length) return [];
+    const last = ds[ds.length - 1];
+    const to = tourSpan(h, p)?.to ?? 0;
+    const ids: string[] = [];
+    for (const sl of p.slots) {
+      const c = sl.crewId && !sl.locked && !sl.guest ? h.crew[sl.crewId] : undefined;
+      if (!c || c.loc === c.base) continue;
+      const segs = segsOf(h, c).filter((x) => !x.dutyId || h.duties[x.dutyId]?.pairingId !== p.id);
+      if (awayTooLong(h, c, p, segs, ds[0].report, Math.max(last.release + homeTravel(last, c.base), to), false)) ids.push(c.id);
+    }
+    return ids;
+  };
+  const tours = Object.values(g.pairings)
+    .filter((p) => p.status === 'planned' && !!p.tour && !!p.aircraftId && p.start > g.now + 2 * DAY)
+    .sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1));
+  for (const p0 of tours) {
+    if (!over(g, p0).length) continue;
+    const apply = (h: GameState): string[] => {
+      const p = h.pairings[p0.id];
+      if (!p || p.status !== 'planned') return [];
+      const ids = over(h, p);
+      for (const id of ids) releaseCrew(h, p, id, `Home after ${weeks} weeks away`);
+      if (ids.length) autoRosterFill(h, { aircraftIds: [p.aircraftId!] });
+      return ids;
+    };
+    const h = previewCopy(g);
+    let ok = false;
+    try {
+      ok = isolatePauses(() => {
+        const ids = apply(h);
+        const p = h.pairings[p0.id];
+        return ids.length > 0 && !!p && !requiredEmpty(p) && p.slots.every((x) => !x.crewId || !ids.includes(x.crewId));
+      });
+    } catch {
+      ok = false;
+    }
+    if (!ok) continue;
+    out.push(...apply(g));
+  }
+  if (out.length) touchCrew(g);
+  return out;
+}
+
 /** Fills a pairing's empty slots with the best-scoring legal crew (DESIGN §5.3 steps 1–4, 6). */
 /**
  * v0.9 fix: a plan refused only for days off not published yet that its month can spare (offMovable): the planner may
@@ -2112,6 +2419,8 @@ const MULTI_RATED = 80;
 
 /** v0.18.2 the score a leave or course inside a tour's period costs a candidate (more than any ticket out). */
 const LEAVE_IN_TOUR = 20_000;
+/** v0.25 r2 a candidate kept away past the rotation (awayTooLong): after everyone else free, before a leave in the tour. */
+const AWAY_OVER = 10_000;
 
 function fillPairing(g: GameState, ctx: Ctx, p: Pairing, res: RosterResult, exclude?: Set<string>): void {
   const duties = openDuties(g, p);
@@ -2182,6 +2491,12 @@ function fillPairing(g: GameState, ctx: Ctx, p: Pairing, res: RosterResult, excl
     // v0.18.2 a leave inside the period: last resort only, below anyone flown out for it (was −300, less than a ticket
     // out: a set's crew already on station took the next period over their leave and went home in the middle of it).
     if (later) score -= LEAVE_IN_TOUR;
+    // v0.25 r2 (crew-awaychain) someone it would keep away past the rotation: a last resort (the next tour goes to crew
+    // from home; a seat nobody else can fly keeps them on rather than empty). Tours only (counted for every pairing, the
+    // bots had more red alarms and cancellations).
+    // (A member of another set on the same station covers this part as a guest, inside their own tour: no longer away.)
+    const guest = !!p.tour && (crewIx(g).pairingsOf.get(c.id) ?? []).some((q) => q.id !== p.id && !!q.tour && q.deploymentId === p.deploymentId && q.status !== 'done' && q.status !== 'broken' && !guestOn(q, c.id));
+    if (p.tour && awayTooLong(g, c, p, segs, first.report, Math.max(back, tourTo), guest)) score -= AWAY_OVER;
     if (prev.has(c.id)) score += 30;
     if (unpleasant) score -= (70 - c.morale) / 2;
     // v0.7.3 short notice: the day's standby crew are called first (crew control's order; no lost day off).
@@ -2605,12 +2920,25 @@ const noCover = new WeakMap<Pairing, string>();
  * [from, to) (default: now → roster horizon; a tour is filled as a whole) with the best-scoring legal crew
  * member; tickets position crew (one per group).
  */
-export function autoRoster(g: GameState, opts: { from?: Minute; to?: Minute; aircraftIds?: string[] } = {}): RosterResult {
+export function autoRoster(g: GameState, opts: AutoRosterOpts = {}): RosterResult {
+  autoRosterPlan(g, opts);
+  return autoRosterFill(g, opts);
+}
+
+type AutoRosterOpts = { from?: Minute; to?: Minute; aircraftIds?: string[] };
+
+/** v0.25 (perf) autoRoster's first half (a midnight phase of its own): the aircraft's open pairings rebuilt. */
+export function autoRosterPlan(g: GameState, opts: AutoRosterOpts = {}): void {
+  const from = Math.max(opts.from ?? g.now, g.now);
+  for (const id of opts.aircraftIds ?? Object.keys(g.fleet)) planAircraft(g, id, from);
+}
+
+/** v0.25 (perf) autoRoster's second half: the open slots filled (right after autoRosterPlan, nothing in between). */
+export function autoRosterFill(g: GameState, opts: AutoRosterOpts = {}): RosterResult {
   const res = emptyResult();
   const from = Math.max(opts.from ?? g.now, g.now);
   const to = opts.to ?? rosterHorizon(g);
   const acs = opts.aircraftIds ?? Object.keys(g.fleet);
-  for (const id of acs) planAircraft(g, id, from);
   const sel = new Set(acs);
   const open = Object.values(g.pairings)
     .filter((p) => p.aircraftId && sel.has(p.aircraftId) && (p.status === 'planned' || p.status === 'active') && p.start < to && p.end > from && (requiredEmpty(p) || (p.status === 'planned' && aboveEmpty(p))))
@@ -2722,6 +3050,17 @@ export function onFlightsChanged(g: GameState, aircraftId: string, t: Minute): v
           const c = x.crewId ? g.crew[x.crewId] : undefined;
           if (c?.standby?.length) dropStandby(g, c, Math.max(g.now, d.report - 60), d.release);
         }
+        // v0.26 (integration, bot seed 1 MLA) ... and so does the standby of crew riding its legs to a later trip: a
+        // positioning to Barcelona brought forward two days by a short-notice job kept three riders who were on home
+        // standby at Malta for those hours, never called, and still "standing by at Malta" in Barcelona.
+        for (const fid of d.flightIds) {
+          const f = g.flights[fid];
+          if (!f?.riders?.length || f.status !== 'scheduled') continue;
+          for (const id of f.riders) {
+            const c = g.crew[id];
+            if (c?.standby?.length) dropStandby(g, c, Math.max(g.now, f.std - BAL.deadheadCheckIn), f.sta);
+          }
+        }
       }
       // A leg under way now leaving a night-stop later: the duty ends at the last landing (hotel, then a new duty).
       // v0.14.1 so does a duty not yet reported whose legs moved a night's rest apart (an empty move retimed to the
@@ -2810,7 +3149,7 @@ export function rerosterFrom(g: GameState, aircraftId: string, t: Minute): Roste
   if (depth >= 4) return emptyResult();
   rerostering.set(aircraftId, depth + 1);
   try {
-    return rerosterFrom0(g, aircraftId, t);
+    return holdEarlyHome(g, () => rerosterFrom0(g, aircraftId, t));
   } finally {
     if (depth) rerostering.set(aircraftId, depth);
     else rerostering.delete(aircraftId);
@@ -2903,7 +3242,13 @@ function rerosterFrom0(g: GameState, aircraftId: string, t: Minute): RosterResul
     // tour grew past his ticket home, replaced and flown home 14 May).
     const station = g.flights[firstOpen.flightIds[0]]?.from ?? firstOpen.restAt;
     const retickable = (id: string) => !under || (!!p.tour && g.crew[id]?.loc === station && (rc.from.get(id) ?? 0) > firstOpen.report);
-    const out = rc.illegal.filter((id) => !locked(id) && (!retickable(id) || !(g.crew[id] && retick(g, p, g.crew[id]))));
+    let out = rc.illegal.filter((id) => !locked(id) && (!retickable(id) || !(g.crew[id] && retick(g, p, g.crew[id]))));
+    // v0.25 short only of the rest before their ticket out: the next departure after it (the first leg waits for it).
+    if (out.length && !under) {
+      const later = laterOut(g, p, firstOpen, out, rc.issue);
+      if (later?.slipped) continue;
+      if (later) out = out.filter((id) => !later.kept.has(id));
+    }
     // v0.14.1 (merge) a world tour's crew short only of rest before its next duty: the duty waits for them.
     if (out.length && slipTourForRest(g, p, firstOpen, out, rc.issue, under)) continue;
     // Rotations round: a deployment tour's crew member over a limit on one or two duties (rest after a late landing,

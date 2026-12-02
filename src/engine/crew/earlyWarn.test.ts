@@ -50,7 +50,9 @@ describe('the early heads-up', () => {
     expect(early).toHaveLength(1);
     expect(early[0].title).toMatch(/^Heads-up: AW816 (is missing 1 captain|has no pilots|has no crew)/);
     expect(early[0].tone).toBe('info');
-    expect(early[0].body).toMatch(/days to go: hire, fly someone in on a ticket or a private jet, swap crews, sub-lease the trip or move it/);
+    // v0.26 the card's own step says what to do (no list of every fix beside it).
+    expect(early[0].body).toMatch(/days to go\./);
+    expect(early[0].body).toMatch(/Crew Control|Auto-fix|hire|call them in|ask them/i);
     expect(f.crewEarly).toBe(true);
     // Never twice for the same trip at the same stage.
     g.now += 7 * H;

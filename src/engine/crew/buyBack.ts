@@ -48,10 +48,26 @@ export function buyBackFor(g: GameState, c: CrewMember, plan: CrewPlan, base: Se
   if (!acceptable(g, { ...plan, issues: plan.issues.filter((i) => i.code !== 'daysOff') })) return null;
   if (c.morale < R().minMorale || c.status === 'joining' || c.notice) return null;
   const work = plan.segs.filter((x) => x.kind !== 'log');
-  if (!work.length || (!anyTime && work[0].start > g.now + R().horizonH * 60)) return null;
+  if (!work.length || (!anyTime && !lookAhead && work[0].start > g.now + R().horizonH * 60)) return null;
   const v = buyBackDays(g, c, base, plan.segs);
   if (!v || c.boughtOff?.includes(v.month)) return null;
   return { crewId: c.id, ...v, cost: buyBackPay(c) * v.paid };
+}
+
+/**
+ * v0.26 the early heads-up's question (crew/control.ts rosterBuysBack): would the roster's own re-plan crew the trip
+ * once it is inside the 72 h, buying a day back itself? While `f` runs on a copy of the game, the roster buys days back
+ * whatever the report. Runtime only, never on the game itself.
+ */
+let lookAhead = false;
+export function withLookAhead<T>(f: () => T): T {
+  const was = lookAhead;
+  lookAhead = true;
+  try {
+    return f();
+  } finally {
+    lookAhead = was;
+  }
 }
 
 /** Runtime: who had a day bought back at which minute (a fix's change lines say so; never saved). */
@@ -59,12 +75,23 @@ const recent = new WeakMap<GameState, Map<string, number>>();
 /** Whether c's day off was bought back this minute (Crew Control's lines). */
 export const boughtNow = (g: GameState, crewId: string): boolean => recent.get(g)?.get(crewId) === g.now;
 
+/**
+ * v0.25 days in a list: 'Thu 9, Fri 10 and Sat 11 Sep 2027' (the month and year once per run of days in the same month),
+ * 'Thu 30 Sep 2027 and Fri 1 Oct 2027'. Pure.
+ */
+export function dayList(ks: number[]): string {
+  const parts = ks.map((k) => dayLabel(k));
+  const tail = (x: string) => x.split(' ').slice(2).join(' ');
+  const short = parts.map((x, i) => (i < parts.length - 1 && tail(parts[i + 1]) === tail(x) ? x.split(' ').slice(0, 2).join(' ') : x));
+  return short.length <= 1 ? short.join('') : `${short.slice(0, -1).join(', ')} and ${short[short.length - 1]}`;
+}
+
 /** 'Wed 27 Oct' and the repaid days in a sentence: 'António gets Fri 29 Oct off instead.' */
 export function repayText(c: CrewMember, bb: BuyBackDays): string {
   const to = bb.repay.map(([, k]) => k).filter((k): k is number => k !== null);
   const owed = bb.repay.length - to.length;
   const parts: string[] = [];
-  if (to.length) parts.push(`${c.first} gets ${to.map(dayLabel).join(' and ')} off instead`);
+  if (to.length) parts.push(`${c.first} gets ${dayList(to)} off instead`);
   if (owed) parts.push(`${to.length ? 'and is' : `${c.first} is`} owed ${owed === 1 ? 'a day' : `${owed} days`} off`);
   return parts.length ? `${parts.join(' ')}.` : '';
 }
@@ -134,8 +161,8 @@ export function undoBuyBack(g: GameState, c: CrewMember, slot: CrewSlot): void {
       return;
     }
   }
-  const back = bb.days.filter((k) => k >= 0).map(dayLabel);
-  pushMessage(g, { cue: null, tone: 'info', cat: 'crew', title: `${crewName(c)} keeps the day off${back.length ? ` on ${back.join(' and ')}` : ''}`, body: 'The trip it was bought for changed: nothing is paid.' });
+  const back = bb.days.filter((k) => k >= 0);
+  pushMessage(g, { cue: null, tone: 'info', cat: 'crew', title: `${crewName(c)} keeps the day${back.length > 1 ? 's' : ''} off${back.length ? ` on ${dayList(back)}` : ''}`, body: 'The trip it was bought for changed: nothing is paid.' });
 }
 
 /**

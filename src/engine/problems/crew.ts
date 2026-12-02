@@ -5,7 +5,7 @@ import { BAL } from '../core/balance';
 import { seatLabel, typeOf } from '../core/perf';
 import { DAY, fmtDay, fmtDateTime } from '../core/time';
 import type { CrewFix, Duty, GameState, ProblemRef, RestFacility } from '../core/types';
-import { crewGauges, crewShortCard, logLaterAction, setCrewHoursCard, shortFlights } from '../crew/control';
+import { crewGauges, crewShortCard, logLaterAction, restWaitHurt, setCrewHoursCard, shortFlights } from '../crew/control';
 import { crewAlertKind, LIMIT_NAME, outOfHours, roleWord, type OohInfo } from '../crew/outOfHours';
 import { crewPeakCard, peakForecast, peakGroups, peakId } from '../crew/forecast';
 import { dutyCandidates } from '../crew/rosterActions';
@@ -413,12 +413,20 @@ export function crewHoursCard(g: GameState, flightId: string): ProblemCard | nul
   const gLabel: Partial<Record<OohInfo['limit'], string>> = { duty14d: '14-day duty', duty28d: '28-day duty', block12m: '12-month flying' };
   // One number on the screen: the limit's gauge reads the value the WHY and the strip give (the trip included).
   const gauges = crewGauges(g, x.crewId, d?.id).map((q) => (q.id === gid && x.max > 0 && x.limit !== 'rest' ? { ...q, label: gLabel[x.limit] ?? q.label, value: x.value, limit: x.max, text: `${hmm(x.value)} of ${hmm(x.max)}`, tone: 'bad' as const } : q));
+  // v0.26 (REVIEW-fun 6) everyone out of hours only for a short rest: the delay for that rest is the hurt (TB4020:
+  // 0:03 short read '~7.5 h late, $30K penalty', the wait for a fresh crew), when it is less than the shortage card's.
+  let hurt = base?.hurt ?? mkHurt({ pax: f.pax ?? 0, legs: 1, what: 'penalty' });
+  if (list.every((y) => y.limit === 'rest' && y.overMin > 0)) {
+    const wait = Math.max(...list.map((y) => y.overMin));
+    const h = restWaitHurt(g, f.id, wait);
+    if (h && (!base || h.delayMin < hurt.delayMin || h.money < hurt.money)) hurt = h;
+  }
   const term: TermId[] = x.limit === 'fdp' ? ['fdp'] : x.limit === 'rest' ? ['rest'] : x.limit === 'recovery' ? ['recovery'] : x.limit === 'daysOff' ? ['daysOff'] : x.limit === 'inflightRest' ? ['inflightRest'] : ['blockHours'];
   return {
     subject: { kind: 'crewHours', ref: { kind: 'flight', id: f.id } },
     severity: base?.severity ?? ((f.std - g.now) / 60 <= BAL.crewControl.redH ? 'red' : 'amber'),
     title: what, what, why: oohWhy(g, x, d),
-    hurt: base?.hurt ?? mkHurt({ pax: f.pax ?? 0, legs: 1, what: 'penalty' }),
+    hurt,
     actions,
     details: [...list.slice(1).map((y) => `${y.name}: ${oohWhy(g, y, d).replace(/^\S+'s /, '')}`), ...(base?.details ?? [])].slice(0, 8),
     visuals: { gauges: gid ? gauges.filter((q) => q.id === gid).concat(gauges.filter((q) => q.id !== gid)) : gauges },

@@ -17,8 +17,9 @@ export const bodyText = (body: 'narrow' | 'wide', reg: string, typeId: string) =
  * 'A-check', 'C-check', 'cabin refit', 'crew rest refit' (v0.7.3), 'crew rest seats' (an older v0.7.2 booking);
  * v0.8 fix pack: never a refit, a lease return, the paint shop or an AOG repair called a check.
  */
-export const maintWord = (m: Pick<MaintenanceEvent, 'kind' | 'restFit' | 'refit'>): string =>
-  m.kind === 'refit' ? (m.restFit ? 'crew rest refit' : m.refit?.restSeats !== undefined ? 'crew rest seats' : 'cabin refit')
+export const maintWord = (m: Pick<MaintenanceEvent, 'kind' | 'restFit' | 'refit'> & { rereg?: unknown }): string =>
+  m.kind === 'paint' && m.rereg ? 'new marks'
+  : m.kind === 'refit' ? (m.restFit ? 'crew rest refit' : m.refit?.restSeats !== undefined ? 'crew rest seats' : 'cabin refit')
   : m.kind === 'return' ? 'lease return check' : m.kind === 'paint' ? 'paint shop' : m.kind === 'AOG' ? 'AOG repair' : m.kind === 'line' ? 'line check' : `${m.kind}-check`;
 
 /** Lifetime counters with B3's optional fields defaulted. */

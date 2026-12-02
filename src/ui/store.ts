@@ -28,7 +28,7 @@ import { addTechRepsToInduction, cashToSign, meetConditions, signLease, walkAway
 import type { ProblemAction } from '../engine/problems/types';
 import { money } from './format';
 import { createGame, type NewGameOptions } from '../engine/newGame';
-import { autosaveSlot, saveToSlot, serialize } from '../engine/save';
+import { autosaveSlot, metaFor, saveToSlot, serialize } from '../engine/save';
 import { createScenario, scenarioOutcome } from '../engine/scenario';
 import { advanceTo, settle } from '../engine/sim';
 import { fileCrewAlarms, fileSelfChecks } from './selfCheckFiler';
@@ -163,10 +163,10 @@ export type ModalSpec =
   | { kind: 'saves'; mode: 'save' | 'load' }
   | { kind: 'settings' }
   /** Offer review / accept / counter flow (B5). */
-  | { kind: 'offer'; offerId: string }
+  | { kind: 'offer'; offerId: string; neg?: boolean }
   /** v0.24 a signed contract read back (Contracts › Active). */
   | { kind: 'contract'; contractId: string }
-  | { kind: 'confirm'; title: string; body: string; confirm: string; danger?: boolean; onConfirm: () => void }
+  | { kind: 'confirm'; title: string; body: string; confirm: string; /** v0.25 the back-out button's words (default 'Cancel') */ keep?: string; danger?: boolean; onConfirm: () => void }
   /** B5: a decision opened from the Inbox (closable); hire, training and check planning dialogs. */
   | { kind: 'decision'; decisionId: string }
   | { kind: 'hire'; role?: Role; family?: RatingFamily; base?: string; /** Peak-staffing round: prefilled from the busy-month heads-up. */ count?: number }
@@ -202,6 +202,8 @@ export type ModalSpec =
   | { kind: 'lease'; aircraftId: string; /** v0.7.2 'early': the early-return tab */ tab?: 'renew' | 'early' }
   /** v0.7.2: sell an owned aircraft (quote, blockers, confirm; cancel an agreed sale). */
   | { kind: 'sell'; aircraftId: string }
+  /** v0.26 re-register an aircraft (a new mark, its cost and night in the hangar; a booked one). */
+  | { kind: 'rereg'; aircraftId: string }
   /** v0.16 finance: borrow against an aircraft, sell and lease it back, sell an invoice, open the credit line (ui/modals/FinanceModals.tsx). */
   | { kind: 'financing'; what: 'loan' | 'leaseback' | 'factor' | 'credit'; id?: string }
   /** v0.16.3 one way out of debt (Finance › Get out of debt; ui/modals/FinanceModals.tsx DistressModal). */
@@ -247,6 +249,8 @@ export type ModalSpec =
   | { kind: 'rotationMove'; rotId: string; delta: number; back?: ModalSpec }
   /** v0.24.1 suspend, resume, wind down or close a route (the confirm with its money). */
   | { kind: 'routeAction'; routeId: string; action: 'suspend' | 'resume' | 'windDown' | 'close'; back?: ModalSpec }
+  /** v0.26 the route edit sheet: every change to a live route, its forecast and one confirm. */
+  | { kind: 'routeEdit'; routeId: string; back?: ModalSpec }
   /** v0.24.1 Settings › Key bindings on its own (the '?' key). */
   | { kind: 'keys' };
 
@@ -270,6 +274,19 @@ export interface ToastExtra { sticky?: boolean; ref?: Ref; msgId?: string }
 const SETTINGS_KEY = 'contrail-acmi:settings';
 /** v0.9.1 how long a toast stays; v0.12.1 by tone (toastLogic.ts: news 8 s, warnings 15 s, alarms until closed). */
 export const TOAST_MS = TOAST_TONE_MS.info;
+
+/**
+ * The dialog a new one opens over and returns to when it closes (null: none). v0.7.1 the glossary over any dialog;
+ * v0.25 Key bindings and What's new over Settings or the menu (they were opened from there); the cancel confirm and
+ * the sub-charter dialog over the contract sheet (backing out returns to the sheet). Pure.
+ */
+export function modalUnder(next: Pick<ModalSpec, 'kind'>, cur: ModalSpec | null): ModalSpec | null {
+  if (!cur) return null;
+  if (next.kind === 'glossary') return cur.kind !== 'glossary' ? cur : null;
+  if ((next.kind === 'keys' || next.kind === 'whatsNew') && (cur.kind === 'settings' || cur.kind === 'menu')) return cur;
+  if ((next.kind === 'confirm' || next.kind === 'subcharter') && cur.kind === 'contract') return cur;
+  return null;
+}
 
 /** v0.9.1 a cue's toast colour: its tone (an achievement and a ladder step get the trophy toast). */
 export function cueToastKind(e: Pick<CueEvent, 'cue' | 'tone'>): Toast['kind'] {
@@ -627,7 +644,7 @@ class GameStore {
     if (!g || g.gameOver || !(force || this.settings.autosave)) return false;
     const mark = this.mark(g);
     if (mark === this.savedMark) return true;
-    supersedeAsyncSave();
+    supersedeAsyncSave(autosaveSlot(g));
     // Round 4: settled first (statuses, re-plans), so the saved state is the one the next frame would start from and a
     // reload serializes identically.
     if (!g.gameOver) settle(g);
@@ -652,13 +669,36 @@ class GameStore {
     this.lastAutosave = performance.now();
     if (!g.gameOver) settle(g);
     const slot = autosaveSlot(g);
-    const sent = saveTextAsync(serialize(g, slot), slot, (ok, latest) => {
+    const meta = metaFor(g, slot);
+    const sent = saveTextAsync(serialize(g, slot, meta), slot, meta, (ok, latest) => {
       if (ok && latest) {
         this.savedNow = now;
         this.savedMark = mark;
       } else if (!ok && this.game === g) this.saveAuto();
     });
     if (!sent) this.saveAuto();
+  }
+
+  /**
+   * v0.25 (perf) Menu → Save game: compressed in the worker (no 0.3-0.6 s freeze on the tap), the state as it is now.
+   * Falls back to the synchronous save when no worker runs or it fails; `done` says whether the slot was written.
+   */
+  saveToSlotSoon(slot: string, done: (ok: boolean) => void): void {
+    const g = this.game;
+    if (!g) return done(false);
+    const meta = metaFor(g, slot);
+    const text = serialize(g, slot, meta);
+    const sync = () => {
+      supersedeAsyncSave(slot);
+      done(saveToSlot(g, slot));
+    };
+    const sent = saveTextAsync(text, slot, meta, (ok, latest) => {
+      if (ok) {
+        if (latest) done(true);
+      } else if (this.game === g) sync();
+      else done(false);
+    });
+    if (!sent) sync();
   }
 
   private mark(g: GameState): string {
@@ -766,7 +806,8 @@ class GameStore {
       // Only reasons the settings honour stop the loop; the others are dropped inside advanceTo.
       let res: ReturnType<typeof advanceTo>;
       try {
-        res = advanceTo(g, target, this.honoured());
+        // v0.25 (perf) split: a heavy midnight runs over a few frames (its phases in order, nothing else in between).
+        res = advanceTo(g, target, this.honoured(), true);
       } catch (e) {
         this.frameThrew(g, e);
         return;
@@ -1210,7 +1251,7 @@ class GameStore {
   }
 
   openModal(m: ModalSpec) {
-    this.modalBelow = m.kind === 'glossary' && this.modal && this.modal.kind !== 'glossary' ? this.modal : null;
+    this.modalBelow = modalUnder(m, this.modal);
     this.modal = m;
     // A dialog takes the stage: quiet toasts (already in the Inbox) must not cover its header.
     this.toasts = [];
@@ -1220,7 +1261,7 @@ class GameStore {
 
   /** Closes the dialog; the glossary goes back to the dialog it was opened over unless `all`. */
   closeModal(opts: { all?: boolean; /** v0.9.1 the waiting cards stay queued (they come once time runs again) */ hold?: boolean } = {}) {
-    const below = !opts.all && this.modal?.kind === 'glossary' ? this.modalBelow : null;
+    const below = !opts.all ? this.modalBelow : null;
     this.modalBelow = null;
     this.modal = below;
     // v0.15 the welcome card put away: the game proper starts (Terminal crossfades into the game music).
@@ -1405,10 +1446,10 @@ class GameStore {
     },
     /** B5: a sample decision (no engine effect) to check DecisionModal, the Inbox pin and the pause badge. */
     /** v0.11 a disruption card now: on an airborne revenue leg (diversion, medical, technical) or the next one at the gate. */
-    disruption: (kind: 'diversion' | 'technical' | 'medical' | 'birdStrike' | 'curfew' | 'ctot' | 'turnaround' | 'sickAway') => {
+    disruption: (kind: 'diversion' | 'technical' | 'medical' | 'birdStrike' | 'curfew' | 'ctot' | 'turnaround' | 'sickAway' | 'unruly') => {
       const g = this.game;
       if (!g) return false;
-      const air = ['diversion', 'technical', 'medical'].includes(kind);
+      const air = ['diversion', 'technical', 'medical', 'unruly'].includes(kind);
       const landed = kind === 'birdStrike';
       const list = Object.values(g.flights).filter((f) => {
         if (!f.aircraftId || f.kind !== 'revenue') return false;

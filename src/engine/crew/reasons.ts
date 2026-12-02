@@ -4,7 +4,7 @@
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { typeOf } from '../core/perf';
 import { DAY, fmtDateTime, fmtDay, fmtTime } from '../core/time';
-import type { CrewMember, GameState, Minute, Pairing } from '../core/types';
+import type { CrewMember, Flight, GameState, Minute, Pairing } from '../core/types';
 import { openDuties, otherTrip } from './check';
 import { LIMIT_NAME } from './outOfHours';
 import { LIMITS, type LegalityIssue } from './rules';
@@ -32,6 +32,29 @@ export const city = (code: string): string => AIRPORT_BY_CODE[code]?.city ?? cod
 const at = (t: Minute, now: Minute) => (Math.floor(t / DAY) === Math.floor(now / DAY) ? fmtTime(t) : fmtDateTime(t));
 const HM = /(\d+):(\d+)\s*(?:>|of)\s*(\d+):(\d+)/;
 const toH = (h: string, m: string) => Math.round((Number(h) + Number(m) / 60) * 10) / 10;
+
+/**
+ * v0.25 a legality issue's text in plain words for the Inbox ('Block 28d 102:07 > 100:00' → 'Over 100 block hours in 28
+ * days'); any other text is kept as it is. Pure.
+ */
+export function plainWhy(why: string): string {
+  const m = /^(Duty|Block) (7d|14d|28d|year|12 months) [\d:]+ > (\d+):\d\d/.exec(why);
+  if (m) {
+    const span = m[2] === 'year' ? 'this year' : m[2] === '12 months' ? 'in 12 months' : `in ${parseInt(m[2], 10)} days`;
+    return `Over ${Number(m[3]).toLocaleString('en-US')} ${m[1] === 'Duty' ? 'duty' : 'block'} hours ${span}`;
+  }
+  const r = /^Rest(?: before next duty)? ([\d:]+) < ([\d:]+)/.exec(why);
+  if (r) return `Short of rest (${r[1]} of ${r[2]})`;
+  const f = /^FDP ([\d:]+) > ([\d:]+)/.exec(why);
+  if (f) return `Day too long (${f[1]}, limit ${f[2]})`;
+  if (/^No 36 h recovery/.test(why)) return 'Due a weekly rest (36 h off)';
+  // v0.25 where they are: 'Ticket DEL–MLA clashes with the trip', 'At MLA, not NTE' (the plan has them elsewhere).
+  const tk = /^Ticket (\w+)[–-](\w+) clashes with the trip/.exec(why);
+  if (tk) return `Their flight ${tk[1]} to ${tk[2]} no longer fits the trip`;
+  const loc = /^At (\w+), not (\w+)( for the ticket to \w+)?$/.exec(why);
+  if (loc) return `Not in ${city(loc[2])} in time (planned to be in ${city(loc[1])})`;
+  return why;
+}
 
 /** The reason behind a 'status' issue (the block the trip touches), else the status itself. */
 function statusCode(c: CrewMember, from: Minute, to: Minute): { code: ReasonCode; until?: Minute } {
@@ -66,23 +89,30 @@ export function rootReason(g: GameState, issues: LegalityIssue[], c: CrewMember,
     const sameNo = !!f && f.no === (subjectNo ?? subject);
     const today = !!f && Math.floor(f.std / DAY) === Math.floor(g.now / DAY);
     const which = f ? `${sameNo ? "another day's " : ''}${f.no} to ${city(f.to)}${!today && !sameNo ? ` on ${fmtDay(f.std)}` : ''}` : '';
-    set('busy', f ? `busy on ${which} until ${end !== undefined ? at(end, g.now) : fmtDay(q!.end)}` : `busy on another ${q?.tour ? 'tour' : 'trip'}${end !== undefined ? ` until ${at(end, g.now)}` : ''}`, end);
+    // v0.25 a set's base tour reads as the tour ('busy on V73062 until 2 Oct' named one leg of five weeks on station).
+    const dep = q?.tour && q.deploymentId ? g.deployments[q.deploymentId] : undefined;
+    const tourEnd = dep ? Math.max(end ?? -Infinity, q!.tour!.to <= dep.end ? q!.tour!.to : dep.end) : undefined;
+    if (dep && tourEnd !== undefined) set('busy', `busy on the ${city(dep.base)} tour until ${fmtDay(tourEnd)}`, tourEnd);
+    else set('busy', f ? `busy on ${which} until ${end !== undefined ? at(end, g.now) : fmtDay(q!.end)}` : `busy on another ${q?.tour ? 'tour' : 'trip'}${end !== undefined ? ` until ${at(end, g.now)}` : ''}`, end);
   }
   if (has('status')) {
     const s = statusCode(c, from, to);
     const until = s.until !== undefined ? ` until ${fmtDay(s.until)}` : '';
     set(s.code, s.code === 'joining' ? `not joined yet${s.until !== undefined ? ` (joins ${fmtDay(s.until)})` : ''}` : s.code === 'training' ? `in training${until}` : s.code === 'sick' ? `sick${until}` : `on leave${until}`, s.until);
   }
-  if (has('rating')) set('rating', `not rated on the ${p ? typeOf(typeIdOf(g, p)).family : 'type'}`);
+  if (has('rating')) {
+    // v0.26 a Category C airport the captain is not qualified for ('Not qualified for Funchal (Category C airport)').
+    const q = bad.find((i) => i.code === 'rating' && i.text.startsWith('Not qualified for '));
+    set('rating', q && !bad.some((i) => i.code === 'rating' && i.text.startsWith('Not rated')) ? `not qualified for ${q.text.slice('Not qualified for '.length).replace(' (Category C airport)', '')} (a Category C airport: train them in Crew)` : `not rated on the ${p ? typeOf(typeIdOf(g, p)).family : 'type'}`);
+  }
   const rest = has('rest');
   if (rest) {
     const until = c.restUntil > from ? c.restUntil : undefined;
     // v0.12.1 the rest before their NEXT trip: name it (BLU1570: 'short of rest before it' read as resting now, while the
     // captain was simply rostered on BLU755 that evening).
     const next = /^Rest before next duty (\d+:\d\d) < (\d+:\d\d)/.exec(rest.text);
-    const q = next && p ? nextTrip(g, c, p) : null;
-    const qf = q ? g.flights[openDuties(g, q)[0]?.flightIds[0] ?? ''] : undefined;
-    if (qf && next) set('rest', `rostered next on ${qf.no} ${city(qf.from)}–${city(qf.to)} (${fmtDay(qf.std)}): only ${next[1]} rest before it, ${next[2]} needed`);
+    const qf = next && p ? nextWork(g, c, p, to) : undefined;
+    if (qf && next) set('rest', `rostered next on ${qf.kind === 'deadhead' ? 'a ticket' : qf.no} ${city(qf.from)}–${city(qf.to)} (${fmtDay(qf.std)}): only ${next[1]} rest before it, ${next[2]} needed`);
     else {
       // Crew round (Nov 2026): plain words, not the rule's shorthand ('short of rest before it (rest 0:25 < 12:00)').
       const m = /^Rest (?:before next duty )?(\d+:\d\d) < (\d+:\d\d)$/.exec(rest.text);
@@ -152,12 +182,24 @@ export function offText(text: string): string {
 }
 
 
-/** v0.12.1 c's next trip after p (the one a short rest after p bites on). */
-function nextTrip(g: GameState, c: CrewMember, p: Pairing): Pairing | null {
-  let best: Pairing | null = null;
+/**
+ * v0.12.1 c's next work after p (what a short rest after p bites on). v0.26 (the Chevron report, CVE845 LXR–JED 5 Jun)
+ * the next duty or ticket after p's release, the tour they are on included: the next trip STARTING after p named the
+ * Tenerife trip of 20 Jun ("only 6:10 rest before it") for a captain whose next duty was on his Jeddah tour that day.
+ */
+function nextWork(g: GameState, c: CrewMember, p: Pairing, after: Minute): Flight | undefined {
+  let best: Flight | undefined;
+  let t = Infinity;
   for (const q of crewIx(g).pairingsOf.get(c.id) ?? []) {
-    if (q.id === p.id || q.status === 'done' || q.status === 'broken' || q.start < p.start) continue;
-    if (!best || q.start < best.start) best = q;
+    if (q.id === p.id || q.status === 'done' || q.status === 'broken') continue;
+    for (const d of openDuties(g, q)) {
+      for (const id of d.deadheadIds) {
+        const tk = g.flights[id];
+        if (tk && tk.status === 'scheduled' && tk.crewIds.includes(c.id) && tk.std >= after && tk.std < t) [best, t] = [tk, tk.std];
+      }
+      const f = g.flights[d.flightIds[0] ?? ''];
+      if (f && d.report >= after && d.report < t) [best, t] = [f, d.report];
+    }
   }
   return best;
 }

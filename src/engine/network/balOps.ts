@@ -55,6 +55,17 @@ export const NET_OPS_BAL = {
       rep: [0, -0.5, -1, -2] as number[],
       /** Final debug round: a rotation another operator flies for us, cancelled: its fee (share of the price kept) by notice. */
       subCancelFee: [0.1, 0.25, 0.5, 1] as number[],
+      /**
+       * v0.26 (route edit, LIS–CMN: a 15-minute retime cancelled 29 sub-charters and cost $325K) a small retime, up to
+       * this many minutes: the departures move in place, sub-charters too (the operator's change fee, a share of its
+       * price by notice; under 48 h it keeps its times); passengers are told (EU261 Art. 5: no compensation for a change
+       * notified 14+ days out, nor inside 14 days for a departure moved under an hour); a few rebook (cost per passenger
+       * by notice) and the route's name barely moves.
+       */
+      smallMin: 60,
+      smallMove: [0, 1, 3, 6] as number[],
+      smallRep: [0, 0, -0.05, -0.1] as number[],
+      subMoveFee: [0, 0.02, 0.05, 1] as number[],
     },
     /** EU261 Art. 10 downgrade refund by distance (≤1,500 km, ≤3,500 km, more). */
     downgrade: [0.3, 0.5, 0.75] as number[],

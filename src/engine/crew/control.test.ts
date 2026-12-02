@@ -94,7 +94,9 @@ describe('Crew Control view', () => {
     c.restUntil = d.report + 2 * 60;
     c.log.push({ start: d.report - 14 * 60, end: d.report - 8 * 60, fdp: 6 * 60, block: 300, sectors: 2, augmented: false, disruptive: false });
     const v = crewControl(g, flightId)!;
-    expect(v.card.why).toMatch(/is the nearest free captain, but their rest at Düsseldorf ends at .+, after the .+ report\.$/);
+    // v0.26 then what to do, with its buttons (Crew Control, Hire).
+    expect(v.card.why).toMatch(/is the nearest free captain, but their rest at Düsseldorf ends at .+, after the .+ report\. Delay or sub-charter it in Crew Control; hire captains if this keeps happening\.$/);
+    expect(v.card.actions.map((a) => a.id)).toEqual(expect.arrayContaining(['crewControl', 'hire']));
     expect(v.card.visuals.gauges?.some((x) => x.id === 'rest')).toBe(true);
     expect(v.card.terms).toContain('rest');
   });
@@ -114,7 +116,7 @@ describe('Crew Control view', () => {
     setFlightsCrew(g, qp);
     touchCrew(g);
     const v = crewControl(g, flightId)!;
-    expect(v.card.why).toMatch(/^Every rated captain is busy on another trip \(.+ on AW900 to London until .+\)\.$/);
+    expect(v.card.why).toMatch(/^Every rated captain is busy on another trip \(.+ on AW900 to London until .+\)\. Delay or sub-charter it in Crew Control; hire captains if this keeps happening\.$/);
   });
 });
 

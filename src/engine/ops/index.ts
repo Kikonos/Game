@@ -15,9 +15,10 @@ import { onFlightArr, onFlightDep, pruneFlights } from './flights';
 import { checkGoals, ladderGrant, syncGoals } from './goals';
 import { onMaintEnd, onMaintStart, planChecks, setMaintHooks, setRestFitHook } from './maintenance';
 import { dailyDelivery, loadEtopsFerries, onDeliveryArr, onDeliveryDep } from './delivery';
+import { dailyParking } from './parking';
 import { dailyLeases, onReturnEnd, onReturnStart, repairExitPaint } from './leaseReturn';
 import { dailyMarket, loadMarket, onDelivery, onLeaseEnd, refreshMarket } from './market';
-import { dailyPaint, normaliseLivery } from './paint';
+import { dailyPaint, loadLiveryLogos, normaliseLivery } from './paint';
 import { loadRest, loadRest074, rollRestFor } from '../crew/restPlan';
 import { dailyClientCabin } from './clientCabin';
 import { DAY, monthKey } from '../core/time';
@@ -98,6 +99,7 @@ export { CAUSE_TEXT, etopsRecord, etopsTwin, etopsTwins, joinRelProgramme, leave
 export { aogChance, cancelCheck, checkAirportOk, checkCostOf, checkStatus, checkUsedAt, groundGaps, scheduleCheck, type CheckStatus } from './maintenance';
 export { acquireAircraft, eligibleTypes, marketView, renameAircraft, returnSiteOf, type MarketOfferView } from './market';
 export { checkRegistration, cleanAircraftName, cleanRegInput, NAME_MAX, regCountry, regFormat, suggestRegistration } from './registration';
+export { aircraftByReg, bookRereg, cancelRereg, exRegLine, reregBlocked, reregHint, reregOf, reregQuote, sequenceMark, type ReregQuote } from './rereg';
 export {
   clientCode, clientLivery, clientTitles, liveryOf, normaliseLivery, paintStatus, setAircraftLivery, setCompanyLivery, setFleetLivery, type PaintStatus, type ResolvedLivery,
 } from './paint';
@@ -116,6 +118,7 @@ export { achievementProgress, achievementsView, checkAchievements, grantAchievem
 // v0.7.1 every problem as one card (engine/problems).
 export { hurtBadges, messageBadges, postProblem, problemAt, problemFor, problems, type GaugeSpec, type Hurt, type MiniMapSpec, type ProblemAction, type ProblemCard, type ReachSpec, type TimelineSpec } from '../problems';
 import { postAwayIdle, postRestProblems } from '../problems';
+import { dailyMilestones, loadMilestones } from './milestones';
 export { FLIGHT_TYPE_HINT, FLIGHT_TYPE_LABEL, FLIGHT_TYPES, flightCrewAboard, flightType, type FlightType } from './flightType';
 export {
   commercialFlightsAirborne, commercialFlightsBetween, commercialItinerary, commercialProgress, CONNECT_MIN, itinerary, itineraryText, ticketBlock,
@@ -153,6 +156,8 @@ function daily(g: GameState) {
   // v0.17 requests to lessors, deals, transitions, AOC variations, short-term aircraft (step 0: neutral).
   dailyLeasing(g);
   dailyDelivery(g);
+  // v0.25 parking for an aircraft left away from base a day or more.
+  dailyParking(g);
   dailyLeases(g);
   // v0.8 the lessee's hours and the monthly rent and reserves of dry leases out.
   dailyDryLeases(g);
@@ -164,6 +169,8 @@ function daily(g: GameState) {
   postRestProblems(g);
   // v0.16.4 an aircraft stuck away from base with nothing planned (no way home found): told once a stay.
   postAwayIdle(g);
+  // v0.25 r2 round numbers and anniversaries (one Inbox note each).
+  dailyMilestones(g);
 }
 
 export const opsModule: SimModule = {
@@ -189,6 +196,8 @@ export const opsModule: SimModule = {
     // v0.9 heads locked, nothing earned yet.
     loadHeads(g);
     g.achievements ??= {};
+    // v0.25 r2 milestones: a new game counts its passengers from the start.
+    loadMilestones(g, true);
     loadOps(g);
     // v0.16 the finance record and the compliance post, empty (exactly as load sets them).
     loadTreasury(g);
@@ -225,6 +234,8 @@ export const opsModule: SimModule = {
     // v0.24 the sold-flying record behind the 'booked' figure (from the legs an older save still holds).
     loadBooked(g);
     g.company.livery = normaliseLivery(g.company.livery);
+    // v0.26 the new aviation logos: every aircraft's own livery too (an old mark becomes its counterpart; idempotent).
+    loadLiveryLogos(g);
     // v0.10 airframe variants (engines, door layout): a stable one for aircraft from before v0.10.
     loadVariants(g);
     // v0.9 heads (locked by default), then achievements: an older save earns what it has silently (one message each).
@@ -234,6 +245,8 @@ export const opsModule: SimModule = {
     // v0.22 a save from before v0.21 with a market study already done: the network planner is earned on load, not at
     // the next daily check (until then the business case offered to hire a head still shown as locked).
     checkAchievements(g, { ids: ['firstStudy'] });
+    // v0.25 r2 milestones: what an older save has passed is marked silently.
+    loadMilestones(g, false);
     loadOps(g);
     // v0.16 finance (credit line, loans, factoring) and the compliance post: defaults for an older save.
     loadTreasury(g);

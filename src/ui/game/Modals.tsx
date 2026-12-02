@@ -15,7 +15,7 @@ const PersonSheet = lazy(() => import('../modals/PersonSheet'));
 // v0.19 the Network dialogs (route page, launch wizard, rotation move) in their own chunk.
 const NetworkModals = lazy(() => import('../screens/network/modals'));
 import { DAY, fmtDate } from '../../engine/core/time';
-import { AUTOSAVE_SLOT, SCENARIO_SLOT, SLOTS, autosaveSlot, deleteSlot, deserialize, listSaves, loadFromSlot, saveToSlot, serialize } from '../../engine/save';
+import { AUTOSAVE_SLOT, SCENARIO_SLOT, SLOTS, autosaveSlot, deleteSlot, deserialize, listSaves, loadFromSlot, serialize } from '../../engine/save';
 import { SCENARIO_BY_ID } from '../../engine/scenario';
 import { ScenarioModal, ScenarioResultModal } from '../modals/ScenarioModals';
 import { Modal, Seg, Toggle } from '../components/ui';
@@ -43,6 +43,7 @@ import { SpotModal } from '../modals/SpotModal';
 import { RefitModal } from '../modals/RefitModal';
 import { LeaseModal } from '../modals/LeaseModal';
 import { SellModal } from '../modals/SellModal';
+import { ReregModal } from '../modals/ReregModal';
 import { DistressModal, FinancingModal } from '../modals/FinanceModals';
 import { ApprovalModal } from '../modals/ApprovalModal';
 import { LadderStepModal } from '../modals/LadderStepModal';
@@ -181,10 +182,14 @@ function SavesModal({ mode }: { mode: 'save' | 'load' }) {
   const auto = (slot: string) => slot === AUTOSAVE_SLOT || slot === SCENARIO_SLOT;
   const back = () => store.openModal({ kind: 'saves', mode });
   const save = (slot: string) => {
-    if (store.game && saveToSlot(store.game, slot)) {
-      store.toast('good', 'Game saved', `${store.game.company.name} · ${slotName(slot)}`);
-      force((x) => x + 1);
-    } else store.toast('bad', 'Could not save', 'Browser storage is unavailable or full.');
+    const name = store.game?.company.name;
+    // v0.25 (perf) compressed off the main thread; the toast and the slot's line follow when it is written.
+    store.saveToSlotSoon(slot, (ok) => {
+      if (ok) {
+        store.toast('good', 'Game saved', `${name} · ${slotName(slot)}`);
+        force((x) => x + 1);
+      } else store.toast('bad', 'Could not save', 'Browser storage is unavailable or full.');
+    });
   };
   const load = (slot: string) => {
     try {
@@ -336,26 +341,27 @@ function SettingsModal() {
         <div className="set-row"><div><b>Pause for network news</b><div className="tiny dim">A route study done, a route launched</div></div><Toggle on={st.autoPause.network} onChange={(v) => store.setSettings({ autoPause: { ...st.autoPause, network: v } })} /></div>
         <div className="set-row"><div><b>Pause when a contract starts</b></div><Toggle on={st.autoPause.contractStart} onChange={(v) => store.setSettings({ autoPause: { ...st.autoPause, contractStart: v } })} /></div>
         <div className="set-row"><div><b>Pause at month end</b></div><Toggle on={st.autoPause.monthEnd} onChange={(v) => store.setSettings({ autoPause: { ...st.autoPause, monthEnd: v } })} /></div>
+        <div className="set-row"><div><b>Pop-up notifications</b></div><Toggle on={st.toasts} onChange={(v) => store.setSettings({ toasts: v })} /></div>
         <SoundSettings />
         <div className="set-head upper dim">Display</div>
-        <div className="set-row"><div><b>Appearance</b><div className="tiny dim">{st.theme === 'system' ? `Follows your device (now ${s.theme})` : st.theme === 'light' ? 'Light, for daylight' : 'Dark, the original look'}</div></div><Seg value={st.theme} onChange={(v) => store.setSettings({ theme: v })} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }]} /></div>
+        <div className="set-row"><div><b>Appearance</b> <Help title="Appearance">On an iPhone or iPad home-screen app, the status bar (clock, battery) changes to match the next time you open the app.</Help><div className="tiny dim">{st.theme === 'system' ? `Follows your device (now ${s.theme})` : st.theme === 'light' ? 'Light, for daylight' : 'Dark, the original look'}</div></div><Seg value={st.theme} onChange={(v) => store.setSettings({ theme: v })} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }]} /></div>
         <div className="set-row"><div><b>Map animations</b><div className="tiny dim">Flying aircraft on maps</div></div><Toggle on={st.mapAnimations} onChange={(v) => store.setSettings({ mapAnimations: v })} /></div>
         {/* v0.15 the Map's 3D globe: Off hides its button (and puts the flat map back). */}
         <div className="set-row"><div><b>3D globe</b><div className="tiny dim">Button on the Map</div></div><Toggle on={st.globe} onChange={(v) => store.setSettings(v ? { globe: true } : { globe: false, globeView: false })} /></div>
         {st.globe && <div className="set-row"><div><b>Globe turns when idle</b></div><Toggle on={st.globeSpin} onChange={(v) => store.setSettings({ globeSpin: v })} /></div>}
         <div className="set-row"><div><b>Map tilt</b><div className="tiny dim">When zoomed in close</div></div><Toggle on={st.mapTilt} onChange={(v) => store.setSettings({ mapTilt: v })} /></div>
+        {(deviceNow().kind === 'ipad' || st.topGap !== 'auto') && <div className="set-row"><div><b>Top bar spacing</b> <Help title="Top bar spacing">Moves the game below the frosted strip iPadOS adds at the top of the screen.</Help></div><Seg value={String(st.topGap)} onChange={(v) => store.setSettings({ topGap: v === 'auto' ? 'auto' : (Number(v) as 0 | 16 | 28 | 40) })} options={[{ value: 'auto', label: 'Auto' }, { value: '0', label: 'Off' }, { value: '16', label: '16' }, { value: '28', label: '28' }, { value: '40', label: '40' }]} /></div>}
         <DeviceSettings />
         {/* v0.24.1 Key bindings: every shortcut and its key, changed here (on this device). Touch-only: tucked behind a button. */}
         <div className="set-head upper dim">Key bindings</div>
         {deviceNow().input === 'touch'
           ? <div className="set-row"><div><b>Keyboard shortcuts</b> <Help title="Key bindings">For a keyboard: a Mac, a PC, or an iPad with a keyboard attached.</Help></div><button className="btn btn-sm" onClick={() => store.openModal({ kind: 'keys' })}><Keyboard /> Show</button></div>
           : <div className="set-row kb-set"><KeyBindings /></div>}
-        {(deviceNow().kind === 'ipad' || st.topGap !== 'auto') && <div className="set-row"><div><b>Top bar spacing</b> <Help title="Top bar spacing">Moves the game below the frosted strip iPadOS adds at the top of the screen.</Help></div><Seg value={String(st.topGap)} onChange={(v) => store.setSettings({ topGap: v === 'auto' ? 'auto' : (Number(v) as 0 | 16 | 28 | 40) })} options={[{ value: 'auto', label: 'Auto' }, { value: '0', label: 'Off' }, { value: '16', label: '16' }, { value: '28', label: '28' }, { value: '40', label: '40' }]} /></div>}
-        <div className="set-row"><div><b>Pop-up notifications</b></div><Toggle on={st.toasts} onChange={(v) => store.setSettings({ toasts: v })} /></div>
-        <div className="set-row"><div><b>What's new</b><div className="tiny dim">{CURRENT.version} {CURRENT.name}</div></div><button className="btn btn-sm" onClick={() => store.openModal({ kind: 'whatsNew', all: true })}><Sparkles /> Show</button></div>
         <div className="set-head upper dim">Plain language</div>
         <div className="set-row"><div><b>Glossary</b></div><button className="btn btn-sm" onClick={() => store.openModal({ kind: 'glossary' })}><BookOpenText /> Open</button></div>
         <div className="set-row"><div><b>First-time hints</b>{hintsOff > 0 && <div className="tiny dim">{hintsOff} switched off (screens and problems)</div>}</div><button className="btn btn-sm" onClick={() => store.setSettings({ hintsSeen: [], screenHintsSeen: [], screenHintsFolded: [] })} disabled={!hintsOff && !st.screenHintsFolded.length}><Lightbulb /> Show again</button></div>
+        <div className="set-head upper dim">About</div>
+        <div className="set-row"><div><b>What's new</b><div className="tiny dim">{CURRENT.version} {CURRENT.name}</div></div><button className="btn btn-sm" onClick={() => store.openModal({ kind: 'whatsNew', all: true })}><Sparkles /> Show</button></div>
         <div className="set-row"><div><b>Offline play</b><div className="tiny dim">{offline.ready ? 'Installed — the game works without internet.' : 'Caches after the first online visit.'}</div></div>
           {offline.installPrompt ? <button className="btn btn-sm" onClick={() => void promptInstall()}><Download /> Install app</button> : <span className={`badge ${offline.ready ? 'good' : ''}`}>{offline.ready ? 'Ready' : 'Pending'}</span>}
         </div>
@@ -364,11 +370,11 @@ function SettingsModal() {
   );
 }
 
-function ConfirmModal({ title, body, confirm, danger, onConfirm }: { title: string; body: string; confirm: string; danger?: boolean; onConfirm: () => void }) {
+function ConfirmModal({ title, body, confirm, keep, danger, onConfirm }: { title: string; body: string; confirm: string; keep?: string; danger?: boolean; onConfirm: () => void }) {
   return (
     <Modal title={title} onClose={() => store.closeModal()} footer={
       <>
-        <button className="btn" onClick={() => store.closeModal()}>Cancel</button>
+        <button className="btn" onClick={() => store.closeModal()}>{keep ?? 'Cancel'}</button>
         <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} data-enter onClick={() => { store.closeModal(); onConfirm(); }}>{confirm}</button>
       </>
     }>
@@ -389,7 +395,7 @@ export function GlobalModals() {
     case 'settings': return <SettingsModal />;
     case 'confirm': return <ConfirmModal {...m} />;
     case 'keys': return <KeysModal />;
-    case 'offer': return s.game ? <OfferModal offerId={m.offerId} /> : null;
+    case 'offer': return s.game ? <OfferModal offerId={m.offerId} neg={m.neg} /> : null;
     case 'contract': return s.game ? <ContractModal contractId={m.contractId} /> : null;
     case 'decision': return s.game ? <DecisionModal decisionId={m.decisionId} /> : null;
     case 'hire': return s.game ? <HireModal {...m} /> : null;
@@ -414,6 +420,7 @@ export function GlobalModals() {
     case 'refit': return s.game ? <RefitModal aircraftId={m.aircraftId} layout={m.layout} offerId={m.offerId} rest={m.rest || m.section === 'rest'} restOption={m.restOption} after={m.after} /> : null;
     case 'lease': return s.game ? <LeaseModal aircraftId={m.aircraftId} tab={m.tab} /> : null;
     case 'sell': return s.game ? <SellModal aircraftId={m.aircraftId} /> : null;
+    case 'rereg': return s.game ? <ReregModal aircraftId={m.aircraftId} /> : null;
     case 'financing': return s.game ? <FinancingModal key={`${m.what}:${m.id ?? ''}`} what={m.what} id={m.id} /> : null;
     case 'distress': return s.game ? <DistressModal key={m.id} id={m.id} /> : null;
     case 'approval': return s.game ? <ApprovalModal id={m.id} /> : null;
@@ -437,6 +444,6 @@ export function GlobalModals() {
     case 'routeNews': return s.game ? <RouteNewsModal routeId={m.routeId} what={m.what} title={m.title} body={m.body} /> : null;
     case 'followDelivery': return s.game ? <FollowDeliveryModal aircraftId={m.aircraftId} /> : null;
     case 'welcome': return s.game ? <WelcomeModal /> : null;
-    case 'route': case 'routeLaunch': case 'routeBuild': case 'rotationMove': case 'routeAction': return s.game ? <Suspense fallback={null}><NetworkModals m={m} /></Suspense> : null;
+    case 'route': case 'routeLaunch': case 'routeBuild': case 'rotationMove': case 'routeAction': case 'routeEdit': return s.game ? <Suspense fallback={null}><NetworkModals m={m} /></Suspense> : null;
   }
 }

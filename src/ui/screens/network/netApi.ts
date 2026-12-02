@@ -17,6 +17,8 @@ export interface Recommendation {
   nights?: number;
   gauge: 'narrow' | 'mid' | 'big';
   typeId: string;
+  /** v0.25 the cabin our aircraft of the type fly. */
+  layout?: CabinLayout;
   types?: string[];
   model: RouteModel;
   why: string[];
@@ -110,7 +112,11 @@ const has = (name: string) => typeof N[name] === 'function';
 export const net = {
   has,
   /** Starts the study (changes the game). */
-  startStudy: (g: GameState, marketId: string, depth: StudyDepth, model?: RouteModel): { routeId?: string; why?: string } => (NET.startStudy as (g: GameState, m: string, d: StudyDepth, model?: RouteModel) => { routeId?: string; why?: string })(g, marketId, depth, model),
+  // v0.25 a study of one of the planner's ideas carries its pitch (aircraft, flights a week, margin) into the case.
+  startStudy: (g: GameState, marketId: string, depth: StudyDepth, model?: RouteModel): { routeId?: string; why?: string } => {
+    const idea = NET.routeIdeas(g).find((x) => x.marketId === marketId);
+    return NET.startStudy(g, marketId, depth, model, idea ? { typeId: idea.typeId, perWeek: idea.perWeek, model: idea.model, margin: idea.margin } : undefined);
+  },
   recommend: (g: GameState, routeId: string): Recommendation | null => call<Recommendation | null>('recommendation', null, g, routeId),
   businessCase: (g: GameState, routeId: string, draft: CaseDraft): BusinessCase | null => call<BusinessCase | null>('businessCase', null, g, routeId, draft),
   defaultDraft: (g: GameState, routeId: string): CaseDraft | null => call<CaseDraft | null>('caseDraft', null, g, routeId),
@@ -144,6 +150,17 @@ export const net = {
   resume: (g: GameState, routeId: string): string | null => NET.resumeRoute(g, routeId),
   windDown: (g: GameState, routeId: string, all = false): string | null => NET.windDownRoute(g, routeId, all),
   closeRoute: (g: GameState, routeId: string): string | null => NET.closeRoute(g, routeId),
+  /** v0.26 the route edit sheet (edit.ts): the draft, its checks, cost, forecast and hints (pure), and the confirm (changes the game). */
+  editable: (r: Route | undefined): boolean => NET.routeEditable(r),
+  editDraft: (g: GameState, routeId: string): NET.RouteEdit | null => NET.editDraft(g, routeId),
+  editChanges: (g: GameState, routeId: string, d: NET.RouteEdit): NET.EditChange[] => NET.editChanges(g, routeId, d),
+  editBlock: (g: GameState, routeId: string, d: NET.RouteEdit): string | null => NET.editBlock(g, routeId, d),
+  editCalibration: (g: GameState, routeId: string): NET.EditCalibration => NET.editCalibration(g, routeId),
+  editForecast: (g: GameState, routeId: string, d: NET.RouteEdit, cal?: NET.EditCalibration): NET.EditForecast | null => NET.forecastRouteEdit(g, routeId, d, cal),
+  editHints: (g: GameState, routeId: string, d: NET.RouteEdit, cal?: NET.EditCalibration): NET.EditHint[] => NET.editHints(g, routeId, d, cal),
+  editQuote: (g: GameState, routeId: string, d: NET.RouteEdit): NET.EditQuote => NET.quoteRouteEdit(g, routeId, d),
+  tailBusy: (g: GameState, acId: string, routeId: string): number => NET.tailBusy(g, acId, routeId),
+  applyEdit: (g: GameState, routeId: string, d: NET.RouteEdit): string | null => NET.applyRouteEdit(g, routeId, d),
 };
 
 /** A route setting: the engine's own setter when it has one, else the field itself (no money moves). */

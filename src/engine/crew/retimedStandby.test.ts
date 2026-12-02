@@ -54,6 +54,20 @@ describe('a retimed duty and its crew\'s standby', () => {
     }
   });
 
+  it('v0.26 a crew member riding a moved leg to a later trip has their standby give way too', () => {
+    const { g, legs, crew, day } = trip();
+    // Bot seed 1 at Malta: a positioning brought forward two days kept three riders on their uncalled home standby.
+    const rider = Object.values(g.crew).find((c) => !crew.includes(c) && c.loc === legs[0].from && c.status === 'available')!;
+    expect(rider).toBeDefined();
+    legs[0].riders = [rider.id];
+    rider.standby = [{ from: day + 2 * DAY + 9 * H, to: day + 2 * DAY + 21 * H }, { from: day + 4 * DAY + 9 * H, to: day + 4 * DAY + 21 * H }];
+    move(g, legs, day + 2 * DAY + 14 * H);
+    const f = g.flights[legs[0].id];
+    expect(f.riders ?? []).toContain(rider.id);
+    expect((rider.standby ?? []).filter((w) => w.calledAt === undefined && w.from < f.sta && w.to > f.std - H)).toEqual([]);
+    expect((rider.standby ?? []).some((w) => w.from === day + 4 * DAY + 9 * H)).toBe(true);
+  });
+
   it('a window running at the new report is a call-out, and the crew never stand by where they are not', () => {
     const { g, legs, crew, day } = trip();
     advanceTo(g, day + 2 * DAY + 10 * H, new Set());

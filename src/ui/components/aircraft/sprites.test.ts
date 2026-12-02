@@ -119,7 +119,7 @@ describe('tail code fit', () => {
         expect(r.w * r.h).toBeGreaterThan(0);
         for (const c of boxCorners({ ...r, rot: 0 })) expect(inPoly(fin, c), `${id} ${tail}`).toBe(true);
       }
-      const b = stickerLayout(id, lv('sweep', { logo: { id: 'globe', color: '#fff' } }), {})[0];
+      const b = stickerLayout(id, lv('sweep', { logo: { id: 'meridian', color: '#fff' } }), {})[0];
       expect(b.kind).toBe('logo');
       for (const c of boxCorners(b)) expect(inPoly(fin, c), id).toBe(true);
     }
@@ -229,7 +229,7 @@ describe('placed stickers never vanish', () => {
   it('a sticker saved at any frame extreme is drawn with at least MIN_VISIBLE of it on the airframe', () => {
     const ends = [[0, 0], [0, 1], [1, 0], [1, 1], [0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5]];
     for (const id of IDS) for (const kind of ['code', 'titles', 'logo'] as const) for (const side of ['fin', 'fuselage'] as const) for (const [x, y] of ends) {
-      const l = lv('solid', { logo: { id: 'arc', color: '#ffffff' }, stickers: [{ id: kind, kind, side, x, y, scale: 1 }] });
+      const l = lv('solid', { logo: { id: 'swoosh', color: '#ffffff' }, stickers: [{ id: kind, kind, side, x, y, scale: 1 }] });
       const b = stickerLayout(id, l, { code: 'W7', name: 'Atlantica Wings' })[0];
       expect(visibleShare(id, b), `${id} ${kind} ${side} ${x},${y}`).toBeGreaterThanOrEqual(MIN_VISIBLE);
     }

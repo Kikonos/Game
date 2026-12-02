@@ -1,5 +1,8 @@
 // Hiring, training, staffing, capacity and sickness (B2). DESIGN.md §5.4, §5.1.5 check 11.
 
+import { CAT_C_QUAL, isCatC } from '../../data/catC';
+import { usd } from '../ops/util';
+import { airportQualified, catCCity, grantAirport } from './airportQual';
 import { ACMI_TYPES, ACMI_TYPES_LIST, type RatingFamily } from '../../data/acmiTypes';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { BAL } from '../core/balance';
@@ -14,11 +17,12 @@ import type { ActionResult, CrewExtra, CrewMember, GameState, Minute, Role, SimE
 import { hashUnit } from '../core/util';
 import { classOf, conversionClasses, conversionEarliest, onClassItemDone, ratingsLost, startConversion } from './conversion';
 import { crewExtraFor, rolesWithExtra } from './extraSeats';
-import { farBase, patternSets, reserveCarrier, reserveRoles } from './farBase';
+import { farBase, patternSets, reserveCarrier, reserveRoles, setsStaying } from './farBase';
 import { crewSupply, familyNeeds } from './sets';
 import { sickMult } from './morale';
 import { crewName, crewPay, makeCrewMember, payFor, salaryFor, wideOfFamilyInFleet } from './generate';
 import { removeCrew, rosterOf, setReserveOkHook } from './roster';
+import { isOff } from './dayPlan';
 import { dropStandby } from './standby';
 import { block28, crewIx, crewRev, segsOf, touchCrew } from './timeline';
 import type { Seg } from './rules';
@@ -32,6 +36,8 @@ export interface HireRequest {
   count: number;
   /** v0.7.2 cabin crew: 1–3 types (family first); pilots ignore it. */
   families?: RatingFamily[];
+  /** v0.26 captains: Category C airports they qualify for during their induction (CAT_C_QUAL.cost each). */
+  airports?: string[];
 }
 
 const ROLES: Role[] = ['CPT', 'FO', 'PUR', 'CC'];
@@ -76,7 +82,8 @@ export function hireQuote(g: GameState, r: HireRequest): { cost: number; readyAt
     ? ((wideFamily(r.family) ? BAL.hireDaysWide : BAL.hireDays)[r.role] ?? 45) * (beyondPool ? BAL.ratedPool.daysMult : 1)
     : H.days + H.extraTypeDays * (k - 1);
   const days = Math.round(base * (0.8 + 0.4 * hashUnit(`${r.role}${r.base}${g.now}`)));
-  return { cost, readyAt: dayStart(g.now) + days * DAY, beyondPool, fee };
+  const quals = r.role === 'CPT' ? (r.airports ?? []).filter(isCatC).length : 0;
+  return { cost: cost + quals * CAT_C_QUAL.cost * n, readyAt: dayStart(g.now) + days * DAY, beyondPool, fee };
 }
 
 /** v0.7.2 the types a hire holds: pilots one; cabin crew the family plus `families` (distinct, family first). */
@@ -108,6 +115,8 @@ export function hireCrew(g: GameState, r: HireRequest): ActionResult<{ crewIds: 
   for (let i = 0; i < n; i++) {
     const c = makeCrewMember(g, r.role, r.family, r.base, 'joining');
     if (fams.length > 1) c.ratings = [...fams];
+    // v0.26 Category C airports qualified for during the induction (a briefing and a simulator day before joining).
+    if (r.role === 'CPT') for (const code of r.airports ?? []) if (isCatC(code)) grantAirport(c, code);
     // `hired` is the first working day; the joining block keeps them off the roster until then (v0.5.2: no fake
     // "rest until" the join date: the UI shows "Joins …" via crewStatusView).
     c.hired = q.readyAt;
@@ -162,7 +171,7 @@ const TRAINING: Record<'command' | 'sccm', () => { days: number; cost: number }>
  * Type rating, command upgrade, SCCM course or conversion: status 'training' until done (rostered work is re-crewed).
  * v0.6: a type rating or conversion is a one-person conversion class (startConversion: same rules and prices).
  */
-export function trainCrew(g: GameState, crewId: string, kind: TrainingKind, family: RatingFamily): ActionResult {
+export function trainCrew(g: GameState, crewId: string, kind: TrainingKind, family: RatingFamily, airport?: string, day?: Minute): ActionResult {
   const c = g.crew[crewId];
   if (!c) return { ok: false, error: 'Crew member not found' };
   const lk = lockOf(g, 'training');
@@ -177,19 +186,92 @@ export function trainCrew(g: GameState, crewId: string, kind: TrainingKind, fami
     if (c.totalHours < BAL.commandUpgrade.minHours) return { ok: false, error: `Needs ${BAL.commandUpgrade.minHours.toLocaleString('en-US')} h (has ${Math.round(c.totalHours).toLocaleString('en-US')})` };
   }
   if (kind === 'sccm' && c.role !== 'CC') return { ok: false, error: 'Only cabin crew take the purser course' };
-  const { days, cost } = TRAINING[kind]();
+  // v0.26 a Category C airport qualification (AMC1 ORO.FC.105(c)): captains, once per airport.
+  if (kind === 'airport') {
+    if (!airport || !isCatC(airport)) return { ok: false, error: 'Not a Category C airport' };
+    if (c.role !== 'CPT') return { ok: false, error: 'Only captains need an airport qualification' };
+    if (airportQualified(c, airport)) return { ok: false, error: `${crewName(c)} is already qualified for ${catCCity(airport)}` };
+    if (g.training.some((t) => t.crewId === c.id && t.kind === 'airport' && t.airport === airport)) return { ok: false, error: `${crewName(c)} is already booked for ${catCCity(airport)}` };
+    // (The simulator day is at home, tomorrow: a captain away would be flown home on it.)
+    if (c.loc !== c.base) return { ok: false, error: `${crewName(c)} is away in ${AIRPORT_BY_CODE[c.loc]?.city ?? c.loc}: book it once home` };
+  }
+  const { days, cost } = kind === 'airport' ? CAT_C_QUAL : TRAINING[kind]();
   if (g.company.cash < cost) return { ok: false, error: 'Not enough cash' };
-  const start = g.now;
-  const end = dayStart(g.now) + days * DAY;
+  // (An airport qualification: the simulator day tomorrow, or the day the training department picked: v0.26 review.)
+  const start = kind === 'airport' ? Math.max(dayStart(g.now) + DAY, day !== undefined ? dayStart(day) : 0) : g.now;
+  const end = kind === 'airport' ? start + days * DAY : dayStart(g.now) + days * DAY;
   c.blocks = [...(c.blocks ?? []), { from: start, to: end, why: 'training' }];
   dropStandby(g, c, start, end);
-  if (c.status !== 'onDuty') c.status = 'training';
-  const item = { id: nextId(g, 't'), crewId, kind, family, start, end, cost };
+  if (c.status !== 'onDuty' && kind !== 'airport') c.status = 'training';
+  const item = { id: nextId(g, 't'), crewId, kind, family, start, end, cost, ...(kind === 'airport' ? { airport } : {}) };
   g.training.push(item);
   post(g, 'training', -cost);
   schedule(g, end, 'training.done', item.id);
   removeCrew(g, crewId, start, end);
-  return { ok: true, msg: `${crewName(c)} in training until ${fmtDate(end)}` };
+  return { ok: true, msg: kind === 'airport' ? `${crewName(c)}: ${catCCity(airport!)} qualification on ${fmtDate(start)} (${usd(cost)})` : `${crewName(c)} in training until ${fmtDate(end)}` };
+}
+
+/**
+ * v0.26 a job into a Category C airport: the training department books the airport qualification (trainCrew
+ * 'airport') for enough captains rated on the type (`need`, with one spare), those already qualified or booked
+ * counted. One Inbox note; the cost goes to training. Returns how many were booked.
+ */
+/**
+ * v0.26 (REVIEW-engine 2, Chevron 22 Jul 2028 FNC: four captains booked for tomorrow, two on a published day off) the
+ * simulator day for captain c: a day that is neither a day off nor touched by their work or a block (leave, a course),
+ * in the week before `firstLeg` (the job's first leg there; never later than the day before it), else the nearest free
+ * day from tomorrow; else the first day that is not a day off. Null when there is none before the job. Pure.
+ */
+export function catCDay(g: GameState, c: CrewMember, firstLeg: Minute): Minute | null {
+  const tomorrow = dayStart(g.now) + DAY;
+  const last = dayStart(firstLeg) - DAY;
+  if (last < tomorrow) return null;
+  // (A standby day is free for it: the standby gives way, dropStandby.)
+  const segs = segsOf(g, c).filter((x) => x.kind !== 'log' && x.kind !== 'sby' && x.end > tomorrow);
+  const free = (d: Minute) => !isOff(g, c.id, d + 12 * 60) && !segs.some((x) => x.start < d + DAY && x.end > d)
+    && !(c.blocks ?? []).some((b) => b.from < d + DAY && b.to > d);
+  const from = Math.max(tomorrow, last - 6 * DAY);
+  for (let d = from; d <= last; d += DAY) if (free(d)) return d;
+  for (let d = from - DAY; d >= tomorrow; d -= DAY) if (free(d)) return d;
+  // Every day before the job is worked: the first that is not a day off (their work that day is re-crewed).
+  for (let d = tomorrow; d <= last; d += DAY) if (!isOff(g, c.id, d + 12 * 60)) return d;
+  return null;
+}
+
+export function qualifyCaptainsFor(g: GameState, code: string, family: RatingFamily, need: number, firstLeg?: Minute): number {
+  if (!isCatC(code)) return 0;
+  const rated = Object.values(g.crew).filter((c) => c.role === 'CPT' && !c.notice && c.ratings.includes(family)).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const booked = (c: CrewMember) => g.training.some((t) => t.crewId === c.id && t.kind === 'airport' && t.airport === code);
+  let have = rated.filter((c) => airportQualified(c, code) || booked(c)).length;
+  const want = Math.min(rated.length, need + 1);
+  const names: string[] = [];
+  const days: Minute[] = [];
+  let cost = 0;
+  for (const c of rated) {
+    if (have >= want) break;
+    // (v0.26 integration, bot seed 3 MAD: a captain on a Santiago detachment was booked for the simulator day tomorrow
+    // and flown home on it. The simulator is at home: only captains at their base now are booked; the others can be
+    // sent from Crew › Train once home.)
+    if (c.loc !== c.base) continue;
+    if (airportQualified(c, code) || booked(c) || c.status === 'joining' || g.company.cash < CAT_C_QUAL.cost) continue;
+    const day = firstLeg !== undefined ? catCDay(g, c, firstLeg) : undefined;
+    if (day === null) continue;
+    if (!trainCrew(g, c.id, 'airport', family, code, day).ok) continue;
+    have++;
+    cost += CAT_C_QUAL.cost;
+    names.push(crewName(c));
+    days.push(g.training[g.training.length - 1].start);
+  }
+  if (names.length) {
+    const tomorrow = dayStart(g.now) + DAY;
+    const when = days.every((d) => d === tomorrow) ? 'tomorrow' : days.every((d) => d === days[0]) ? `on ${fmtDate(days[0])}` : `between ${fmtDate(Math.min(...days))} and ${fmtDate(Math.max(...days))}`;
+    pushMessage(g, {
+      tone: 'info', cat: 'crew', title: `${catCCity(code)} qualification booked: ${names.length} captain${names.length > 1 ? 's' : ''}`,
+      body: `${catCCity(code)} is a Category C airport: ${names.join(', ')} ${names.length > 1 ? 'have' : 'has'} a briefing and a simulator day ${when}. ${usd(cost)} charged.`,
+      ref: { kind: 'crew', id: rated.find((c) => crewName(c) === names[0])!.id },
+    });
+  }
+  return names.length;
 }
 
 export interface RoleCapacity {
@@ -349,7 +431,7 @@ export function crewAvailability(g: GameState, family: RatingFamily, typeId: str
       // v0.12.1 a base holds at least the sets it stations (duties.ts: sized on its programme; its pattern until the
       // flights come), not only its block hours' worth: three short waves a day station more crews than their hours.
       const dp = Object.values(g.deployments).find((x) => x.contractId === k.id);
-      const sets = dp?.setsOnStation ?? patternSets(k.pattern, ac[0].typeId);
+      const sets = dp ? setsStaying(dp) : patternSets(k.pattern, ac[0].typeId);
       for (const r of ROLES) if (kPer[r]) kNeed[r] = Math.max(kNeed[r] ?? 0, kPer[r]! * sets);
       // A far base holds its reserve too: once per crew set on station.
       // v0.18.2 once per station (shared within reach: farBase.ts reserveCarrier).
@@ -534,12 +616,13 @@ export function onTrainingDone(g: GameState, ev: SimEvent): void {
   if (!c) return;
   if (item.kind === 'typeRating' || item.kind === 'conversion') {
     if (!c.ratings.includes(item.family)) c.ratings.push(item.family);
-  } else if (item.kind === 'command') c.role = 'CPT';
+  } else if (item.kind === 'airport' && item.airport) grantAirport(c, item.airport);
+  else if (item.kind === 'command') c.role = 'CPT';
   else if (item.kind === 'sccm') c.role = 'PUR';
   c.salary = crewPay(g, c);
   clearBlock(c, 'training');
   if (c.status === 'training') c.status = 'available';
-  const what = item.kind === 'command' ? 'command upgrade' : item.kind === 'sccm' ? 'Purser course' : `${item.family} ${item.kind === 'conversion' ? 'conversion' : 'type rating'}`;
+  const what = item.kind === 'airport' ? `${catCCity(item.airport ?? '')} airport qualification (Category C)` : item.kind === 'command' ? 'command upgrade' : item.kind === 'sccm' ? 'Purser course' : `${item.family} ${item.kind === 'conversion' ? 'conversion' : 'type rating'}`;
   pushMessage(g, { tone: 'good', cat: 'crew', title: `${crewName(c)} finished training`, body: `Completed the ${what}.`, ref: { kind: 'crew', id: c.id }, cue: 'crewJoined' });
   touchCrew(g);
 }

@@ -1,7 +1,7 @@
 // v0.14 crew sets in plain words: the strip's sentence, the card's home fleet, the "i" lines.
 import { describe, expect, it } from 'vitest';
 import type { FamilyPlan, SetRole } from '../../engine/crew';
-import { fleetShort, planSentence, ratingLine, roleCount, setsWhyLines } from './crewPlanLogic';
+import { fleetShort, perAircraftText, planSentence, ratingLine, roleCount, setsWhyLines } from './crewPlanLogic';
 
 const role = (r: SetRole['role'], balance: number): SetRole => ({ role: r, perSet: 1, need: 5, have: 5 + balance, joining: 0, inClass: 0, away: 0, shared: 0, balance, covered: 0, perSetAll: 1 });
 const plan = (o: Partial<FamilyPlan>): FamilyPlan => ({
@@ -39,14 +39,25 @@ describe('v0.14 crew sets in plain words', () => {
 
   it('explains the sets in three short lines', () => {
     const l = setsWhyLines(plan({ limiting: 'CC' }));
-    expect(l).toHaveLength(3);
-    expect(l[0]).toMatch(/^5 crews per aircraft/);
-    expect(l[1]).toMatch(/here, cabin crew/);
-    expect(l[2]).toMatch(/captain can’t be planned as first officer/);
-    expect(l[2]).toMatch(/spare pursers fill cabin crew seats/);
-    expect(setsWhyLines(plan({ augmented: true }))[2]).not.toMatch(/relief/);
-    expect(l[2]).toMatch(/count once, in their home fleet/);
+    expect(l).toHaveLength(4);
+    expect(l[0]).toMatch(/^5 crews per aircraft at home, even when it flies little/);
+    // v0.25 r3 why Planning can be short while Utilisation shows crew under 15 h: standby.
+    expect(l[1]).toMatch(/stand by at home.*Utilisation shows many under 15 h, yet the sets are needed/);
+    expect(l[2]).toMatch(/here, cabin crew/);
+    expect(l[3]).toMatch(/captain can’t be planned as first officer/);
+    expect(l[3]).toMatch(/spare pursers fill cabin crew seats/);
+    expect(setsWhyLines(plan({ augmented: true }))[3]).not.toMatch(/relief/);
+    expect(l[3]).toMatch(/count once, in their home fleet/);
     expect(setsWhyLines(plan({ setsPerAircraft: 7 }))[0]).toMatch(/^7 crews per aircraft: on a detachment/);
     for (const x of [...l, ...setsWhyLines(plan({ augmented: true, setsPerAircraft: 7, limiting: 'FO' }))]) expect(x.length).toBeLessThan(170);
+  });
+});
+
+describe('v0.25 sets per aircraft to one decimal', () => {
+  it("'4.5' for 9 sets on 2 aircraft, '5' when whole, the plan's number with no aircraft", () => {
+    expect(perAircraftText(9, 2, 5)).toBe('4.5');
+    expect(perAircraftText(10, 2, 5)).toBe('5');
+    expect(perAircraftText(23, 5, 5)).toBe('4.6');
+    expect(perAircraftText(0, 0, 5)).toBe('5');
   });
 });

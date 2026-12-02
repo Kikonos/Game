@@ -25,7 +25,7 @@ import { ceaseRival, isActive } from '../contracts/rivals';
 import { creditCancelledLeg } from '../contracts/billing';
 import { addShock, setPhase } from './market';
 import { ask } from './events';
-import { applyHold, cancelCost, cancelLegs, delayChain, moveFlight, pickRival, planRecovery, rivalFactor, settleOverlaps, subcharterCost, subcharterLegs, underClosure } from './flights';
+import { applyHold, cancelCost, cancelLegs, delayChain, moveFlight, pickRival, planRecovery, rivalFactor, settleOverlaps, subcharterCost, subcharterLateChip, subcharterLegs, underClosure } from './flights';
 import { ticketBlock } from './commercial';
 import { subcharter, subcharterQuotes } from './subcharter';
 import { contractOf, isRevenue, turnOf, usd } from './util';
@@ -76,11 +76,19 @@ export function crosses(zone: WorldZone, from: string, to: string): boolean {
   return out;
 }
 
+const inZoneMemo = new WeakMap<WorldZone, Map<string, boolean>>();
 /** The airport lies inside the zone (its list or its outline). Pure. */
 export function inZone(zone: WorldZone, code: string): boolean {
-  if (zone.airports.includes(code)) return true;
-  const a = AIRPORT_BY_CODE[code];
-  return !!a && (zone.countries.includes(a.country) || inRing(zone.ring, a.lon, a.lat));
+  // v0.25 (perf) per zone and airport (both fixed data): the cash forecast asks for every leg's war risk.
+  let m = inZoneMemo.get(zone);
+  if (!m) inZoneMemo.set(zone, (m = new Map()));
+  let v = m.get(code);
+  if (v === undefined) {
+    const a = AIRPORT_BY_CODE[code];
+    v = zone.airports.includes(code) || (!!a && (zone.countries.includes(a.country) || inRing(zone.ring, a.lon, a.lat)));
+    m.set(code, v);
+  }
+  return v;
 }
 
 const warZoneMemo = new Map<string, boolean>();
@@ -278,8 +286,20 @@ const W = () => BAL.v08.world;
 const side = (g: GameState, key: string): RngHolder => ({ rng: hash(`${g.seed}:world:${key}`) | 0 });
 const homeCountry = (g: GameState) => AIRPORT_BY_CODE[g.company.homeBase]?.country ?? '';
 
+/**
+ * v0.25 days before the same template can start again, by kind (a template's own `cooldown` first): a hurricane at
+ * Punta Cana came back three weeks later. An airline that failed does not fail again for years (a rival's failure
+ * picks another rival).
+ */
+export const TPL_COOLDOWN: Record<WorldEventKind, number> = {
+  disaster: 540, coup: 180, war: 180, unrest: 180, airspace: 180, strike: 60, ash: 30, airlineFailure: 1825, engineCrisis: 365, recession: 730,
+};
+/** v0.25 a template that started this recently uses its 'again' text. */
+export const AGAIN_DAYS = 120;
+export const cooldownOf = (t: WorldEventTpl): number => t.cooldown ?? (t.entity === '{rival}' ? 60 : TPL_COOLDOWN[t.kind] ?? 60);
+
 /** Templates that may start now: not our home country's airspace, an airline failure never on a client we fly for. */
-function allowed(g: GameState, t: WorldEventTpl): boolean {
+export function allowed(g: GameState, t: WorldEventTpl): boolean {
   const z = t.zoneId ? ZONE_BY_ID[t.zoneId] : undefined;
   if (t.closeP && z && (z.countries.includes(homeCountry(g)) || inZone(z, g.company.homeBase))) return false;
   if (t.airportDays && t.at === g.company.homeBase) return false;
@@ -288,6 +308,11 @@ function allowed(g: GameState, t: WorldEventTpl): boolean {
   // v0.12.1 a world tour's remote stop: only while one of our tours is due there.
   if (t.ours && !callsAt(g, t.at)) return false;
   if (eventsOf(g).some((e) => isLive(g, e) && e.tpl === t.id)) return false;
+  // v0.25 one live event per zone: the Iraq war and the Iraq airspace closure overlapped ('reopened' while still shut).
+  if (t.zoneId && eventsOf(g).some((e) => isLive(g, e) && (e.zoneId ?? TPL_BY_ID[e.tpl]?.zoneId) === t.zoneId)) return false;
+  // v0.25 and not the same event again within its cooldown.
+  const last = g.world?.lastTpl?.[t.id];
+  if (last !== undefined && g.now - last < cooldownOf(t) * DAY) return false;
   if (t.kind === 'airlineFailure') {
     if (t.entity === '{rival}') return g.rivals.filter(isActive).length > 8;
     const cl = Object.values(g.clients).find((c) => c.name === t.entity);
@@ -388,7 +413,8 @@ export function startEvent(g: GameState, t: WorldEventTpl, r: RngHolder = side(g
   const fill = (s: string) => s.replace(/\{rival\}/g, rival?.name ?? 'A rival').replace(/\{until\}/g, fmtDay(untilAt));
   // The closure is rolled first so the text never promises one that didn't happen.
   const closed = !!(t.zoneId && t.closeP && chance(r, t.closeP));
-  const text = !closed && t.open ? t.open : t;
+  const t0 = w.lastTpl?.[t.id];
+  const text = !closed && t.open ? t.open : t.again && t0 !== undefined && g.now - t0 < AGAIN_DAYS * DAY ? t.again : t;
   const at = rival?.base ?? t.at;
   const e: WorldEvent = {
     id: nextId(g, 'we'), kind: t.kind, tpl: t.id, title: text.title, body: text.body, country: rival ? AIRPORT_BY_CODE[at]?.country ?? t.country : t.country, at,
@@ -406,6 +432,7 @@ export function startEvent(g: GameState, t: WorldEventTpl, r: RngHolder = side(g
   w.events.push(e);
   if (w.events.length > 40) w.events.splice(0, w.events.length - 40);
   (w.lastKind ??= {})[t.kind] = g.now;
+  (w.lastTpl ??= {})[t.id] = g.now;
   statsV08(g).worldEvents++;
   // Market: a demand shock, a fuel jump, a recession's slump.
   if (t.shock) addShock(g, { seg: t.shock.seg, delta: t.shock.delta, until: e.end, text: fill(t.shock.text), eventId: e.id });
@@ -723,7 +750,7 @@ export function strandedAsk(g: GameState, f: Flight, e: WorldEvent, at: Minute, 
     kind: 'stranded', title: `${ac.reg} can't reach ${where} for ${who}: sub-charter or swap aircraft`,
     body: `${ac.reg} is held at ${city(f.from)} until about ${fmtDay(at)} (${e.title}). ${legs} for ${who} from ${fmtDay(lost[0].std)} can't be flown in time.`,
     options: [
-      { id: 'subcharter', label: `Sub-charter to ${g.rivals.find((r) => r.id === rivalId)?.name ?? 'a rival'}`, desc: 'A rival flies them; we still bill the client.', tone: 'warn', chips: [usd(-sub), legs] },
+      { id: 'subcharter', label: `Sub-charter to ${g.rivals.find((r) => r.id === rivalId)?.name ?? 'a rival'}`, desc: 'A rival flies them; we still bill the client.', tone: 'warn', chips: [usd(-sub), ...subcharterLateChip(g, lost, rivalId), legs] },
       swap
         ? { id: 'swap', label: `Swap in ${swap.ac.reg}`, desc: `${swap.ac.reg} takes over the legs${swap.from === lost[0].from ? '' : ` (ferry ${swap.from}–${lost[0].from})`}.`, tone: 'good', chips: [`First leg ${fmtDay(swap.moves[0]?.std ?? swap.arrive)}`, legs] }
         : { id: 'swap', label: 'Swap aircraft', desc: 'No other aircraft of the type is free for them.', tone: 'bad', chips: ['Unavailable'] },
@@ -823,7 +850,7 @@ export function farStrandedAsk(g: GameState, f: Flight, arrive: Minute): void {
     kind: 'farStranded', title: `${ac.reg} can't reach ${city(end.to)} for ${who} before ${fmtDay(arrive)}: sub-charter or swap aircraft`,
     body: `${ac.reg} is at ${city(f.from)} with no crew, ${Math.round(ticketBlock(g.company.homeBase, f.from) / 60)} h from home by airline. A crew flies out and rests first: the ferry ${f.from}–${end.to} leaves ${fmtDay(f.std)} (${days} day${days > 1 ? 's' : ''}, crew-change nights on the way). ${legs} for ${who} from ${fmtDay(lost[0].std)} can't be flown by ${ac.reg}.`,
     options: [
-      { id: 'subcharter', label: `Sub-charter to ${g.rivals.find((r) => r.id === rivalId)?.name ?? 'a rival'}`, desc: 'A rival flies them meanwhile; we still bill the client.', tone: 'warn', chips: [usd(-sub), legs] },
+      { id: 'subcharter', label: `Sub-charter to ${g.rivals.find((r) => r.id === rivalId)?.name ?? 'a rival'}`, desc: 'A rival flies them meanwhile; we still bill the client.', tone: 'warn', chips: [usd(-sub), ...subcharterLateChip(g, lost, rivalId), legs] },
       swap
         ? { id: 'swap', label: `Swap in ${swap.ac.reg}`, desc: `${swap.ac.reg} takes over the legs${swap.from === lost[0].from ? '' : ` (ferry ${swap.from}–${lost[0].from})`}.`, tone: 'good', chips: [`First leg ${fmtDay(swap.moves[0]?.std ?? swap.arrive)}`, legs] }
         : { id: 'swap', label: 'Swap aircraft', desc: 'No other aircraft of the type is free for them.', tone: 'bad', chips: ['Unavailable'] },
@@ -1118,6 +1145,12 @@ export function whiteout(g: GameState, f: Flight): boolean {
 /** Load: the world block (none in older saves). */
 export function loadWorld(g: GameState): void {
   g.world ??= { events: [] };
+  // v0.25 the per-template cooldown: an older save's last starts come from the events it kept (a fresh game has none).
+  if (!g.world.lastTpl && g.world.events.length) {
+    const last: Record<string, Minute> = {};
+    for (const e of g.world.events) last[e.tpl] = Math.max(last[e.tpl] ?? -Infinity, e.start);
+    g.world.lastTpl = last;
+  }
 }
 
 /**

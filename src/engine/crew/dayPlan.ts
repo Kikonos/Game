@@ -1146,8 +1146,10 @@ function rawWindow(c: CrewMember, X: number, at: string, f: DayFacts, prevShift:
     if (asby) return { w: asby, kind: 'airport' };
   }
   const [a, b] = shift === 'E' ? S.home.early : S.home.late;
-  const from = shift === 'E' ? earlyFrom(m + a, S.home.readyMin) : m + a;
-  return { w: { from, to: from + (b - a), shift }, kind: 'home' };
+  // v0.25 r2 local clock times on a clock-change day too (a late standby on 28 Mar ran to 01:00 into a day off).
+  const at0 = (x: number) => m + x - (offsetAt(c.base, m + x) - offsetAt(c.base, m));
+  const from = shift === 'E' ? earlyFrom(at0(a), S.home.readyMin) : at0(a);
+  return { w: { from, to: from + (at0(b) - at0(a)), shift }, kind: 'home' };
 }
 
 /** Issues a fresh window brings (new ones only, against the timeline without it). */
@@ -1659,25 +1661,24 @@ export function dayPlanInit(g: GameState): void {
  * midnight 14 days ahead, the rest of the year's leave included (pro rata), with one message.
  */
 export function dayPlanLoad(g: GameState): void {
-  if (g.dayPlan) {
-    rosterStats(g);
-    // v0.18.1 a save from before the monthly roster: the month it should show is published now (days off first).
-    const home = g.company.homeBase;
-    if (g.dayPlan.publishedTo < midnight(home, pubEndDay(home, dayIndex(home, g.now)))) {
-      planOffDays(g);
-      planStandby(g);
-    }
-    return;
-  }
   const home = g.company.homeBase;
-  const from = midnight(home, dayIndex(home, g.now + R().publishDays * DAY - 1) + 1);
-  g.dayPlan = { from, publishedTo: from, planned: from };
+  if (!g.dayPlan) {
+    const from = midnight(home, dayIndex(home, g.now + R().publishDays * DAY - 1) + 1);
+    g.dayPlan = { from, publishedTo: from, planned: from };
+    const k = dayIndex(home, from);
+    pushMessage(g, {
+      tone: 'info', cat: 'crew', title: 'Roster planning changed',
+      body: `From ${fmtDay(k * DAY)}, days off are planned (8–10 a month, a 2-day block every week) and other free days are standby. The roster published up to ${fmtDay((k - 1) * DAY)} stays as it is.`,
+    });
+  }
   rosterStats(g);
-  const k = dayIndex(home, from);
-  pushMessage(g, {
-    tone: 'info', cat: 'crew', title: 'Roster planning changed',
-    body: `From ${fmtDay(k * DAY)}, days off are planned (8–10 a month, a 2-day block every week) and other free days are standby. The roster published up to ${fmtDay((k - 1) * DAY)} stays as it is.`,
-  });
+  // v0.18.1 a save from before the monthly roster: the month it should show is published now (days off first).
+  // v0.25 on the first load of a pre-v0.9 save too (its marker is new): was only on the second, so a load was not
+  // a fixed point (fixture v08: none of 81 crew had days off until the game was saved and loaded again).
+  if (g.dayPlan.publishedTo < midnight(home, pubEndDay(home, dayIndex(home, g.now)))) {
+    planOffDays(g);
+    planStandby(g);
+  }
 }
 
 // ---------- read APIs ----------

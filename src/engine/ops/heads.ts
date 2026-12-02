@@ -22,7 +22,8 @@ import type {
 import { hash, hashUnit } from '../core/util';
 import { feasibility, quickReports } from '../contracts/feasibility';
 import { setCompleteHook, setDepositHook, setSignHook } from '../contracts/accept';
-import { counterBase, counterOdds } from '../contracts/counter';
+import { counterBase } from '../contracts/counter';
+import { moodOf, negOdds, negProfile } from '../contracts/negotiation';
 import { sideRng } from '../contracts/paintTerms';
 import { chainBackward, type ChainLeg } from '../contracts/plan';
 import { bumpClient, LEVEL_NAME, LEVEL_ORDER, levelOf } from '../contracts/relations';
@@ -608,14 +609,17 @@ function maintPlanner(g: GameState): void {
           }
           continue;
         }
+        // v0.26 (REVIEW-engine 3) new registration marks booked with the check move with it (as maintMove does).
+        const rereg = planned.rereg;
         cancelCheck(g, planned.id);
         planA(g, ac, due, true);
         const m = nextPlanned(g, ac.id, 'A');
+        if (m && rereg) m.rereg = rereg;
         const early = !!m && slips(g, h);
         const lost = Math.round(checkCostOf(ac, 'A') * 0.15);
         if (early) post(g, 'checks', -lost);
         done(g, h, 'tech', m ? `${firstName(h)} moved ${ac.reg}'s A-check to ${fmtDay(m.start)} ${fmtTime(m.start)}` : `${firstName(h)} took ${ac.reg}'s A-check off: ${clash.no} flies then`,
-          m ? `It clashed with ${clash.no}; the new slot is at ${m.at}.` : 'No other free slot before it is due: book one on the Fleet screen.', { kind: 'aircraft', id: ac.id },
+          m ? `It clashed with ${clash.no}; the new slot is at ${m.at}.${rereg ? ` The new marks ${rereg.to} go on during it.` : ''}` : `No other free slot before it is due: book one on the Fleet screen.${rereg ? ` The new marks ${rereg.to} are called off: book them again.` : ''}`, { kind: 'aircraft', id: ac.id },
           early ? `The new slot is about 15 % early, so that share of the interval is lost (${usd(lost)}).` : undefined);
         continue;
       }
@@ -1063,7 +1067,7 @@ setHourlyHook((g) => {
 // ---------- the analyst ----------
 
 /** verdict 'busy': the job pays, but no aircraft is free on its dates (score 0, shown as '—'). */
-export interface AnalystView { name: string; skill: number; score: number; verdict: 'take' | 'counter' | 'pass' | 'busy'; aircraftId: string | null; marginPct: number; counter: number | null; lines: string[] }
+export interface AnalystView { name: string; skill: number; score: number; verdict: 'take' | 'counter' | 'pass' | 'busy'; aircraftId: string | null; marginPct: number; counter: number | null; lines: string[]; /** v0.25 profit after the lease and the crews' pay on the best aircraft (same error as the margin). */ profit?: number }
 
 /**
  * The commercial analyst's take on an offer (null unless hired and on): the best flyable aircraft and its margin
@@ -1074,7 +1078,7 @@ export function analystView(g: GameState, offerId: string): AnalystView | null {
   const h = active(g, 'analyst');
   const o = g.offers[offerId];
   if (!h || !h.hired || !o || (o.status !== 'open' && o.status !== 'countered')) return null;
-  let best: { id: string; margin: number; rev: number } | null = null;
+  let best: { id: string; margin: number; rev: number; profit?: number } | null = null;
   // An aircraft refused only for being busy on the dates (its margin if it were free): 'no aircraft free', not 'pass'.
   // v0.20.1 `booked`: by a programme's days without flights yet (nothing to move or hand over frees it).
   let busy: { id: string; margin: number; rev: number; booked: boolean } | null = null;
@@ -1086,15 +1090,18 @@ export function analystView(g: GameState, offerId: string): AnalystView | null {
       if (only && (!busy || r.estMargin > busy.margin)) busy = { id, margin: r.estMargin, rev: r.estRevenue, booked: r.conflicts.programmes.length > 0 };
       continue;
     }
-    if (!best || r.estMargin > best.margin) best = { id, margin: r.estMargin, rev: r.estRevenue };
+    if (!best || r.estMargin > best.margin) best = { id, margin: r.estMargin, rev: r.estRevenue, profit: r.estProfit };
   }
   const skill = h.hired.skill;
   const err = analystErr(offerId, h);
   const marginPct = best ? Math.round((best.margin / best.rev) * (1 + err) * 1000) / 10 : 0;
   const asking = counterBase(o);
   let ratio = 1;
+  // v0.26 the negotiation's odds for a first round (contracts/negotiation.ts), the client's style and mood as now.
+  const pr = negProfile(g, o);
+  const mood = moodOf(g, o);
   for (let k = 1; k <= 40; k++) {
-    if (counterOdds(o, 1 + k / 100).accept >= 0.6) ratio = 1 + k / 100;
+    if (negOdds(pr, 1 + k / 100, mood, 1, { acceptDelta: o.depositAsk?.acceptDelta }).accept >= 0.6) ratio = 1 + k / 100;
     else break;
   }
   const step = o.product.kind === 'wet' ? 5 : o.product.kind === 'charter' ? 1_000 : 50;
@@ -1112,7 +1119,8 @@ export function analystView(g: GameState, offerId: string): AnalystView | null {
       : `Counter at ${fmt(counter!)}: they usually accept within ${Math.round((ratio - 1) * 100)} % of asking`,
   ];
   if (best && verdict === 'counter') lines.push(`On ${reg} at the asking price: margin about ${Math.round(marginPct)} %`);
-  return { name: h.hired.name, skill, score, verdict, aircraftId: best?.id ?? (verdict === 'busy' ? busy!.id : null), marginPct: verdict === 'busy' ? busyPct! : marginPct, counter, lines };
+  const profit = best && best.profit !== undefined && verdict !== 'busy' ? Math.round((best.profit + best.margin * err) / 1000) * 1000 : undefined;
+  return { name: h.hired.name, skill, score, verdict, aircraftId: best?.id ?? (verdict === 'busy' ? busy!.id : null), marginPct: verdict === 'busy' ? busyPct! : marginPct, counter, lines, ...(profit !== undefined ? { profit } : {}) };
 }
 
 /** The analyst's relative margin error on an offer: ±(1 − skill) × 15 %, fixed per offer and hire. */

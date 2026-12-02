@@ -7,6 +7,7 @@ import type { Archetype, GameState, SimEvent } from '../core/types';
 import { dailyContracts, onContractEnd, onContractStart } from './accept';
 import { onFlightArrivedContracts, onMonthContracts } from './billing';
 import { loadClients, seedClients, seedRivals } from './clients';
+import { loadNegotiation } from './negotiation';
 import { dailyOffers, lapseCues, loadCounters, loadStuckOffers, onOfferExpire, onOfferReply, onOfferSpawn, openingOffers, scheduleNextOffer } from './offers';
 import { extendBaseSchedules, relinkPositioning } from './schedule';
 import { dailyRelations, loadRelations, monthlyRelationDrift } from './relations';
@@ -18,11 +19,12 @@ import { dailyDryLease, dailyFarRoute, dailyRepeats, dailySubIn, dailyWorldTour 
 export { acceptOffer, askingPrice, cancelByClient, cancelContract, cancelCost, cancelPenalty, contractProgress, counterOffer, declineOffer, isTenderOffer, leadDays, setPrice, type ContractProgress, type SignOpts } from './accept';
 export { paintQuote, paintTermsText, paintWindow, type PaintSlot } from './paintTerms';
 export { cabinQuote, cabinTarget, cabinTermsText, rollCabin, termsProduct } from './cabinTerms';
-export { billContractMonth, type BillingLine } from './billing';
+export { billContractMonth, brokerCut, type BillingLine } from './billing';
 export { feasibility, feasibilityAll, typeMisfit, marketFit, offerRestLine, type MarketFit, type CheckId, type CheckLevel, type FeasibilityCheck, type FeasibilityReport, type PositioningLeg } from './feasibility';
 export { fmtPrice, generateOffer, idleWindows, type IdleWindow, type OfferOpts } from './offers';
 export { maxPax, seatNeedText } from './plan';
 export { counterLift, counterOdds, counterView, type CounterOdds, type CounterView } from './counter';
+export { canCounterAgain, lossRisk, MAX_ROUNDS, moodLabel, moodOf, negBasis, negOdds, negProfile, proposalRatio, relBand, relQ, riskBand, riskLabel, NEG_STYLE_NAME, offerTermOptions, stubbornOf, termMoney, termOptions, termsShare, termsText, type NegBasis, type NegLogEntry, type NegProfile, type NegTerms, type Tell, type TellIcon } from './negotiation';
 export { mghLabel, priceProduct, productValue, rateMultiplier } from './pricing';
 export { generateFlights, planPositioning, relinkPositioning } from './schedule';
 // v0.8 (UPDATE-0.8.md §12).
@@ -128,6 +130,7 @@ export const contractsModule: SimModule = {
     loadPrestige(g);
     loadFilter(g);
     loadCounters(g);
+    loadNegotiation(g);
     loadBodies(g);
     loadNarrowAsks(g);
     loadStuckOffers(g);

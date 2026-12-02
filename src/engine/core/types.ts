@@ -6,10 +6,11 @@ import type { CabinLayout, RatingFamily } from '../../data/acmiTypes';
 import type { FlightSched, NetworkState } from '../network/types';
 // v0.19 scheduled routes (engine/network, docs/UPDATE-0.19.md §R).
 export type * from '../network/types';
-import type { LogoId } from '../../data/livery';
+import type { ClientMarkId, LogoId } from '../../data/livery';
 import type { CommercialState } from '../commercial/types';
+import type { NegLogEntry, NegTerms } from '../contracts/negotiation';
 
-export type { LogoId };
+export type { ClientMarkId, LogoId };
 
 // ======================================================================
 // Time
@@ -55,8 +56,8 @@ export interface LiveryText {
 }
 
 export interface LiveryLogo {
-  /** 'mono' = monogram of `text` (1–3 letters) in a roundel. */
-  id: LogoId | 'mono';
+  /** 'mono' = monogram of `text` (1–3 letters) in a roundel; 'cm-' marks only in client liveries. */
+  id: LogoId | ClientMarkId | 'mono';
   color: string;
   /** Second tone for two-tone logos; default = color. */
   color2?: string;
@@ -362,6 +363,8 @@ export interface Aircraft {
   typeId: string;
   /** Optional nickname. */
   name?: string;
+  /** v0.26 earlier registrations on our fleet, oldest first (`until`: when the new marks went on). Absent: never re-registered. */
+  exRegs?: { reg: string; until: Minute }[];
   ownership: Ownership;
   builtYear: number;
   /** Total airframe flight hours and cycles. */
@@ -481,6 +484,10 @@ export interface Client {
    * the clients a sales trip can visit. load: ??= from the offers, contracts, leads, tenders and relation log in the save.
    */
   met?: Minute;
+  /** v0.25 when our last visit to them took place (commercial/trips.ts): a visit soon after adds little. Absent in old saves. */
+  lastVisit?: Minute;
+  /** v0.25 the country's payment risk (contracts/clients.ts riskTier). load: ??= from the country, with its payment behaviour. */
+  risk?: 'low' | 'high';
 }
 
 /** v0.8 client relationship level (contracts/relations.ts). */
@@ -636,12 +643,23 @@ export interface ContractOffer {
   counter?: {
     price: number; at: Minute; replyAt: Minute; aircraftIds?: string[];
     /** v0.5.2: 'halfway' = the client met us halfway (`offer`, now the price on the table). */
-    result?: 'accepted' | 'refused' | 'halfway';
+    result?: 'accepted' | 'refused' | 'halfway' | 'condition' | 'threat' | 'walked';
     /** v0.5.1: paint on (default) or off. */ paint?: boolean;
     /** v0.5.2: expiry minutes left when sent (the clock is paused while the counter is pending), and the client's halfway price. */
     left?: number; offer?: number;
     /** v0.12.1 the cabin choice and the client-paid extra crew sent with the counter. */
     cabin?: boolean; crewExtra?: CrewExtra;
+    // ---------- v0.26 negotiation (contracts/negotiation.ts). load: round ??= 1, base ??= the asking price, table ??= halfway ----------
+    /** Our proposal's round (1–3), the round-one asking price every round compares against, and the terms we traded. */
+    round?: number; base?: number; terms?: NegTerms;
+    /** The offer's own terms before any round (applyTerms starts from them). */
+    orig?: { mgh?: number; pos?: boolean; cancel: [number, number][] };
+    /** The client's proposal on the table (their price and terms are then on the offer: a signing takes them as final). */
+    theirs?: { price: number; terms?: NegTerms }; table?: boolean;
+    /** The client's mood 0–1, the rounds so far, a rival's name that signs at the deadline, and a bold ask taken. */
+    mood?: number; log?: NegLogEntry[]; threat?: string; bold?: boolean;
+    /** v0.26 round 2 the proposal they last answered (its proposalRatio) and how: asking as much again after a no is stubborn. */
+    last?: { ratio: number; kind: 'accepted' | 'refused' | 'halfway' | 'condition' | 'threat' | 'walked' };
   };
   status: OfferStatus;
   /** Map pin airport. */
@@ -1002,8 +1020,8 @@ export interface Flight {
 }
 
 /** v0.11 the live disruption cards (ops/disrupt.ts). */
-export type DisruptKind = 'ctot' | 'diversion' | 'medical' | 'birdStrike' | 'sickAway' | 'curfew' | 'turnaround';
-export type DisruptCause = 'weather' | 'medical' | 'technical';
+export type DisruptKind = 'ctot' | 'diversion' | 'medical' | 'birdStrike' | 'sickAway' | 'curfew' | 'turnaround' | /** v0.25 */ 'unruly';
+export type DisruptCause = 'weather' | 'medical' | 'technical' | /** v0.25 a disruptive passenger */ 'unruly';
 
 /** v0.7.1 private-jet charter classes (data/jets.ts). */
 /** v0.7.1 private-jet classes; 'long' (crew-planning round): Global 6000 / G650 / Falcon 8X, nonstop across an ocean. */
@@ -1117,6 +1135,8 @@ export interface CrewMember {
   role: Role;
   /** Type-rating families held (cabin crew: at most 3). */
   ratings: RatingFamily[];
+  /** v0.26 Category C aerodromes qualified for (pilots; data/catC.ts, crew/airportQual.ts). */
+  airports?: string[];
   languages: string[];
   base: string;
   /** Where they are now (or will be when the current travel ends). */
@@ -1433,7 +1453,8 @@ export interface HireOrder {
   families?: RatingFamily[];
 }
 
-export type TrainingKind = 'typeRating' | 'command' | 'sccm' | 'conversion';
+/** v0.26 'airport': a Category C aerodrome qualification (TrainingItem.airport). */
+export type TrainingKind = 'typeRating' | 'command' | 'sccm' | 'conversion' | 'airport';
 
 export interface TrainingItem {
   id: string;
@@ -1445,6 +1466,8 @@ export interface TrainingItem {
   cost: number;
   /** v0.6: conversion class this course belongs to. */
   classId?: string;
+  /** v0.26 the Category C aerodrome of an 'airport' qualification. */
+  airport?: string;
 }
 
 /** v0.6: a conversion class (bulk type rating): up to BAL.conv.classMax crew of one group and course. */
@@ -1504,7 +1527,18 @@ export interface MaintenanceEvent {
   homeIds?: string[];
   /** v0.9 round 4: a C-check inducted inside its interval (judged at induction, not at release). */
   onTime?: boolean;
+  /** v0.26 a 'paint' visit that puts new registration marks on (ops/rereg.ts): the marks, and the costs posted when it ends. */
+  rereg?: ReregJob;
 }
+
+/** v0.26 a re-registration: old and new marks, a personalised (out-of-sequence) mark, and the cost lines posted at the end. */
+export interface ReregJob {
+  from: string;
+  to: string;
+  personal: boolean;
+  lines: ReregLine[];
+}
+export interface ReregLine { id: string; label: string; amount: number; cat: LedgerCat }
 
 // ======================================================================
 // Inbox (B3 owns events/decisions; any module may post messages via engine/messages.ts)
@@ -1878,6 +1912,8 @@ export interface Stats {
   /** v0.24 clients met (Client.met) and sold flying (Aircraft.bookDays) are recorded as they happen: an older save is
    *  backfilled once on load, then never again (a reload must play on exactly as the game would have). */
   v024?: { met?: true; booked?: true };
+  /** v0.26 Category C airport qualifications given to the pilots who already flew there (crew/airportQual.ts), once. */
+  v026?: { catC?: true };
   /** v0.18.1 annual leave requests: made, approved, declined (by the peak-month rule, by the share away, by the player), withdrawn. */
   leave?: { asked: number; approved: number; declined: number; peak: number; share: number; byYou: number; withdrawn: number; /** v0.19.3 tickets home / back booked inside annual leave begun away. */ tripsHome?: number; tripsBack?: number };
   /** v0.12.1 approvals at departure: when each job ('<contract>|<aircraft>') last got the 'approvalLate' decision; revenue legs stopped at the gate. */
@@ -1893,6 +1929,10 @@ export interface Stats {
   sideTripRedo?: boolean;
   /** v0.23 the same once more for crew planned person by person: flights an older build left short are rostered again once on load. */
   perCrewRedo?: boolean;
+  /** v0.25 r2 detachments sized again once on load (crew/duties.ts resizeDeployments): an older save's grown sets stood down before the first midnight. */
+  resizeOnLoad?: boolean;
+  /** v0.25 r2 tours an older build planned past the rotation were crewed again from home once on load (crew/roster.ts repairAwayOnLoad). */
+  awayOnLoad?: boolean;
   /** v0.22.1 the one-off refund for the crew-planning error (crew/planRefund.ts): the amount given back (0: nothing to refund); absent on an older save until it loads. */
   planRefund?: number;
   /** v0.23.2 the one-off repair and refund for ferries stuck away while their job's flights were cancelled (ops/ferryRepair.ts): the amount given back (0: nothing); absent on an older save until it loads. */
@@ -1903,6 +1943,13 @@ export interface Stats {
   peakWarned?: string[];
   /** v0.18.2 hiring holds told (`month|family`). */
   holdWarned?: string[];
+  /** v0.25 r2 passengers on our revenue legs (estimated 85 % full where a leg has no count); absent on a save from
+   *  before v0.25 r2 (never counted), which then has no passenger milestones. */
+  paxFlown?: number;
+  /** v0.25 r2 milestones already told ('legs:1000', 'bh:5000', 'pax:100000', 'year:2'); an older save marks what it had passed on load. */
+  milestones?: string[];
+  /** v0.25 r2 when the last passenger letter came in (ops/letters.ts); absent: none yet. */
+  letterAt?: Minute;
   /** Lifetime billable block minutes and revenue legs. */
   blockMin: number;
   legs: number;
@@ -2183,7 +2230,11 @@ export interface GameState {
   market: Market;
   rivals: Rival[];
   /** v0.8 invented world events. load: ??= { events: [] } */
-  world?: { events: WorldEvent[]; lastKind?: Partial<Record<WorldEventKind, Minute>> };
+  world?: {
+    events: WorldEvent[]; lastKind?: Partial<Record<WorldEventKind, Minute>>;
+    /** v0.25 when each template last started (a cooldown per template; 'again' texts). load: ??= from events (none in a fresh game) */
+    lastTpl?: Record<string, Minute>;
+  };
   /** v0.9 department heads (ops/heads.ts). load: ??= all locked */
   heads?: Record<HeadId, Head>;
   /** v0.11 the event director (ops/director.ts): busy and quiet spells. load: ??= a fresh director (Normal pace). */

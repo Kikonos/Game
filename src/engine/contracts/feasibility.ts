@@ -16,7 +16,7 @@ import { minRest, tzDeltaH } from '../crew/rules';
 import { farBase, patternSets, reserveDayCost, reserveRoles } from '../crew/farBase';
 import { crewRev, dhBlock, ticketPrice } from '../crew/timeline';
 import { bestSlip, slipCost, slipDetail, type SlipPlan } from '../crew/slip';
-import { A_CHECK_DAYS, anchorsOf, chainForward, chainsOf, CHARTER_SLACK, DEPLOY_LEAD, gapMoves, longestChains, maxPax, noRouteWhy, programmeOf, route, type Anchor, type ChainLeg, type Programme, type Trip } from './plan';
+import { A_CHECK_DAYS, anchorsOf, chainForward, chainsOf, CHARTER_SLACK, DEPLOY_LEAD, gapMoves, longestChains, maxPax, noRouteText, noRouteWhy, programmeOf, route, type Anchor, type ChainLeg, type Programme, type Trip } from './plan';
 import { etopsCapText, etopsFixText } from '../ops/etops';
 import { afterRefit, cabinAt, cabinFits, cabinOf, fullLoadReq, layoutsOf, refitTip, restAfterRefit, restRefitOptions } from '../ops/cabin';
 import { aircraftGate, APPROVALS, gateApprovals, ratedPilots } from '../ops/company';
@@ -33,7 +33,10 @@ import { closedAirport, closedUntil } from '../ops/world';
 import { netHooks } from '../core/netHooks';
 import { checkAirportOk } from '../ops/maintenance';
 import { emptyDay } from './schedule';
+import { brokerCut } from './billing';
 import { curfewOk } from '../core/curfew';
+import { CAT_C_QUAL } from '../../data/catC';
+import { catCCity, catCOfPattern, catCWhy, qualifiedCaptains } from '../crew/airportQual';
 import { pmCostX } from '../ops/pm';
 
 export type CheckId = 'seats' | 'layout' | 'family' | /** v0.8 fix pack */ 'body' | 'range' | 'runway' | 'etops' | 'approvals' | 'availability' | 'maintenance' | 'crew' | 'positioning' | 'lease' | 'paint' | 'restSeats' | /** v0.7.3 */ 'rest'
@@ -83,6 +86,10 @@ export interface FeasibilityReport {
   estRevenue: number;
   estCost: number;
   estMargin: number;
+  /** v0.25 the lease and the crews' pay over the days the job ties the aircraft up (paid anyway, so left out of the
+   *  contribution above), and the profit after them: estMargin − estFixed. Absent on a dry lease out. */
+  estFixed?: number;
+  estProfit?: number;
   /** v0.5.1: paint-shop slot before the job (offers with client paint, paint on). */
   paint?: PaintSlot;
   /** v0.7.4: the client's reconfiguration window (offers with a cabin request, on, when the cabin must change). */
@@ -144,6 +151,8 @@ interface TripFit {
   noRoute: boolean;
   /** v0.11 only our ETOPS limit stands in the way (a 60-minute way round does not exist). */
   noRouteEtops?: [string, string];
+  /** v0.26 the empty move with no route (from, to), for the plain reason. */
+  noRouteAt?: [string, string];
   blockedNext: Anchor | null;
 }
 
@@ -197,6 +206,7 @@ function fitTrips(g: GameState, ac: Aircraft, o: ContractOffer, prog: Programme)
         const fwd = chainForward(t.id, prev.to, n.from, earliest, cap, day);
         if (!fwd) {
           fit.noRoute = true;
+          fit.noRouteAt = [prev.to, n.from];
           if (noRouteWhy(t.id, prev.to, n.from, cap) === 'etops') fit.noRouteEtops = [prev.to, n.from];
         }
         else {
@@ -561,7 +571,11 @@ export function feasibility(g: GameState, offerId: string, aircraftId: string, o
     const etopsWall = fits.find((f) => f.noRouteEtops);
     // v0.11 no 60-minute (or within-approval) way to get there: said plainly, with what real operators do.
     if (etopsWall) add('positioning', 'no', `No legal way to position it: every routing crosses water more than ${etopsCapText(g, t.id)} from an airport`, etopsFixText(g, t.id, (c) => !!route(t.id, etopsWall.noRouteEtops![0], etopsWall.noRouteEtops![1], c)));
-    else if (noRoute) add('positioning', 'no', 'No route to position the aircraft (range or runway)');
+    else if (noRoute) {
+      const at = fits.find((f) => f.noRouteAt)?.noRouteAt;
+      const why = at ? noRouteText(t.id, at[0], at[1]) : null;
+      add('positioning', 'no', why?.line ?? 'No way to fly the aircraft there', why?.detail);
+    }
     else if (late) {
       const arr = late.lateArrival!;
       const missBy = arr + turn - late.trip.std;
@@ -759,6 +773,18 @@ export function feasibility(g: GameState, offerId: string, aircraftId: string, o
     add('crew', 'warn', `Short of crew: ${what}${first ? ` from ${fmtDay(first)}` : ''}${when}`, 'Hire, or the roster will deadhead crew from other work; sets may run tight.');
   } else if (!rep.crew.setsNeeded && !Object.keys(rep.crew.byRole).length) { if (flyable) add('crew', 'warn', 'Crew capacity not checked yet'); }
   else add('crew', 'ok', `Needs ${rep.crew.setsNeeded} crew set${rep.crew.setsNeeded === 1 ? '' : 's'}, ${rep.crew.setsAvailable >= rep.crew.setsNeeded ? `${rep.crew.setsAvailable} free` : 'enough free in each role'}`);
+  // v0.26 (player, Funchal: "Crew needs qualification to fly there") a Category C airport: only qualified captains fly it.
+  if (flyable) for (const code of catCOfPattern(o.pattern)) {
+    // v0.26 review (REVIEW-ui 5, 6): the line counts as signing books (a captain a set and one spare: crew/hr.ts
+    // qualifyCaptainsFor), short; the why behind '?'.
+    const want = Math.max(1, rep.crew.setsNeeded || 1) + 1;
+    const have = qualifiedCaptains(g, code, t.family).length;
+    const city = catCCity(code);
+    const detail = `Category C airport (${catCWhy(code)}): a captain needs a briefing and a simulator day first. Only qualified captains fly it. Signing books them; or Crew › a captain › Train.`;
+    const more = want - have;
+    if (have >= want) add('crew', 'ok', `${city}: ${have} captain${have === 1 ? '' : 's'} qualified`, detail);
+    else add('crew', 'warn', `Training required: ${city} · ${more} captain${more === 1 ? "" : "s"} to the sim (${usd(more * CAT_C_QUAL.cost)})`, detail);
+  }
   if (far) {
     const n = farRes.length;
     const far12 = dhBlock(far.base, home) > 12 * 60;
@@ -792,7 +818,7 @@ export function feasibility(g: GameState, offerId: string, aircraftId: string, o
   rep.estBH = Math.round(bh * 10) / 10;
   const product = termsProduct(o, { paint: paintOn, cabin: cabinOn });
   // v0.12.1 Hajj MGH inside the phases only (o.terms), and a broker's cut on wet work too (the invoice takes it).
-  rep.estRevenue = Math.round((product.kind === 'wet' ? productValue(product, revBH + (product.positioningBillable ? posBH : 0), o.start, o.end, o.terms) : productValue(product, revBH, o.start, o.end)) * (1 - (o.broker ? BAL.brokerCommission : 0)));
+  rep.estRevenue = Math.round((product.kind === 'wet' ? productValue(product, revBH + (product.positioningBillable ? posBH : 0), o.start, o.end, o.terms) : productValue(product, revBH, o.start, o.end)) * (1 - brokerCut(o)));
   // v0.12.1 a world tour pays more for this aircraft's business seats (accept.ts at signing).
   rep.estRevenue = Math.round(rep.estRevenue * (1 + tourBizPct(o.archetype, cab.j)));
   // v0.9 §Y.2 fuel at cost: the client pays this aircraft's own burn on the revenue legs after flying.
@@ -844,8 +870,20 @@ export function feasibility(g: GameState, offerId: string, aircraftId: string, o
   if (!wet && rn.slips) cost += rn.slips.reduce((n, x) => n + slipCost(x), 0);
   rep.estCost = Math.round(cost);
   rep.estMargin = rep.estRevenue - rep.estCost;
+  // v0.25 fully loaded: the lease and the crew sets' pay (with on-costs) for each day the job ties the aircraft up
+  // (an ACMI deal at 76 % contribution can lose money once these are paid).
+  const tied = Math.max(1, Math.ceil((o.end - o.start) / DAY));
+  const lease = ac.ownership.kind === 'dryLeaseIn' ? ac.ownership.rentPerMonth / MONTH_DAYS : 0;
+  const wb = t.body === 'wide' ? 1 : 0;
+  const roles = complement(t.id, seats, { extraCabin: xc.cabin, augment: rn.need?.mode === 'aug2' ? 2 : rn.need?.mode === 'aug1' ? 1 : 0, restCabin: rn.need?.plan?.extraCabin ?? 0 });
+  const setPay = ((roles.reduce((n, r) => n + (BAL.salary[r]?.[wb] ?? 0), 0) + xc.pilot * BAL.salary.FO[wb]) * (1 + BAL.onCosts)) / MONTH_DAYS;
+  const sets = base && prog.base ? (o.pattern.kind === 'base' ? patternSets(o.pattern, t.id) : 2) : 1;
+  rep.estFixed = Math.round((lease + setPay * sets) * tied);
+  rep.estProfit = rep.estMargin - rep.estFixed;
   return rep;
 }
+
+const MONTH_DAYS = 30.44;
 
 /**
  * v0.12.1 the first stop of a held job (a world tour) where an A-check fits before `due`: a major airport or ours

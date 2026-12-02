@@ -2,7 +2,8 @@
 // tap picking and the time axis. DESIGN.md §6.3. No React, no writes.
 
 import { BAL } from '../../engine/core/balance';
-import { flightsOf } from '../../engine/core/entities';
+import { flightsOf, flightsRev } from '../../engine/core/entities';
+import { offTail, type OffTailCode } from '../../engine/network/tail';
 import { DAY, HOUR, dayStart, fmtDay, fmtDayShort, fmtTime } from '../../engine/core/time';
 import type { Flight, GameState, MaintenanceEvent, Minute, Ref } from '../../engine/core/types';
 import { crewRev, dutyLegality, flightCrewStatus, rosterHorizon } from '../../engine/crew';
@@ -51,6 +52,8 @@ export interface GanttBlock {
   route?: string;
   /** v0.19 a scheduled-route flight (our own timetable): the route colour and a small glyph. */
   sched?: true;
+  /** v0.26 a route rotation's first flight not on its series' chosen aircraft: why (an icon), business seats short. */
+  off?: { code: OffTailCode; why: string; reg: string; jShort: number };
 }
 
 // ---------- v0.12 block labels ----------
@@ -157,6 +160,8 @@ export function paintInk(fill: string): string {
 
 /** 'Paint · Saudia' (paint-in), 'Repaint' (strip after full paint), 'Decals off'. */
 export function paintLabel(g: GameState, m: MaintenanceEvent): string {
+  // v0.26 new registration marks (ops/rereg.ts).
+  if (m.rereg) return `New marks ${m.rereg.to}`;
   const c = m.paint ? g.contracts[m.paint.contractId] : undefined;
   if (m.paint?.phase === 'out') return c?.paint?.kind === 'decals' ? 'Decals off' : 'Repaint';
   const client = c ? g.clients[c.clientId]?.name : undefined;
@@ -197,6 +202,23 @@ function crewFlag(g: GameState, f: Flight, horizon: Minute): GanttBlock['crew'] 
   return bad ? 'illegal' : null;
 }
 
+/** v0.26 the off-tail reason of a route rotation, per game minute and flights version (the Gantt redraws often). */
+const offCache = new WeakMap<GameState, { key: string; m: Map<string, GanttBlock['off'] | null> }>();
+function offOf(g: GameState, routeId: string, rotId: string): { off?: GanttBlock['off'] } {
+  const key = `${g.now}:${flightsRev(g)}`;
+  let c = offCache.get(g);
+  if (!c || c.key !== key) offCache.set(g, (c = { key, m: new Map() }));
+  let o = c.m.get(rotId);
+  if (o === undefined) {
+    const route = g.network?.routes[routeId];
+    const rot = route?.rotations.find((x) => x.id === rotId);
+    const x = route && rot ? offTail(g, route, rot) : null;
+    o = x ? { code: x.code, why: x.why, reg: x.reg, jShort: x.jShort } : null;
+    c.m.set(rotId, o);
+  }
+  return o ? { off: o } : {};
+}
+
 /** Flights, maintenance, sub-chartered legs and idle gaps of one aircraft overlapping [from, to). */
 export function rowBlocks(g: GameState, aircraftId: string, from: Minute, to: Minute, opts: { pills?: boolean; until?: Minute } = {}): GanttBlock[] {
   const horizon = rosterHorizon(g);
@@ -219,6 +241,7 @@ export function rowBlocks(g: GameState, aircraftId: string, from: Minute, to: Mi
       no: why ?? f.no, route: `${f.from}-${f.to}`,
       crew, done: f.status === 'done', at: f.from, alert: crew && f.crewAlert ? f.crewAlert : undefined,
       ...(f.sched ? { sched: true as const } : {}),
+      ...(f.sched && f.sched.idx === 0 && f.status === 'scheduled' ? offOf(g, f.sched.routeId, f.sched.rotId) : {}),
     });
   }
   for (const m of Object.values(g.maintenance)) {

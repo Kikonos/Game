@@ -24,11 +24,12 @@ import { DAY, dayIndex, fmtDay, fmtTime, fromUTC, localMinuteOfDay, toDate, toLo
 import type {
   AcRest, ApprovalId, Archetype, BrokerId, Client, ContractOffer, GameState, LegTemplate, Minute, OfferEffects, PaintKind, Product, Requirements, SchedulePattern, SimEvent, WorldEvent,
 } from '../core/types';
-import { acceptOffer, closeOffer, setPrice } from './accept';
+import { closeOffer } from './accept';
 import { callReplyMin, isCallOffer, missedCall, REPLY_MIN } from './call';
-import { answerBy, counterBase, counterOdds, halfwayPrice, leftOf } from './counter';
+import { answerBy } from './counter';
+import { negotiationReply, threatLapse } from './negotiation';
 import { crewChains, feasibility, ulrNeed, type CheckId, type UlrNeed } from './feasibility';
-import { adhocGroupClients, clientPrefix, clientsOf, isMarketClient, isBigClub, isCruiseLine, isDiaspora, isGovernment, isMarineCrewing, isPilgrim, ministry, rivalFor } from './clients';
+import { adhocGroupClients, clientPrefix, clientsOf, isMarketClient, isBigClub, isCruiseLine, isDiaspora, isFederation, isGovernment, isMarineCrewing, isPilgrim, ministry, rivalFor } from './clients';
 import * as F from './flavor';
 import { paintTermsText, rollPaint, sideRng } from './paintTerms';
 import { cabinTarget, cabinTermsText, rollCabin } from './cabinTerms';
@@ -41,7 +42,7 @@ import { brokerIdOf, brokerName } from '../commercial/sales';
 import { offerHidden } from './filter';
 import { statsV016 } from '../core/stats016';
 import { rivalTakes, rollRivalBid } from './rivals';
-import { closedAirport, closedUntil, closurePlanned, inWarZone, permitEvent, setClosureOfferHook, warRiskLandings } from '../ops/world';
+import { closedAirport, closedUntil, closurePlanned, eventsOf, inWarZone, isLive, permitEvent, setClosureOfferHook, warRiskLandings } from '../ops/world';
 import { setClosurePlannedHook, setOpenFromHook } from './schedule';
 import { curfewOk, curfewShift } from '../core/curfew';
 import type { HajjDates } from '../../data/worldCalendar';
@@ -152,6 +153,8 @@ export interface OfferOpts {
   airport?: string;
   start?: Minute;
   days?: number;
+  /** v0.25 r3 a season base's MGH a month asked for by name (tests' fixed fixtures; else by standing and BAL.mgh). */
+  mgh?: number;
   dests?: string[];
   waves?: number;
   rotations?: number;
@@ -450,7 +453,7 @@ function seasonBase(ctx: Ctx): Draft | null {
   const base = o.baseAt && AIRPORT_BY_CODE[o.baseAt] ? o.baseAt : client.base;
   // v0.5.1: a few season deals are long (4–8 months, planned a month or more ahead); most clients want them in their colours.
   // Rolled on a side stream (seed + time + id counter) so the main RNG sequence is unchanged by v0.5.1.
-  // v0.8 a Newcomer gets 30–45-day bases (never the long variant); a Respected company twice as many long ones;
+  // v0.8 a Newcomer gets 40–70-day bases (v0.25 r3; were 30–45) (never the long variant); a Respected company twice as many long ones;
   // Trusted and Partner clients book longer (× 1.25 / 1.5, capped by the window).
   const st = standingOf(g);
   const longShare = st === 0 ? 0 : st === 2 ? BAL.paint.longBaseShare * 2 : BAL.paint.longBaseShare;
@@ -484,7 +487,8 @@ function seasonBase(ctx: Ctx): Draft | null {
     const n = wide ? int(g, 2, 4) : int(g, 4, 8);
     // v0.8 network airlines with a listed market fly their own cities (size, not sun); never a war zone.
     const net = !!AIRLINE_MARKETS[client.name];
-    const ok = (a: Airport) => inMarket(client, a);
+    // v0.25 a leisure airline's winter term flies to resorts open in winter (not Rhodes or Olbia in January).
+    const ok = (a: Airport) => inMarket(client, a) && (net || F.baseDestOpen(a.code, from, to));
     let pool = wide
       ? airportsWithin(base, 2500, 6500, (a) => a.size >= 3 && ok(a))
       : net ? airportsWithin(base, 400, 3200, (a) => a.size >= 3 && ok(a)) : airportsWithin(base, 400, 2200, (a) => a.tour >= 0.75 && ok(a));
@@ -513,7 +517,7 @@ function seasonBase(ctx: Ctx): Draft | null {
   let waves = computeWaves(base, dests, ref, o.waves ?? (wide ? int(g, 1, 2) : int(g, 2, 3)));
   // v0.8 a Newcomer's MGH is lower (160 NB; v0.14 a widebody's stays 300); Trusted / Partner clients guarantee 10 / 15 % more.
   const S8 = BAL.v08.standing;
-  const mgh = st === 0 ? S8.newcomerMgh[wide ? 1 : 0] : Math.round((wide ? BAL.mgh.wide : BAL.mgh.narrow) * (1 + perks(g, client).mgh));
+  const mgh = o.mgh ?? (st === 0 ? S8.newcomerMgh[wide ? 1 : 0] : Math.round((wide ? BAL.mgh.wide : BAL.mgh.narrow) * (1 + perks(g, client).mgh)));
   const targetBH = Math.round(mgh * range(g, ...BAL.targetOverMgh));
   // v0.8 odd hours for a Newcomer (40 %): a first wave at 05:00–05:30 and a last one at 23:00–23:45 local.
   const odd = st === 0 && !o.waves && chance(sideRng(g, `odd:${g.seq}:${g.now}`), S8.oddHours);
@@ -645,9 +649,20 @@ export function roundTrip(g: GameState, a: string, b: string, start: Minute, bac
   return legs;
 }
 
+type AdhocVariant = NonNullable<OfferOpts['variant']>;
+/** v0.25 the ad-hoc kind a named client does (diaspora agencies fly families home, ship managers crew changes ...). Pure. */
+export function variantOf(c: Client): AdhocVariant {
+  return isDiaspora(c) ? 'diaspora' : isPilgrim(c) ? 'pilgrimage' : c.kind === 'music' ? 'music' : isMarineCrewing(c) ? 'oneway' : 'group';
+}
+/** A group trip suits any client some group lists (a diaspora agency also books incentive groups). Pure. */
+const fitsVariant = (g: GameState, c: Client, v: AdhocVariant) => variantOf(c) === v || (v === 'group' && F.ADHOC_GROUPS.some((x) => adhocGroupClients(g, x).some((y) => y.id === c.id)));
+
 function adhoc(ctx: Ctx): Draft | null {
   const { g, wide, o } = ctx;
-  const variant = o.variant ?? weightedPick(g, ['group', 'diaspora', 'pilgrimage', 'music', 'oneway'] as const, (v) =>
+  // v0.25 a client asked for by name (a lead, a visit, repeat work) gets the kind of trip it does: a diaspora charter for
+  // a diaspora agency, never for Shell, Siemens or Real Madrid.
+  const named = o.client ? g.clients[o.client] : undefined;
+  const variant = (named && !(o.variant && fitsVariant(g, named, o.variant)) ? variantOf(named) : o.variant) ?? weightedPick(g, ['group', 'diaspora', 'pilgrimage', 'music', 'oneway'] as const, (v) =>
     ({ group: 0.45, diaspora: 0.15, pilgrimage: 0.12, music: 0.1, oneway: 0.18 })[v])!;
   let client: Client | undefined;
   let legs: LegTemplate[] = [];
@@ -668,7 +683,7 @@ function adhoc(ctx: Ctx): Draft | null {
     if (!dest || back < 2) return null;
     legs = roundTrip(g, home, dest, s, back, pax);
     title = `Diaspora charter ${home}–${dest}`;
-    blurb = pick(g, F.DIASPORA_BLURBS)({ client: client.name, dest: city(dest), reason: pick(g, dz?.reasons ?? F.DIASPORA_REASONS), day: fmtDay(legs[0].dep), back });
+    blurb = pick(g, F.DIASPORA_BLURBS)({ client: client.name, dest: city(dest), reason: pick(g, F.diasporaReasonsAt(dz?.reasons ?? F.DIASPORA_REASONS, legs[0].dep)) ?? F.DIASPORA_ANY, day: fmtDay(legs[0].dep), back });
   } else if (variant === 'pilgrimage') {
     client = nearClient(ctx, clientsOf(g, ['agency'], (c) => isPilgrim(c) && !!AIRPORT_BY_CODE[c.base]));
     if (!client) return null;
@@ -725,7 +740,10 @@ function adhoc(ctx: Ctx): Draft | null {
     }
   } else {
     // Groups fit their clients (film crews for BBC Studios, never a trade fair for F1) and their aircraft size.
-    const groups = F.ADHOC_GROUPS.filter((x) => (!wide || x.wide !== false) && adhocGroupClients(g, x).length);
+    const groups0 = F.ADHOC_GROUPS.filter((x) => (!wide || x.wide !== false) && adhocGroupClients(g, x).length);
+    // v0.25 a named client: the groups it would really send (film crews for BBC Studios), any group as the fallback.
+    const mine = named ? groups0.filter((x) => adhocGroupClients(g, x).some((c) => c.id === named.id)) : [];
+    const groups = mine.length ? mine : groups0;
     if (!groups.length) return null;
     const group = pick(g, groups);
     client = nearClient(ctx, adhocGroupClients(g, group));
@@ -826,12 +844,22 @@ function sportsBase(ctx: Ctx): Draft | null {
   const client = nearClient(ctx, clientsOf(g, ['sports'], (c) => !!AIRPORT_BY_CODE[c.base] && (!wide || isBigClub(c))));
   if (!client) return null;
   const home = client.base;
-  const season = !wide && chance(g, 0.25);
+  // v0.25 a federation flies its national team to one away game at a time, abroad (no league away days for the FPF).
+  const fed = isFederation(client);
+  const season = !wide && chance(g, 0.25) && !fed;
   const trips = season ? int(g, 3, 8) : 1;
   const every = season ? int(g, 7, 14) : 0;
   const span = (trips - 1) * every * DAY + 2 * DAY;
-  const s = o.start ?? pickStart(ctx, 7 * DAY, 60 * DAY, span);
+  let s = o.start ?? pickStart(ctx, 7 * DAY, 60 * DAY, span);
   if (s === null) return null;
+  // v0.25 a national team plays in its sport's months (football's international windows, the Six Nations in Feb–Mar):
+  // a drawn date outside them moves on to the next one within the offer's reach, else there is no trip.
+  const sport = /Rugby/.test(client.name) ? 'rugby' : /Basketball/.test(client.name) ? 'basketball' : 'football';
+  if (fed && o.start === undefined) {
+    const hi = Math.min(g.now + 60 * DAY, ctx.window ? ctx.window.to - span : Infinity);
+    while (s <= hi && !F.NATIONAL_MONTHS[sport].includes(toDate(s + DAY).getUTCMonth())) s += DAY;
+    if (s > hi) return null;
+  }
   const legs: LegTemplate[] = [];
   // v0.8 pre-release: seats = passengers, so a widebody load is drawn where the seat ask was before the fix pack (250):
   // 240–265, within a two-class 767-300 (267) and every A330/A340, not 260–300 (most no longer fit the first widebody).
@@ -850,14 +878,23 @@ function sportsBase(ctx: Ctx): Draft | null {
       risk: { disruption: 0.2, politics: 0, permit: 0 }, hook: hookFor(ctx),
     };
   }
-  // League games stay in the country; cup ties and European nights go abroad.
+  // League games stay in the country (v0.25 in cities with a top-flight club); cup ties and European nights go abroad.
   const ctry = AIRPORT_BY_CODE[home]?.country;
-  const domestic = airportsWithin(home, 250, 3500, (a) => a.country === ctry && a.size >= 2 && a.runwayM >= 2400);
-  const abroad = airportsWithin(home, 500, 3500, (a) => a.country !== ctry && a.continent === 'EU' && a.size >= 3 && a.runwayM >= 2400);
-  const league = domestic.length >= trips && chance(g, season ? 0.8 : 0.55);
+  const cities = F.LEAGUE_CITIES[ctry ?? ''];
+  const domestic = airportsWithin(home, 250, 3500, (a) => a.country === ctry && (cities ? cities.includes(a.code) : a.size >= 2) && a.runwayM >= 2400);
+  const rugby = sport === 'rugby';
+  const venues = rugby ? F.SIX_NATIONS : F.NATIONAL_VENUES;
+  // v0.25 another nation's ground: England's teams fly to Scotland and Wales too (all GB).
+  const nation = F.nationOf(home, ctry ?? '', rugby);
+  const abroad = fed
+    ? airportsWithin(home, 300, 4000, (a) => F.nationOf(a.code, a.country, rugby) !== nation && venues.includes(a.code) && a.runwayM >= 2400)
+    : airportsWithin(home, 500, 3500, (a) => a.country !== ctry && a.continent === 'EU' && a.size >= 3 && a.runwayM >= 2400);
+  const league = !fed && domestic.length >= trips && chance(g, season ? 0.8 : 0.55);
   const aways = o.airport ? [o.airport] : pickN(g, league ? domestic : abroad, trips, (a) => a.size).map((a) => a.code);
   if (aways.length < trips) return null;
-  const titles = league ? F.SPORT_TITLES_HOME.filter((t) => !t.startsWith('Short') || km(home, aways[0]) < 700) : F.SPORT_TITLES_ABROAD;
+  const titles = fed
+    ? F.nationalTitles(sport, toDate(s + DAY).getUTCMonth())
+    : league ? F.SPORT_TITLES_HOME.filter((t) => !t.startsWith('Short') || km(home, aways[0]) < 700) : F.SPORT_TITLES_ABROAD;
   for (let i = 0; i < trips; i++) {
     const match = s + DAY + i * every * DAY;
     legs.push({ from: home, to: aways[i], dep: atLocal(home, match - DAY, int(g, 22, 32) * 30), flightNo: '', pax });
@@ -869,7 +906,7 @@ function sportsBase(ctx: Ctx): Draft | null {
     title: season ? `${league ? 'League' : 'European'} away package: ${trips} trips` : `${pick(g, titles)} ${city(aways[0])}`,
     blurb: season
       ? `${client.name} want one operator for their next ${trips} away games (${listCities(aways)}), roughly every ${every} days. Out the day before, back after the match at 23:00 local. Two extra cabin crew.`
-      : `${client.name} play in ${city(aways[0])} on ${fmtDay(legs[1].dep)}. Out the day before, back straight after the match at 23:00 local; extra time can push it. Two extra cabin crew for the team service.`,
+      : `${fed ? `${client.name}: the national team plays` : `${client.name} play`} in ${city(aways[0])} on ${fmtDay(legs[1].dep)}. Out the day before, back straight after the match at 23:00 local; extra time can push it. Two extra cabin crew for the team service.`,
     pattern: { kind: 'legs', legs },
     req: { minSeats: pax, extraCabin: 2, approvals: [] },
     start: legs[0].dep, end: last.dep + 6 * 60,
@@ -887,12 +924,19 @@ function repatriation(ctx: Ctx): Draft | null {
   const client = (o.client && g.clients[o.client]?.kind === 'government' ? g.clients[o.client] : undefined) || ministry(g, 'Foreign Affairs');
   if (!client) return null;
   const home = g.company.homeBase;
-  const crisis = o.airport ?? pick(g, F.CRISIS_AIRPORTS.filter((c) => AIRPORT_BY_CODE[c] && c !== home));
+  // v0.25 where its citizens really are in trouble: a live world event in that country (×4), the state's own ties
+  // (Portugal and Angola, France and Mali; ×3), and nearer before farther.
+  const live = new Set(eventsOf(g).filter((e) => isLive(g, e)).map((e) => e.country));
+  const ties = F.REPAT_TIES[client.country] ?? [];
+  const crisis = o.airport ?? weightedPick(g, F.CRISIS_AIRPORTS.filter((c) => AIRPORT_BY_CODE[c] && c !== home), (c) =>
+    (live.has(AIRPORT_BY_CODE[c].country) ? 4 : 1) * (ties.includes(c) ? 3 : 1) / (1 + km(home, c) / 4000));
+  if (!crisis) return null;
   const n = o.rotations ?? (wide ? int(g, 1, 2) : int(g, 1, 3));
   const lead = o.start !== undefined ? o.start - g.now : int(g, 24, 72) * 60;
   // v0.8 pre-release: seats = passengers, so a widebody load is drawn where the seat ask was before the fix pack (250):
   // 240–265, within a two-class 767-300 (267) and every A330/A340, not 260–300 (most no longer fit the first widebody).
-  const pax = wide ? int(g, 240, 265) : int(g, 140, 175);
+  // v0.25 a small state has fewer citizens to bring home (Malta, Estonia).
+  const pax = Math.round((wide ? int(g, 240, 265) : int(g, 140, 175)) * (F.SMALL_STATES[client.country] ?? 1));
   // v0.8 fix pack: the real chain on the type the job is priced on (fuel stops included); no type reaches: no offer.
   const ref = referenceType({ minSeats: pax }, [[crisis, home]]);
   const est = ref ? route(ref, crisis, home) : null;
@@ -931,7 +975,7 @@ function repatriation(ctx: Ctx): Draft | null {
 export function titleFor(ctx: Ctx, arch: string, client: Client, x: Omit<F.TitleCtx, 'client' | 'brand' | 'fromCity' | 'toCity' | 'season' | 'month'> & { start: Minute }, fallback: string): string {
   const { g } = ctx;
   const tc: F.TitleCtx = {
-    ...x, client: client.name, brand: F.brandOf(client.name), fromCity: city(x.from), toCity: city(x.to), season: F.seasonOf(x.start, x.to, x.from), month: F.monthOf(x.start, x.from),
+    ...x, client: client.name, brand: F.brandOf(client.name), fromCity: city(x.from), toCity: city(x.to), season: F.seasonOf(x.start, x.to, x.from), month: F.monthOf(x.start, x.from), day: toDate(toLocal(x.from, x.start)).getUTCDate(),
     nation: x.nation ?? F.NATIONS[client.country],
   };
   return F.pickTitle(sideRng(g, `title:${g.seq}:${g.now}:${arch}`), F.TITLES[arch], tc, g.clients[client.id]?.lastTitle, fallback);
@@ -960,6 +1004,13 @@ function tourSeries(ctx: Ctx): Draft | null {
   if (n < 3) return null;
   const s = o.start ?? pickStart(ctx, 30 * DAY, 120 * DAY, n * 7 * DAY);
   if (s === null) return null;
+  // v0.25 no beach series to Burgas in November or Rhodes in January: a summer-only resort is swapped for one open
+  // then (side RNG: the offer stream is unchanged).
+  if (!o.airport && !F.resortOpen(resort, s, s + (n - 1) * 7 * DAY)) {
+    const open = resorts.filter((c) => F.resortOpen(c, s, s + (n - 1) * 7 * DAY));
+    if (!open.length) return null;
+    resort = pick(sideRng(g, `open:${g.seq}:${g.now}`), open);
+  }
   // v0.7.2 winter programmes sometimes go to the snow (side RNG: the offer stream is unchanged).
   const mo = toDate(s).getUTCMonth();
   if (!o.airport && !wide && (mo === 11 || mo <= 2)) {
@@ -1007,7 +1058,10 @@ function troopRotation(ctx: Ctx): Draft | null {
   const home = g.company.homeBase;
   // v0.24 our own state's ministry flies to where its troops really serve (flavor.ts HOME_MISSIONS), now and then elsewhere.
   const own = !un && client.country === AIRPORT_BY_CODE[home]?.country ? (F.HOME_MISSIONS[client.country] ?? []).filter((c) => AIRPORT_BY_CODE[c] && c !== home) : [];
-  const pool = own.length && chance(sideRng(g, `tmh:${g.seq}:${g.now}`), 0.75) ? own : F.MISSION_AIRPORTS.filter((c) => AIRPORT_BY_CODE[c] && c !== home);
+  // v0.25 an African Union mission (AUSSOM) flies African contingents: not a European ministry's, nor the UN's.
+  const african = !un && AIRPORT_BY_CODE[client.base]?.continent === 'AF';
+  const generic = F.MISSION_AIRPORTS.filter((c) => AIRPORT_BY_CODE[c] && c !== home && (F.MISSION_NAMES[c]?.org !== 'AU' || african));
+  const pool = own.length && chance(sideRng(g, `tmh:${g.seq}:${g.now}`), 0.75) ? own : generic;
   const mission = o.airport ?? pick(g, pool);
   const n = o.rotations ?? int(g, 2, 4);
   let spanDays = o.days ?? int(g, 30, 90);
@@ -1752,10 +1806,10 @@ export function lapseCues(g: GameState): void {
     s.add(o.id);
     if (first) continue;
     if (!o.seen && !Object.keys(g.fleet).some((id) => feasibility(g, o.id, id, { quick: true }).level !== 'no')) continue;
-    const left = o.expires - g.now;
+    // v0.25 the clock time only: a relative 'within 2 h 00 min' went stale while the note stayed up.
     pushMessage(g, {
       tone: 'warn', cat: 'commercial', title: `Offer lapsing soon: ${o.title}`,
-      body: `${g.clients[o.clientId]?.name ?? 'The client'} needs an answer within ${left >= 60 ? `${Math.floor(left / 60)} h ${String(left % 60).padStart(2, '0')} min` : `${left} min`} (by ${fmtTime(o.expires)} UTC).`,
+      body: `${g.clients[o.clientId]?.name ?? 'The client'} needs an answer by ${fmtTime(o.expires)} UTC.`,
       ref: { kind: 'offer', id: o.id }, cue: 'offerLapsing',
     });
   }
@@ -1768,6 +1822,8 @@ export function onOfferExpire(g: GameState, ev: SimEvent): void {
   // v0.14.1 an expiry moved later after this event was queued (a trip's lead, a won tender): it waits for the new
   // time instead of leaving the offer open for ever (a duplicate is harmless: the offer is closed by then).
   if (g.now < o.expires) return schedule(g, o.expires, 'offer.expire', o.id);
+  // v0.26 a rival's deadline in the negotiation passed: that rival signs.
+  if (threatLapse(g, o)) return;
   // v0.8 a rival bid due at or after expiry takes it now; first refusal: only 30 % go to a rival.
   const b = o.rivalBid;
   const bidder = b && !o.firstRefusal ? g.rivals.find((r) => r.id === b.rivalId && (r.status ?? 'active') === 'active') : undefined;
@@ -1797,66 +1853,16 @@ export function onOfferReply(g: GameState, ev: SimEvent): void {
   if (!o || o.status !== 'countered' || !o.counter || o.counter.result) return;
   const k = o.counter;
   const client = g.clients[o.clientId]?.name ?? 'The client';
-  // The paused clock resumes with the time that was left, but never past the job's first departure (answerBy).
-  // False when no workable time is left: the client takes a rival and the offer closes.
-  const reopen = (): boolean => {
-    o.status = 'open';
-    o.expires = Math.min(g.now + leftOf(o), answerBy(g, o, k.aircraftIds ?? [], k.paint !== false, k.cabin));
-    if (o.expires > g.now + 10) {
-      schedule(g, o.expires, 'offer.expire', o.id);
-      return true;
-    }
-    closeOffer(g, o, 'lost', rivalName(g, o));
-    pushMessage(g, { tone: 'info', cat: 'commercial', title: `${client} went elsewhere: ${o.title}`, body: `They wouldn't take our counter and the job couldn't wait any longer. ${o.lostTo} is flying it.`, ref: { kind: 'offer', id: o.id }, cue: 'counterReply' });
-    return false;
-  };
   // v0.5.1: a counter without the client's paint. Required: half the time they walk; else they want a cut on top.
   const noPaint = !!o.paint && k.paint === false;
   if (noPaint && o.paint!.required && chance(g, BAL.paint.walkAway)) {
-    k.result = 'refused';
+    k.result = 'walked';
     closeOffer(g, o, 'lost', rivalName(g, o));
     pushMessage(g, { tone: 'info', cat: 'commercial', title: `${client} walked away`, body: `They wanted their colours on the aircraft for ${o.title}. ${o.lostTo} took the job.`, ref: { kind: 'offer', id: o.id }, cue: 'counterReply' });
     return;
   }
-  const asking = counterBase(o);
-  const odds = counterOdds(o, k.price / asking, !noPaint);
-  const r = next(g);
-  if (r < odds.accept) {
-    k.result = 'accepted';
-    setPrice(o, noPaint && o.paint!.required ? k.price * (1 - o.paint!.declinePct) : k.price);
-    o.status = 'open';
-    o.expires = Math.max(o.expires, g.now + 1);
-    // v0.12.1 signed as countered: the cabin choice and the extra crew (a client-paid crew lifts the rate as shown).
-    const res = acceptOffer(g, o.id, k.aircraftIds ?? [], { paint: !noPaint, cabin: k.cabin, crewExtra: k.crewExtra, priced: true });
-    if (res.ok) {
-      pushMessage(g, { tone: 'good', cat: 'commercial', title: `Counter accepted: ${o.title}`, body: `${client} agreed to ${fmtPrice(o.product)}${noPaint ? ', without their colours on the aircraft' : ''}. The contract is signed.`, ref: { kind: 'contract', id: res.data!.contractId }, cue: 'counterReply' });
-    } else {
-      closeOffer(g, o, 'lost', rivalName(g, o));
-      pushMessage(g, { tone: 'warn', cat: 'commercial', title: `Deal fell through: ${o.title}`, body: `${client} accepted, but we can no longer fly it (${res.error}). ${o.lostTo} stepped in.`, ref: { kind: 'offer', id: o.id }, cue: 'counterReply' });
-    }
-    return;
-  }
-  if (!reopen()) {
-    k.result = 'refused';
-    return;
-  }
-  const until = `${fmtDay(o.expires)} ${fmtTime(o.expires)} UTC`;
-  if (r < odds.accept + odds.halfway) {
-    k.result = 'halfway';
-    const was = fmtPrice(o.product);
-    k.offer = halfwayPrice(o.product, asking, k.price);
-    setPrice(o, k.offer);
-    pushMessage(g, {
-      tone: 'warn', cat: 'commercial', title: `${client} met us halfway: ${o.title}`,
-      body: `They won't go to our counter but offer ${fmtPrice(o.product)} (they asked ${was}). Accept by ${until}, or let it go.`,
-      ref: { kind: 'offer', id: o.id }, problem: { kind: 'counterExpiry', ref: { kind: 'offer', id: o.id } }, hurt: { money: o.estValue, pax: 0, delayMin: 0, level: 'high' }, cue: 'counterReply',
-    });
-    if (o.urgency === 'urgent') requestPause('urgentOffer');
-    return;
-  }
-  k.result = 'refused';
-  pushMessage(g, { tone: 'info', cat: 'commercial', title: `Counter refused: ${o.title}`, body: `${client} won't move. The asking price of ${fmtPrice(o.product)} stands until ${until}.`, ref: { kind: 'offer', id: o.id }, cue: 'counterReply' });
-  if (o.urgency === 'urgent') requestPause('urgentOffer');
+  // v0.26 the negotiation's answer (contracts/negotiation.ts): yes, partway, a condition, firm, a rival's deadline or a walk.
+  negotiationReply(g, o, noPaint);
 }
 
 /**

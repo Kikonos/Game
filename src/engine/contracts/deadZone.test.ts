@@ -12,6 +12,7 @@ import { flightCrewStatus, rerosterFrom } from '../crew';
 import { restedDeparture } from '../crew/duties';
 import { relinkPositioning } from './schedule';
 import { leased, newGame, run } from './testkit';
+import { qualifyAll } from '../crew/fixtures';
 
 const H = 60;
 
@@ -20,7 +21,8 @@ const H = 60;
  * Shanghai `jobAfterH` hours after that landing. The move on to Shanghai is planned by relink.
  */
 function setup(seed: number, jobAfterH: number, to = 'XIY') {
-  const g = newGame(seed);
+  // v0.26 Kathmandu is Category C: the captains hold its qualification.
+  const g = qualifyAll(newGame(seed));
   const ac = leased(g);
   ac.at = 'TBS';
   for (const c of Object.values(g.crew)) c.loc = 'TBS';

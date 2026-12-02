@@ -233,7 +233,7 @@ export function LiveryEditor({ value, onChange, code, name, reg, acName, types, 
     while (list.some((s) => s.id === (n === 1 ? 'logo' : `logo${n}`))) n++;
     const id = n === 1 ? 'logo' : `logo${n}`;
     list.push({ id, kind: 'logo', side, scale: 1 });
-    commit({ ...cur, logo: cur.logo ?? { id: 'arc', ...logoDefaults(cur) }, stickers: list.slice(0, MAX_STICKERS) }, true);
+    commit({ ...cur, logo: cur.logo ?? { id: 'swoosh', ...logoDefaults(cur) }, stickers: list.slice(0, MAX_STICKERS) }, true);
     setSelected(id);
   };
   const removeSticker = (id: string) => {
@@ -441,7 +441,7 @@ export function LiveryEditor({ value, onChange, code, name, reg, acName, types, 
             {footer}
             {onCancel && <button type="button" className="lv-btn ghost" onClick={onCancel}>Cancel</button>}
             {editable && <button type="button" className="lv-btn ghost" onClick={resetAll}>Reset all</button>}
-            {mode === 'company' && onApplyAll && <button type="button" className="lv-btn" onClick={onApplyAll}>Use on all aircraft</button>}
+            {mode === 'company' && onApplyAll && <button type="button" className="lv-btn" onClick={onApplyAll}>Use on all<span className="lv-long"> aircraft</span></button>}
             {onSave && <button type="button" className="lv-btn primary" onClick={onSave}>Save</button>}
           </div>
         )}

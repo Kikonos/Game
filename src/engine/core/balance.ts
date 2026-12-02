@@ -34,7 +34,18 @@ export const BAL = {
    * guarantees 300–350 block hours a month (an A330 flies 10–12 BH a day on long sectors) and runs a season, since
    * the client pays to position the aircraft and its crews across the world.
    */
-  mgh: { narrow: 200, wide: 300 },
+  mgh: { narrow: 250, wide: 300 },
+  /**
+   * v0.25 r3 balance: narrowbody MGH 200 → 250 BH a month (a Newcomer's 160 → 200, BAL.v08.standing.newcomerMgh, and its bases 30–45 → 40–70 days): an
+   * A320-family ACMI deal guarantees about 250–350 block hours a month in the season (an A320 on a summer base flies
+   * 9–12 BH a day; ACMI providers quote their minimums in that range), and the client plans above it. 160–200 left a
+   * summer base flying 170–220 BH and the fleet's summer at 110–170 BH an aircraft (target 180–320).
+   * The wet rate follows the hours guaranteed: the types' rateBH were set at `ref` MGH (narrow 200, wide 300), and about
+   * `fixedShare` of an ACMI rate pays the month's fixed costs (aircraft rent, salaried crews, insurance, overhead: about
+   * $330K of an A320's month at 200 BH and $4,100 an hour), which more guaranteed hours spread thinner:
+   * rate × (1 − fixedShare + fixedShare × ref / MGH). At 250 BH an A320 base is 8 % cheaper an hour and earns 15 % more.
+   */
+  wetRate: { ref: { narrow: 200, wide: 300 }, fixedShare: 0.4 },
   wideWetDays: [91, 183] as [number, number],
   excessRate: 0.95,
   cycleFee: { narrow: 900, wide: 1800 },
@@ -123,8 +134,23 @@ export const BAL = {
   checkCost: { A: [25_000, 60_000], C: [700_000, 2_000_000] } as Record<'A' | 'C', [number, number]>,
   /** Share of a C-check paid out of maintenance reserves (leased: the lessor reimburses) or the per-BH provision (owned). */
   cReserveCover: 0.5,
-  /** AOG chance per departure (one roll, separate from technical delays): base × (1 + age/10) × (1 + 4 × deferred) × outstation 1.5. */
-  aogBase: 0.00032,
+  /**
+   * AOG chance per departure (one roll, separate from technical delays): base × (1 + age/10) × (1 + aogDeferredX ×
+   * deferred) × outstation 1.5 × the type's factor × the maintenance programme's.
+   * v0.25.1 0.00032 and × (1 + 4 × deferred) → 0.00011 and × (1 + 2.5 × deferred): the bots measured an expected
+   * 1.6–1.8 AOGs per aircraft-year (mean chance about 20 in 10,000 departures: a 15-year-old A320 at 2.5 × age,
+   * 1.9 × deferred, 1.3 × away) and a seed drew 9 in 2.5 aircraft-years. A decent A320-family operator grounds an
+   * aircraft unscheduled overnight or longer well under once a year: [E] Airbus quotes one technical in-flight
+   * interruption per about 7,000 A320-family flights and technical dispatch reliability about 99.7 % (most of those
+   * delays are fixed at the gate); technical causes are 30–50 % of EU cancellations (Council of the EU, 2026). Now
+   * about 0.5 a year for a 15-year-old A320 on the minimum programme flying 900 sectors (a third of them tyre, brake
+   * or avionics faults fixed within the day), about 0.2 on the intensive one, about 0.1 new; 25-year-old widebodies
+   * with a defect backlog about 0.8. Fewer per aircraft also keeps a seed's luck in bounds (Poisson: at 0.5 a year a
+   * 2.5 aircraft-year bot expects 1.3, and 5 or more is about a 1 % seed).
+   */
+  aogBase: 0.00011,
+  /** v0.25.1 the weight of deferred defects (ac.maint.deferred, 0–1) on the AOG chance; was 4. */
+  aogDeferredX: 2.5,
   delayChance: 0.12,
   /** Operational delay minutes (exponential mean, cap); technical delay chance per departure × age factor, mean minutes.
    *  v0.10.2 0.006 → 0.0035: a 20-year-old aircraft about 1 % of departures (technical dispatch reliability near 98.5–99 %
@@ -146,6 +172,12 @@ export const BAL = {
   aogTeamCost: [8_000, 15_000] as [number, number],
   aogTeamFactor: 0.6,
   aogDecisionMin: 120,
+  /**
+   * v0.25.1 (ops-aog-rescue) a revenue leg the wait would leave more than this late (minutes) is rescued by default:
+   * our own free aircraft ferries in, or another operator flies it, whichever costs less. A charter's passengers stuck
+   * days at an outstation are flown home by a sub-charter or a spare, as tour operators and ACMI carriers do. [E]
+   */
+  aogRescueMin: 24 * 60,
   /** Base-programme legs are cancelled rather than held longer than this (minutes); charters always wait. */
   holdMax: 360,
   /** Trips (charters, rotations) run at most this late before recovery cancels a leg (minutes). */
@@ -474,7 +506,7 @@ export const BAL = {
     /** Company standing (§1.6). */
     standing: {
       est: { done: 3, days: 120, reliable: 55 }, resp: { done: 10, days: 365, reliable: 70, clean: 50 }, respDown: { reliable: 60, clean: 40 },
-      newcomerRate: -0.08, respectedRate: 0.04, newcomerBaseDays: [30, 45] as [number, number], newcomerMgh: [160, 300] as [number, number],
+      newcomerRate: -0.08, respectedRate: 0.04, newcomerBaseDays: [40, 70] as [number, number], newcomerMgh: [200, 300] as [number, number],
       oddHours: 0.4, demandingDelay: 1.5, demandingPay: 1.5, respectedBaseDays: 210,
       /** v0.8 fix pack: a Newcomer without a widebody (fleet, held or pending): the odds of a job it can never fly (widebody, missing approval). */
       newcomerReach: 0.25,
@@ -897,8 +929,19 @@ export const BAL = {
    */
   pm: {
     rampDays: 45,
-    costX: { low: 0, medium: 0.06, high: 0.14 },
-    fee: { low: [0, 0], medium: [4_000, 8_000], high: [10_000, 20_000] } as Record<'low' | 'medium' | 'high', [number, number]>,
+    // v0.25 r3 balance: the costs were 2–3× a real programme's (High added $1.2–1.3M a year to a 3-aircraft A320 fleet,
+    // about $430K an aircraft, and never paid for itself). [E] sized again from what each level adds:
+    // - per block hour: component support is about 25–30 % of an A320's DMC ($225–270/BH); changing the parts that fail
+    //   most at about 80 % of their mean time between removals raises that spend 10–15 %, about +3 % of DMC (High);
+    //   Medium's defects fixed at the night stop instead of deferred, parts used sooner: about +1 %;
+    // - a month per aircraft: Medium's extra daily and weekly checks, about an engineer-hour a day at $85 ($2,500);
+    //   High adds a reliability engineer (about $120K a year, shared by 6–8 aircraft: $1,500) and a home-base rotables
+    //   kit or pool access ($2,500): $6,500. A widebody about twice.
+    // An A320 flying 2,400 BH a year: Medium about $55K a year, High about $150K. High saves about half the technical
+    // delays and AOGs; at 0.3–0.5 AOGs an aircraft-year (each $50–200K of rescue, sub-charter and parts) and the
+    // Ladder's reliability, it is about break-even for an old, busy fleet and dear for a young one, as in reality.
+    costX: { low: 0, medium: 0.01, high: 0.03 },
+    fee: { low: [0, 0], medium: [2_500, 5_000], high: [6_500, 13_000] } as Record<'low' | 'medium' | 'high', [number, number]>,
     delayX: { low: 1, medium: 0.8, high: 0.5 },
     aogX: { low: 1, medium: 0.75, high: 0.45 },
     deferredX: { low: 1, medium: 0.7, high: 0.35 },

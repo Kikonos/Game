@@ -6,7 +6,9 @@
 import { clientVoice } from '../../data/clientVoice';
 import { BAL } from '../core/balance';
 import { prestigeRelationX } from './prestige';
+import { retunePay, seedRisk } from './payRisk';
 import { pushMessage } from '../core/messages';
+import { schedule } from '../core/queue';
 import { DAY, fmtDay, fmtMonth, monthKey } from '../core/time';
 import { clamp } from '../core/util';
 import type { Client, ClientKind, ClientLevel, Contract, GameState, Minute, ProblemRef } from '../core/types';
@@ -316,7 +318,7 @@ export function standingRate(g: GameState): number {
 }
 
 const STANDING_EFFECTS: Record<0 | 1 | 2, string[]> = {
-  0: ['Rates 8 % lower', 'Season bases of 30–45 days', 'Odd hours and unloved routes', 'Demanding clients', 'No VIP, presidential, UN, capacity-lease or Antarctic work'],
+  0: ['Rates 8 % lower', 'Season bases of 40–70 days', 'Odd hours and unloved routes', 'Demanding clients', 'No VIP, presidential, UN, capacity-lease or Antarctic work'],
   1: ['Normal rates', 'Normal programmes at normal hours', 'VIP work; UN rotations once IOSA-registered'],
   2: ['Rates 4 % higher', 'Capacity leases of 6–12 months', 'Presidential and Antarctic work', 'Season bases up to 7 months'],
 };
@@ -437,6 +439,7 @@ export function statsV08(g: GameState): NonNullable<GameState['stats']['v08']> {
 
 /** Load (and new game): jobs, first/last job from the contracts in the save; levels and standing without messages. */
 export function loadRelations(g: GameState): void {
+  const retuned = new Set<string>();
   const done = new Map<string, Contract[]>();
   for (const k of Object.values(g.contracts)) if (k.status === 'completed') (done.get(k.clientId) ?? done.set(k.clientId, []).get(k.clientId)!).push(k);
   for (const c of Object.values(g.clients)) {
@@ -446,6 +449,19 @@ export function loadRelations(g: GameState): void {
     if (c.lastJob === undefined) c.lastJob = ks.length ? Math.max(...ks.map((k) => k.end)) : null;
     c.log ??= [];
     c.level ??= levelFor(g, c, undefined);
+    // v0.26 fewer late payers: a client on the v0.25 behaviour pays as a new one does; one straight from a v0.24 save
+    // (no risk tier yet) gets its tier's behaviour, and either way its open invoices come in on the new terms.
+    const seeded = seedRisk(c);
+    if (retunePay(c) || seeded) retuned.add(c.id);
+  }
+  // ... and its open invoices come in no later than its new latest (never before tomorrow): once, with the retune.
+  for (const r of g.finance.receivables) {
+    const c = retuned.has(r.clientId) ? g.clients[r.clientId] : undefined;
+    if (!c || r.paid !== null) continue;
+    const latest = Math.max(g.now + DAY, r.due + c.lateDays[1] * DAY);
+    if (r.payAt <= latest) continue;
+    r.payAt = latest;
+    schedule(g, r.payAt, 'payment', r.id);
   }
   // v0.24 the clients met in an older save: from what it holds (the first job or the first relation change when known).
   // Once only (a save from this version keeps its own record).
@@ -457,6 +473,11 @@ export function loadRelations(g: GameState): void {
       if (c.met !== undefined || !(met.has(c.id) || (c.jobs ?? 0) > 0 || (c.log?.length ?? 0) > 0)) continue;
       c.met = Math.min(c.firstJob ?? g.now, c.log?.[0]?.[0] ?? g.now, g.now);
     }
+  }
+  // v0.25 the last visit to each client in an older save, from its finished trips (the revisit cool-down).
+  for (const t of g.com?.trips ?? []) {
+    const c = t.kind === 'visit' && t.status === 'done' && t.clientId ? g.clients[t.clientId] : undefined;
+    if (c && (c.lastVisit === undefined || c.lastVisit < t.start)) c.lastVisit = t.start;
   }
   g.company.standing ??= standingFor(g);
   statsV08(g);

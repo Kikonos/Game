@@ -9,10 +9,10 @@ import { loanOn, pct1 } from '../../../engine/finance';
 import { money } from '../../format';
 import { store } from '../../store';
 
-/** v0.18.1 `lead`: the card's own sale or early-return button, first in the same even row. */
-export function FinanceButtons({ g, ac, lead }: { g: GameState; ac: Aircraft; lead?: ReactNode }) {
+/** v0.18.1 `lead`: the card's own sale or early-return button, first in the same even row. v0.26 `tail`: Re-register…, last. */
+export function FinanceButtons({ g, ac, lead, tail }: { g: GameState; ac: Aircraft; lead?: ReactNode; tail?: ReactNode }) {
   const o = ac.ownership;
-  const only = lead ? <div className="fl-actions fl-money">{lead}</div> : null;
+  const only = lead || tail ? <div className="fl-actions fl-money">{lead}{tail}</div> : null;
   if (o.kind === 'dryLeaseIn') {
     if (!o.leaseback) return only;
     return <>{only}<div className="fl-row small"><span className="upper dim nowrap">Leased back</span><span className="muted">Sold to {o.lessor} and leased back: {money(o.rentPerMonth)} a month, back by {fmtDay(o.leaseEnd)}</span></div></>;
@@ -33,6 +33,7 @@ export function FinanceButtons({ g, ac, lead }: { g: GameState; ac: Aircraft; le
           {lead}
           {!loan && <button className="btn" title="Borrow against it" onClick={() => store.openModal({ kind: 'financing', what: 'loan', id: ac.id })}><BadgeDollarSign /> Borrow…</button>}
           <button className="btn" title="Sell and lease back" onClick={() => store.openModal({ kind: 'financing', what: 'leaseback', id: ac.id })}><Repeat /> Leaseback…</button>
+          {tail}
         </div>
       ) : only}
     </>

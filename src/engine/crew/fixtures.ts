@@ -7,10 +7,19 @@ import { DAY, localOffset } from '../core/time';
 import type { Contract, GameState, Minute, Role } from '../core/types';
 import { createGame } from '../newGame';
 import { makeCrewMember } from './generate';
+import { CAT_C } from '../../data/catC';
 import { planOffDays } from './dayPlan';
 
-export const fixtureGame = (seed = 5): GameState =>
-  createGame({ name: 'Atlântica Wings', code: 'AW', livery: { primary: '#0b1f4d', secondary: '#f5c451', tail: 'sweep' }, base: 'LIS', seed });
+export const fixtureGame = (seed = 5): GameState => qualifyAll(createGame({ name: 'Atlântica Wings', code: 'AW', livery: { primary: '#0b1f4d', secondary: '#f5c451', tail: 'sweep' }, base: 'LIS', seed }));
+
+/**
+ * v0.26 the crew tests' captains hold every Category C airport qualification (data/catC.ts): their demo flights go to
+ * Funchal like any other airport (crew/catC026.test.ts tests the rule itself on a game without them).
+ */
+export function qualifyAll(g: GameState): GameState {
+  for (const c of Object.values(g.crew)) if (c.role === 'CPT') c.airports = Object.keys(CAT_C);
+  return g;
+}
 
 /**
  * v0.24 every type family on our AOC (crew tests that hire or convert onto other types: the AOC gate,
@@ -79,6 +88,7 @@ export function addCrew(g: GameState, counts: Partial<Record<Role, number>>, fam
   for (const [role, n] of Object.entries(counts) as [Role, number][]) {
     for (let i = 0; i < n; i++) {
       const c = makeCrewMember(g, role, family, base);
+      if (role === 'CPT') c.airports = Object.keys(CAT_C);
       g.crew[c.id] = c;
       ids.push(c.id);
     }

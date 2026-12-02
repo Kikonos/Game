@@ -14,6 +14,7 @@ import { gapCheck, type GapOption } from '../../engine/ops/maintMove';
 import { cancelPosition, positionLegs, positionTargets, quotePosition } from '../../engine/ops/position';
 import { problemAt } from '../../engine/problems';
 import { tripOf, tripTargets } from '../../engine/ops/tripMove';
+import { waitsAwayCheaper } from '../../engine/contracts/schedule';
 import { subleaseTrip } from '../../engine/ops/sublease';
 import { usdSigned } from './TripMoveModal';
 import { SectorBlock } from '../screens/network/live';
@@ -285,6 +286,23 @@ function FlightDetail({ g, f }: { g: GameState; f: Flight }) {
 /** Paint-shop visit: client, what is painted, dates, cost and who pays; no Reschedule (tied to the contract). */
 function PaintDetail({ g, m }: { g: GameState; m: MaintenanceEvent }) {
   const ac = g.fleet[m.aircraftId];
+  // v0.26 new registration marks: the night in the hangar; its costs and Call off in the Re-register sheet.
+  if (m.rereg) {
+    return (
+      <div className="col gap-12">
+        <KV rows={[
+          ['Aircraft', ac ? `${ac.reg}${ac.name ? ` · ${ac.name}` : ''}` : '—'],
+          ['Work', `New marks ${m.rereg.to} (now ${m.rereg.from})`],
+          ['Hangar', `${m.at} · ${AIRPORT_BY_CODE[m.at]?.city ?? ''}`],
+          ['From', `${fmtDateTime(m.start)} UTC`],
+          ['To', `${fmtDateTime(m.end)} UTC (${durLabel(m.end - m.start)})`],
+          ['Cost', money(m.cost)],
+          ['Status', m.status === 'inWork' ? 'In the hangar' : m.status[0].toUpperCase() + m.status.slice(1)],
+        ]} />
+        {ac && <button className="btn" onClick={() => store.openModal({ kind: 'rereg', aircraftId: ac.id })}>Details</button>}
+      </div>
+    );
+  }
   const c = m.paint ? g.contracts[m.paint.contractId] : undefined;
   const t = c?.paint;
   const client = c ? g.clients[c.clientId]?.name ?? 'Client' : 'Client';
@@ -454,6 +472,7 @@ function SheetBody({ g, refs, idle }: { g: GameState; refs: Ref[]; idle?: { airc
         <button className="btn btn-primary" onClick={() => store.navigate('contracts', { view: 'market' })}><Search /> Find work</button>
       }>
         <p className="muted">{ac?.reg} is free at {idle.at || ac?.at} from {fmtDateTime(idle.from)} to {fmtDateTime(idle.to)} UTC.</p>
+        {ac && waitsAwayCheaper(g, ac.id, idle.at || ac.at, idle.to - idle.from) && <p className="muted">Waits at {AIRPORT_BY_CODE[idle.at || ac.at]?.city ?? (idle.at || ac.at)} (cheaper than a ferry home).</p>}
         {ac && <GapActions g={g} idle={idle} />}
       </Modal>
     );

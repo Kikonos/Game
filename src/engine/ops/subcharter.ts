@@ -8,12 +8,11 @@ import type { ActionResult, Flight, GameState, Rival } from '../core/types';
 import { brokerCut } from '../contracts/accept';
 import { levelOf } from '../contracts/relations';
 import { type RivalStyle } from '../contracts/rivals';
-import { cancelCost, noticeText, positioningCost, rivalsFor, subcharterCost, subcharterLegs, subHit, unitOf, type SubHit } from './flights';
+import { cancelCost, noticeText, positioningCost, rivalsFor, SUB_LEAD, subcharterCost, subcharterLegs, subHit, unitOf, type SubHit } from './flights';
 import { contractOf, isRevenue } from './util';
 import { lockOf } from '../scenario/rules';
 
-/** Legs closer than this to departure can't be handed over any more (the rival needs to position). */
-export const SUB_LEAD = 6 * 60;
+export { SUB_LEAD };
 
 export interface SubcharterQuote {
   flightIds: string[];
@@ -152,5 +151,10 @@ export function subcharter(g: GameState, flightIds: string[], expectCost?: numbe
   const legs = q.flightIds.map((id) => g.flights[id]);
   const out: { hit?: SubHit } = {};
   const n = subcharterLegs(g, legs, q.rivalId, q.cost, out);
+  // v0.26 a route rotation sub-chartered by hand stays so (the series' chosen aircraft does not take it back).
+  for (const f of legs) {
+    const rot = f?.sched ? g.network?.routes[f.sched.routeId]?.rotations.find((x) => x.id === f.sched!.rotId) : undefined;
+    if (rot) rot.kept = g.now;
+  }
   return { ok: true, msg: `${q.rivalName} flies ${n} leg${n === 1 ? '' : 's'} for us.${noticeText(g, legs[0], out.hit)}`, data: { legs: n, cost: q.cost, rivalName: q.rivalName } };
 }

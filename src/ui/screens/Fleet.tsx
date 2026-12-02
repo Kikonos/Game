@@ -3,7 +3,7 @@
 // (extend or return) and the cabin with refits. DESIGN.md §6.3, UPDATE-0.7.md §F6.7, §F7.5.
 
 import { BookedPill } from '../components/Booked';
-import { BadgeDollarSign, BedDouble, CalendarRange, HelpCircle, Lock, Palette, Pencil, Plane, Sofa, TimerOff, Undo2, Wrench, X } from 'lucide-react';
+import { BadgeDollarSign, BedDouble, CalendarRange, FileBadge, HelpCircle, Lock, Palette, Pencil, Plane, Sofa, TimerOff, Undo2, Wrench, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { FinanceButtons } from './fleet/FinanceButtons';
 import { artFor } from '../../data/acmiTypes';
@@ -13,7 +13,7 @@ import { cabinCrewSeats, cabinMinimum, typeOf } from '../../engine/core/perf';
 import { DAY, fmtDate, fmtDay, fmtDayRange, fmtDayRel, yearOf } from '../../engine/core/time';
 import type { Aircraft, CrewExtra, GameState, LiveryRef, MaintenanceEvent } from '../../engine/core/types';
 import { crewAlertKind, crewExtraQuote, extraCabinMax, restOf, setCrewExtra, shortFlights } from '../../engine/crew';
-import { cancelCheck, checkStatus, deliveryStatus, dryLeaseOf, etopsLine, leastUsed, type LeastUsedRow, leaseView, NAME_MAX, paintStatus, renameAircraft, restRefitOptions, setAircraftLivery } from '../../engine/ops';
+import { cancelCheck, checkStatus, deliveryStatus, exRegLine, reregOf, dryLeaseOf, etopsLine, leastUsed, type LeastUsedRow, leaseView, NAME_MAX, paintStatus, renameAircraft, restRefitOptions, setAircraftLivery } from '../../engine/ops';
 import { problemAt } from '../../engine/problems';
 import { mapLivery } from '../map/mapLogic';
 import { AircraftArt } from '../components/AircraftArt';
@@ -192,6 +192,9 @@ function AircraftCard({ g, ac, sel, least, onLeastClose }: { g: GameState; ac: A
   // v0.7.1 §3.12 / §10: the crew-shortage row and a WHY? beside a red/amber status (AOG, grounded, stuck delivery).
   const short = shortFlights(g).find((x) => g.flights[x.flightId]?.aircraftId === ac.id);
   const sf = short ? g.flights[short.flightId] : undefined;
+  // v0.26 a new registration booked; Re-register… while it is ours to fly.
+  const rr = reregOf(g, ac.id);
+  const canRereg = !rr && !out && ac.status !== 'delivering';
   const acProblem = (ac.status === 'aog' || ac.status === 'delivering' || cs?.grounded) ? problemAt(g, { kind: 'aircraft', id: ac.id }) : null;
   return (
     <div className={`card sc-ac ${sel ? 'selected' : ''}`} data-ac={ac.id}>
@@ -204,7 +207,7 @@ function AircraftCard({ g, ac, sel, least, onLeastClose }: { g: GameState; ac: A
             <span className="sc-status-why"><span className={`badge ${tone}`}>{label}</span>{acProblem && <Why refs={{ kind: 'aircraft', id: ac.id }} tone={acProblem.severity === 'red' ? 'bad' : 'warn'} className="inline" />}</span>
             {!out && cs && cs.risk >= 0.5 && <span className={`badge ${cs.risk >= 0.9 ? 'bad' : 'warn'}`} data-tip="Chance of a technical fault grows with deferred defects and overdue checks">AOG risk</span>}
           </div>
-          <div className="small muted ellipsis">{t.name} · {ac.cabin.label} · {yearOf(g.now) - ac.builtYear} years</div>
+          <div className="small muted ellipsis">{t.name} · {ac.cabin.label} · {yearOf(g.now) - ac.builtYear} years{ac.exRegs?.length ? ` · ${exRegLine(ac)}` : ''}</div>
           {/* v0.24 sold flying, last 30 days; a tap: the periods back and ahead. */}
           {!out && ac.status !== 'stored' && <div className="v24-booked-row"><BookedPill g={g} ids={[ac.id]} title={`${ac.reg} booked`} /></div>}
         </div>
@@ -226,6 +229,13 @@ function AircraftCard({ g, ac, sel, least, onLeastClose }: { g: GameState; ac: A
         </div>
       )}
       <LiveryRow g={g} ac={ac} out={out} />
+      {rr?.rereg && (
+        <div className="fl-row small rr-row">
+          <span className="upper dim nowrap">New marks</span>
+          <span className="grow ellipsis"><b className="mono">{rr.rereg.to}</b> {rr.kind === 'paint' ? `· ${rr.at} ${fmtDay(rr.start)}` : `· with the ${rr.kind}-check ${fmtDay(rr.start)}`}{rr.status === 'inWork' ? ' · in work' : ''}</span>
+          <button className="btn btn-sm" onClick={() => store.openModal({ kind: 'rereg', aircraftId: ac.id })}>Details</button>
+        </div>
+      )}
       <LeaseRow g={g} ac={ac} />
       <CabinRow g={g} ac={ac} out={out} />
       <KV rows={[
@@ -269,7 +279,7 @@ function AircraftCard({ g, ac, sel, least, onLeastClose }: { g: GameState; ac: A
           : o.kind === 'dryLeaseIn' && !returnInWork(g, ac) && ac.status !== 'delivering' && (ac.returning?.wasEnd ?? o.leaseEnd) - g.now >= 90 * DAY
             ? <button className={`btn ${fleetLock ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'lease', aircraftId: ac.id, tab: 'early' })} {...lockedProps(fleetLock)}><Undo2 /> Return early…</button>
             : null
-      } />
+      } tail={canRereg ? <button className={`btn ${fleetLock ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'rereg', aircraftId: ac.id })} {...lockedProps(fleetLock)}><FileBadge /> Re-register…</button> : undefined} />
       {/* v0.15 a scenario's fixed fleet: the buttons stay, disabled, with the reason. */}
       <LockNote why={fleetLock} className="mt-8" />
     </div>
@@ -305,7 +315,7 @@ function CabinRow({ g, ac, out }: { g: GameState; ac: Aircraft; out?: boolean })
   const m = Object.values(g.maintenance).find((x) => x.aircraftId === ac.id && x.kind === 'refit' && (x.status === 'planned' || x.status === 'inWork'));
   const st = m ? station(m.at) : undefined;
   const cancel = () => m && store.openModal({
-    kind: 'confirm', title: 'Cancel this refit?', confirm: 'Cancel the refit', danger: true,
+    kind: 'confirm', keep: 'Keep it', title: 'Cancel this refit?', confirm: 'Cancel the refit', danger: true,
     body: `${ac.reg} stays ${ac.cabin.label}. Free before the work starts; its ferry to ${m.at} is removed.`,
     onConfirm: () => store.act((gg) => cancelCheck(gg, m.id)),
   });

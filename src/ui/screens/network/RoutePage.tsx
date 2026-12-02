@@ -1,7 +1,7 @@
 // v0.19 the route page (docs/UPDATE-0.19.md §J.2, §K): a sheet with Overview · Timetable · Sales · Costs. Loads by
 // class, cargo, money per sector and per month with trends, and the controls a route needs (no more).
 
-import { ArrowRightLeft, BarChart3, CalendarClock, CircleSlash, Fuel, Handshake, Megaphone, Pencil, Plane, Plus, Ticket, TrendingUp, Utensils } from 'lucide-react';
+import { ArrowRightLeft, BarChart3, CalendarClock, CircleSlash, Fuel, Handshake, Megaphone, Pencil, Plane, Plus, Shuffle, Ticket, TrendingUp, Utensils } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AIRPORT_BY_CODE } from '../../../data/airports';
 import { ROUTE_STATIONS } from '../../../data/routes';
@@ -17,9 +17,12 @@ import { store, useGame } from '../../store';
 import { StatusChip, TrendArrow } from './bits';
 import { net } from './netApi';
 import { sectorCost, type RouteLegCost } from '../../../engine/network/costs';
+import { rivalOf } from '../../../engine/network/launch';
+import { offTail, type OffTail } from '../../../engine/network/tail';
+import { OFF_ICON } from './offTailIcon';
 import {
   cargoLine, chainOf, depWords, history, kg, lastQuarters, lfTone, marketOf, modelLabel, monthBars, ratios, repWord, rotationLoad, rotationResult,
-  routeCode, routeName, sectorLoad, seatsLine, seriesAircraft, seriesWords, hhmm, trend, upcoming, launchSpend,
+  routeCode, routeName, sectorLoad, seatsLine, seriesAircraft, seriesWords, hhmm, trend, upcoming, launchSpend, caseVsActual,
 } from './networkLogic';
 import { TimetableEditor } from './TimetableEditor';
 import { CabinRow } from './CabinChange';
@@ -77,18 +80,31 @@ function Overview({ g, r }: { g: GameState; r: Route }) {
   const next = upcoming(r, g.now).slice(0, 8);
   const flown = history(r).slice(0, 8);
   const spend = launchSpend(r);
+  const vs = caseVsActual(r, g.now, bars.keys);
   return (
     <div className="col gap-14">
       <div className="nw-kpis">
         <Kpi label="Load factor" value={q.months ? pct(cur.lf) : '—'} sub="last 3 months" dir={q.months ? trend(cur.lf, prev.lf).dir : undefined} />
         <Kpi label="Yield" value={q.months ? money(cur.yieldPax) : '—'} sub="ticket revenue a passenger" dir={q.months ? trend(cur.yieldPax, prev.yieldPax).dir : undefined} />
-        <Kpi label="Result" value={q.months ? moneyDelta(q.cur.result) : '—'} tone={q.cur.result >= 0 ? 'good' : 'bad'} sub={q.months && q.cur.rev ? `margin ${pct(cur.margin)}` : 'after aircraft and crew time'} dir={q.months ? trend(q.cur.result, q.prev.result).dir : undefined} />
+        <Kpi label="Result" value={q.months ? moneyDelta(q.cur.result) : '—'} tone={!q.months ? undefined : q.cur.result >= 0 ? 'good' : 'bad'} sub={q.months && q.cur.rev ? `margin ${pct(cur.margin)}` : 'after aircraft and crew time'} dir={q.months ? trend(q.cur.result, q.prev.result).dir : undefined} />
         <Kpi label="Reputation" value={rep.word} tone={rep.tone} sub={`${Math.round(r.reputation)} of 100`} />
       </div>
       <div className="col gap-6">
-        <div className="row between"><span className="upper dim">Result by month</span>{spend > 0 && <span className="tiny muted">launch spend {money(spend)}</span>}</div>
+        <div className="row between wrap gap-6"><span className="upper dim">Result by month</span>{spend > 0 && <span className="tiny muted">launch spend {money(spend)}</span>}</div>
+        {vs && vs.months > 0 && (
+          <div className="row gap-6 small nw-vsplan">
+            <span className="muted">vs plan</span>
+            <b className={`num ${vs.actual - vs.plan >= 0 ? 'good' : 'bad'}`}>{moneyDelta(vs.actual - vs.plan)}</b>
+            <span className="tiny muted">{vs.months} month{vs.months === 1 ? '' : 's'}: {moneyDelta(vs.actual)} against {moneyDelta(vs.plan)}</span>
+            <Help title="Against the plan">
+              <p>The business case's likely year, as it stood when you said Go, set against the months flown so far.</p>
+              <p>The outlined bars are the plan; the solid bars what the route made. Both count aircraft and crew time, not the launch spend.</p>
+              <p>A new route usually starts below plan while travellers find it; the plan already expects a slow first few months.</p>
+            </Help>
+          </div>
+        )}
         {bars.result.some((v) => v !== 0)
-          ? <BarChart values={bars.result} labels={bars.keys.map((k) => fmtMonth(k, true))} height={150} format={(v) => money(v)} name="Result" />
+          ? <BarChart values={bars.result} labels={bars.keys.map((k) => fmtMonth(k, true))} height={150} format={(v) => money(v)} name="Result" {...(vs && vs.ghost.some((v) => v !== null) ? { ghost: vs.ghost, ghostName: 'Plan' } : {})} />
           : <span className="small muted">No flights flown yet.</span>}
       </div>
       {cmp && <div className="small nw-acmi"><TrendingUp className="sc-ico-s accent" /><span>{cmp}</span></div>}
@@ -132,6 +148,24 @@ function rotActions(g: GameState, r: Route, rot: Rotation) {
   };
 }
 
+
+/** v0.26 a rotation not on its series' chosen aircraft: an icon (why), business seats short, the reason behind "?". */
+function OffTailBadge({ o }: { o: OffTail }) {
+  const Icon = OFF_ICON[o.code];
+  return (
+    <span className="nw-offtail row gap-4 nowrap">
+      <span className={`nw-offtail-ico ${o.jShort ? 'bad' : 'warn'}`} aria-label={`Not on ${o.reg}`}><Icon />{o.jShort ? <b className="tiny num">{o.jShort}J</b> : null}</span>
+      <Help title={`Not on ${o.reg}`}>
+        <p>{o.why}</p>
+        {o.jShort ? <p>{o.jShort} business passenger{o.jShort === 1 ? '' : 's'} would fly economy: each is refunded part of the fare (EU261 Art. 10) and given a voucher.</p> : null}
+        {o.code === 'kept'
+          ? <p>Choose {o.reg} for the series again (Change) to send it back.</p>
+          : <p>It goes back to {o.reg} as soon as {o.reg} is free for it (48 h or more before departure; a sub-charter a week or more before, or 48 h when it has no business cabin).</p>}
+      </Help>
+    </span>
+  );
+}
+
 function TimetableTab({ g, r }: { g: GameState; r: Route }) {
   const m = marketOf(r);
   const [edit, setEdit] = useState<string | 'new' | null>(null);
@@ -147,7 +181,27 @@ function TimetableTab({ g, r }: { g: GameState; r: Route }) {
             <div key={s.id} className="nw-series">
               <div className="col grow">
                 <b className="small">{seriesWords(s)} · {hhmm(s.out)} local{s.nights ? `, ${s.nights} night${s.nights > 1 ? 's' : ''}` : ', same day'}</b>
-                <span className="tiny muted">{seriesAircraft(g, s)} · {s.roll ? `from ${fmtDayRel(s.from, g.now)}, no end date` : fmtDayRange(s.from, s.to)}{s.tail ? ` · ${g.fleet[s.tail]?.reg ?? s.tail}` : ''}</span>
+                <span className="tiny muted row gap-6" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span>{seriesAircraft(g, s)} · {s.roll ? `from ${fmtDayRel(s.from, g.now)}, no end date` : fmtDayRange(s.from, s.to)}{s.tail ? ` · ${g.fleet[s.tail]?.reg ?? s.tail}` : ''}</span>
+                  {s.tail && (() => {
+                    // v0.26 how many of the next rotations fly on another aircraft than the one chosen, and why.
+                    const offs = upcoming(r, g.now).filter((x) => x.seriesId === s.id).slice(0, 30).map((x) => offTail(g, r, x)).filter((x): x is OffTail => !!x);
+                    if (!offs.length) return null;
+                    const reg = g.fleet[s.tail]?.reg ?? s.tail;
+                    const by = new Map<string, number>();
+                    for (const o of offs) by.set(o.why.replace(/ \(.*\)\.$/, '.'), (by.get(o.why.replace(/ \(.*\)\.$/, '.')) ?? 0) + 1);
+                    return (
+                      <span className="row gap-4 nowrap warn" style={{ alignItems: 'center' }}>
+                        <Shuffle className="sc-ico-s" /> <b className="num">{offs.length}</b>
+                        <Help title={`${offs.length} of the next 30 not on ${reg}`}>
+                          <p>{reg} is the first choice for this series. These fly on another aircraft or a sub-charter because {reg} cannot:</p>
+                          <ul>{[...by].map(([w, n]) => <li key={w}>{n} × {w}</li>)}</ul>
+                          <p>Each goes back to {reg} as soon as it is free for it. The icon on each rotation below says why.</p>
+                        </Help>
+                      </span>
+                    );
+                  })()}
+                </span>
               </div>
               <button className="btn btn-sm" onClick={() => setEdit(s.id)} aria-label="Change this series"><Pencil /> Change</button>
             </div>
@@ -170,11 +224,15 @@ function TimetableTab({ g, r }: { g: GameState; r: Route }) {
           const ac = rot.aircraftId ? g.fleet[rot.aircraftId] : undefined;
           const rival = rot.operatedBy ? g.rivals.find((x) => x.id === rot.operatedBy)?.name : undefined;
           const l = rotationLoad(rot);
+          const off = offTail(g, r, rot);
           return (
             <div key={rot.id} className="nw-rotrow">
               <div className="col grow nw-rotrow-main">
                 <span className="small"><b>{depWords(rot.dep, m?.from ?? g.company.homeBase)}</b></span>
-                <span className="tiny muted ellipsis">{chainOf(rot)} · {rival ? `operated by ${rival}` : ac ? `${ac.reg} · ${ac.cabin.label}` : 'aircraft picked nearer the day'} · booked {seatsLine(l)}</span>
+                <span className="tiny muted row gap-6" style={{ alignItems: 'center', minWidth: 0 }}>
+                  <span className="ellipsis">{chainOf(rot)} · {rival ? `operated by ${rival}` : ac ? `${ac.reg} · ${ac.cabin.label}` : 'aircraft picked nearer the day'} · booked {seatsLine(l)}</span>
+                  {off && <OffTailBadge o={off} />}
+                </span>
               </div>
               <div className="nw-rotrow-act">
                 <button className="btn btn-sm btn-icon" onClick={a.move} aria-label="Move earlier or later" title="Move earlier or later"><CalendarClock /></button>
@@ -203,6 +261,11 @@ function SalesTab({ g, r }: { g: GameState; r: Route }) {
   return (
     <div className="col gap-14">
       {!own && <div className="small muted">{modelLabel(g, r)}: the partner sets the fares and sells the seats. We are paid per block hour, plus a share above 70 % full.</div>}
+      {/* v0.25 a rival's fare cut and when it ends. */}
+      {own && m && r.rivalCut && r.rivalCut.until > g.now && (() => {
+        const rv = rivalOf(m);
+        return <div className="note warn small">{rv.who} {rv.plural ? 'have' : 'has'} fares {Math.round(r.rivalCut.x * 100)} % lower{rv.via ? ` via ${rv.via}` : ''} until {fmtDay(r.rivalCut.until)}: fewer travellers book with us until then.</div>;
+      })()}
       {own && (
         <div className="nw-setgrid">
           {/* v0.23.1 the cabin: business and economy, or economy only (the comparison before the change). */}
@@ -326,13 +389,20 @@ export function RoutePage({ routeId, tab: tab0 }: { routeId: string; tab?: Tab }
         </div>
         {/* v0.24.1 suspend, wind down, close, resume: each opens its confirm with the money. */}
         {r.suspended && r.status === 'suspended' && !r.closing && <div className="small warn">Suspended since {fmtDay(r.suspended.at)} · slots kept until {fmtDay(r.suspended.slotsUntil)}</div>}
-        <RouteActionButtons r={r} back={{ kind: 'route', routeId: r.id, tab }} />
-        <Seg<Tab> value={tab} onChange={setTab} options={[
-          { value: 'overview', label: <><BarChart3 className="sc-ico-s" /> Overview</> },
-          { value: 'timetable', label: <><CalendarClock className="sc-ico-s" /> Timetable</> },
-          { value: 'sales', label: <><Ticket className="sc-ico-s" /> Sales</> },
-          { value: 'costs', label: <><Fuel className="sc-ico-s" /> Costs</> },
-        ]} />
+        {/* v0.25 r2: the tabs and the route's actions share one row (on iPhone the actions show icons only). */}
+        <div className="row between wrap gap-8 nw-route-bar">
+          <Seg<Tab> value={tab} onChange={setTab} options={[
+            { value: 'overview', label: <><BarChart3 className="sc-ico-s" /> Overview</> },
+            { value: 'timetable', label: <><CalendarClock className="sc-ico-s" /> Timetable</> },
+            { value: 'sales', label: <><Ticket className="sc-ico-s" /> Sales</> },
+            { value: 'costs', label: <><Fuel className="sc-ico-s" /> Costs</> },
+          ]} />
+          <div className="row wrap gap-6 nw-route-acts">
+            {/* v0.26 every change to a live route in one sheet, with its forecast. */}
+            {net.editable(r) && <button className="btn btn-sm btn-primary" onClick={() => store.openModal({ kind: 'routeEdit', routeId: r.id, back: { kind: 'route', routeId: r.id, tab } })} aria-label="Edit route" title="Edit route"><Pencil /> <span className="nw-life-word">Edit route</span></button>}
+            <RouteActionButtons r={r} back={{ kind: 'route', routeId: r.id, tab }} />
+          </div>
+        </div>
         {tab === 'overview' && <Overview g={g} r={r} />}
         {tab === 'timetable' && <TimetableTab g={g} r={r} />}
         {tab === 'sales' && <SalesTab g={g} r={r} />}

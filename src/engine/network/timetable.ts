@@ -7,7 +7,7 @@ import { AIRPORT_BY_CODE } from '../../data/airports';
 import { BAL } from '../core/balance';
 import { inCurfew } from '../core/curfew';
 import { addFlight, liveFlightsOf, nextId, removeFlights, retimeFlight, touchFlights } from '../core/entities';
-import { accrue, cashOnly, post } from '../core/ledger';
+import { cashOnly, post } from '../core/ledger';
 import { maxSectorNm, typeOf } from '../core/perf';
 import { distanceNm } from '../core/geo';
 import { schedule } from '../core/queue';
@@ -22,6 +22,7 @@ import { bumpRoute } from './reputation';
 import { pnlOf } from './revenue';
 import { pushRouteNote } from './notes';
 import { setRouteCabin } from './cabin';
+import { chosenTails, reclaimTail, refundSub } from './tail';
 import type { Rotation, Route, RouteSeries, SectorLoad } from './types';
 
 const HORIZON = () => BAL.v019.ops.horizonDays * DAY;
@@ -196,7 +197,24 @@ export function candidates(g: GameState, route: Route, rot: Rotation, sameTypeOn
     return freeBetween(g, ac.id, a, b);
   });
   const rank = (id: string) => (id === s.tail ? 0 : g.fleet[id].typeId === s.typeId ? (g.fleet[id].cabin.layout === s.layout ? 1 : 2) : 3);
-  return ok.sort((x, y) => rank(x.id) - rank(y.id) || use(x.id) - use(y.id) || (x.id < y.id ? -1 : 1)).map((x) => x.id);
+  // v0.26 after the chosen aircraft: one that seats what was sold (business seats for the business passengers, then
+  // enough seats in all), then one no other series chose (another route's chosen aircraft is its first choice).
+  const needJ = Math.max(0, ...rot.sectors.map((x) => x.bookedJ));
+  const need = Math.max(0, ...rot.sectors.map((x) => x.bookedJ + x.bookedY));
+  const fit = (id: string) => {
+    const c = g.fleet[id].cabin;
+    return (c.j + c.w < needJ ? 1 : 0) + (c.total < need ? 2 : 0);
+  };
+  const others = chosenTails(g, s);
+  const theirs = (id: string) => (id !== s.tail && others.has(id) ? 1 : 0);
+  const key = (id: string) => [id === s.tail ? 0 : 1, fit(id), theirs(id), rank(id), use(id)];
+  const cmp = (x: string, y: string) => {
+    const kx = key(x);
+    const ky = key(y);
+    for (let i = 0; i < kx.length; i++) if (kx[i] !== ky[i]) return kx[i] - ky[i];
+    return x < y ? -1 : 1;
+  };
+  return ok.map((x) => x.id).sort(cmp);
 }
 
 /** Creates a rotation's flights on an aircraft (and the positioning to and from it). */
@@ -237,6 +255,8 @@ export function materialise(g: GameState, route: Route): void {
   if (route.status !== 'onSale' && route.status !== 'operating' && route.status !== 'suspended') return;
   fileRotations(g, route);
   const O = BAL.v019.ops;
+  // v0.26 rotations back on the series' chosen aircraft wherever it is free for them again.
+  reclaimTail(g, route);
   const touched = new Set<string>();
   for (const rot of route.rotations) {
     if (rot.status !== 'planned' || rot.dep > g.now + O.materialiseDays * DAY || rot.dep <= g.now + 60) continue;
@@ -261,7 +281,7 @@ export function subcharterRotation(g: GameState, route: Route, rot: Rotation, ri
   const m = marketOfRoute(route);
   const s = route.series.find((x) => x.id === rot.seriesId) ?? route.series[0];
   if (!m || !s || rot.status !== 'planned') return 0;
-  const rv = rivalId ?? subRival(g, s.typeId);
+  const rv = rivalId ?? subRival(g, s.typeId, jSold(route, rot));
   if (!rv) return 0;
   const c = routeContract(g, route);
   const times = rotationTimes(m, s, rot.dep);
@@ -298,12 +318,24 @@ function reqArr(g: GameState, f: Flight): void {
   schedule(g, f.sta, 'flight.arr', f.id, f.ev);
 }
 
-/** The rival that sub-charters a type (cheapest with that body), or undefined. */
-export function subRival(g: GameState, typeId: string): string | undefined {
+/**
+ * The rival that sub-charters a type (cheapest with that body), or undefined. v0.26 (route aircraft, open item) with
+ * business seats sold (`needJ`) on a narrowbody: an operator that flies one with a business cabin first (a premium
+ * ACMI such as KlasJet; tail.ts subCapJ), so the passengers keep the cabin they bought; the cheapest when none.
+ */
+export function subRival(g: GameState, typeId: string, needJ = false): string | undefined {
   const body = typeOf(typeId)?.body;
-  const list = g.rivals.filter((r) => r.fleet.some((x) => typeOf(x.typeId)?.body === body));
-  return list.sort((a, b) => a.priceFactor - b.priceFactor || (a.id < b.id ? -1 : 1))[0]?.id;
+  const list = g.rivals.filter((r) => r.status !== 'ceased' && r.fleet.some((x) => typeOf(x.typeId)?.body === body));
+  const order = (a: (typeof list)[number], b: (typeof list)[number]) => a.priceFactor - b.priceFactor || (a.id < b.id ? -1 : 1);
+  const withJ = needJ && body !== 'wide' ? list.filter((r) => r.personality === 'premium').sort(order)[0] : undefined;
+  return withJ?.id ?? list.sort(order)[0]?.id;
 }
+
+/** v0.26 business seats are sold on the rotation (its series is two-class): a sub-charter should have a business cabin. */
+export const jSold = (route: Route, rot: Rotation): boolean => {
+  const s = route.series.find((x) => x.id === rot.seriesId) ?? route.series[0];
+  return !!s && s.layout !== 'all-economy' && rot.sectors.some((x) => x.bookedJ > 0);
+};
 
 /** §H.4 a rival's price for a rotation: its wet rate × block hours, +20 % inside 14 days, +40 % inside 3 (USD). */
 export function subCost(g: GameState, typeId: string, blockMin: number, dep: Minute): number {
@@ -327,6 +359,8 @@ export interface MoveQuote {
   repDelta: number;
   pax: number;
   notes: string[];
+  /** v0.26 a sub-chartered departure moved: the operator's change fee (USD). */
+  subFee?: number;
 }
 
 /** The notice band of a departure: 0 (≥ 14 days), 1 (7–13), 2 (2–6), 3 (< 48 h). */
@@ -347,7 +381,10 @@ export function quoteMoveRotation(g: GameState, rotId: string, deltaMin: number)
   const dep = rot.dep + deltaMin;
   const pax = bookedOf(rot);
   if (rot.status !== 'planned' && rot.status !== 'flights') return { ...none, dep, pax, why: 'It has flown or been cancelled.' };
-  if (rot.operatedBy) return { ...none, dep, pax, why: 'Another operator flies it: it keeps its times.' };
+  const P = BAL.v019.pax.change;
+  // v0.26 a small retime (up to an hour): a sub-charter moves too, for the operator's change fee; not inside 48 h.
+  const small = Math.abs(deltaMin) <= P.smallMin;
+  if (rot.operatedBy && !(small && noticeBand(g, Math.min(rot.dep, dep)) < 3)) return { ...none, dep, pax, why: 'Another operator flies it: it keeps its times.' };
   const times = rotationSchedule(g, route, rot);
   if (times[0].std <= g.now + 60 || g.flights[rot.sectors[0].flightId ?? '']?.status === 'enroute') return { ...none, dep, pax, why: 'It is about to leave or has left.' };
   if (dep <= g.now + 120) return { ...none, dep, pax, why: 'Too soon: at least 2 hours from now.' };
@@ -375,17 +412,18 @@ export function quoteMoveRotation(g: GameState, rotId: string, deltaMin: number)
     }
   }
   const band = noticeBand(g, Math.min(rot.dep, dep));
-  const P = BAL.v019.pax.change;
-  const cost = Math.round(pax * P.move[band]);
-  const repDelta = P.rep[band];
+  const cost = Math.round(pax * (small ? P.smallMove[band] : P.move[band]));
+  const repDelta = small ? P.smallRep[band] : P.rep[band];
+  const subFee = rot.operatedBy ? Math.round(rot.sectors.reduce((a, s) => a + (s.accrued || s.voided ? 0 : s.subCost ?? 0), 0) * P.subMoveFee[band]) : 0;
   if (Math.abs(deltaMin) > BAL.v019.ops.slotFreeMin && route.model === 'own') notes.push(`More than an hour from the held slot: ${AIRPORT_BY_CODE[rot.sectors[0]?.from ?? '']?.city ?? 'the airport'} gives a new slot for it.`);
-  if (pax) notes.push(`${pax} booked passenger${pax === 1 ? '' : 's'} told and rebooked${band ? ' at short notice' : ''}.`);
+  if (pax) notes.push(small ? `${pax} booked passenger${pax === 1 ? '' : 's'} told of the new time.` : `${pax} booked passenger${pax === 1 ? '' : 's'} told and rebooked${band ? ' at short notice' : ''}.`);
+  if (rot.operatedBy) notes.push(`${rot.operatedBy} flies it at the new time${subFee ? ` (change fee ${usd(subFee)})` : ''}.`);
   if (acId) notes.push('The crew are re-planned for the new times.');
-  return { ok: true, dep, cost, repDelta, pax, notes };
+  return { ok: true, dep, cost, repDelta, pax, notes, ...(subFee ? { subFee } : {}) };
 }
 
 /** §D.4 moves a whole rotation (all its sectors). False when refused. */
-export function moveRotation(g: GameState, rotId: string, deltaMin: number): boolean {
+export function moveRotation(g: GameState, rotId: string, deltaMin: number, opt: { rep?: (d: number) => void } = {}): boolean {
   const q = quoteMoveRotation(g, rotId, deltaMin);
   if (!q.ok || !deltaMin) return false;
   const { route, rot } = findRotation(g, rotId)!;
@@ -401,7 +439,10 @@ export function moveRotation(g: GameState, rotId: string, deltaMin: number): boo
     post(g, 'paxComp', -q.cost);
     pnlOf(route, g.now).direct += q.cost;
   }
-  if (q.repDelta) bumpRoute(g, route.id, q.repDelta, 'A flight moved at short notice');
+  if (q.subFee) post(g, 'subcharter', -q.subFee);
+  // (A timetable change moving many departures takes its reputation once: setSeries' reconcile collects it.)
+  if (opt.rep) opt.rep(q.repDelta);
+  else if (q.repDelta) bumpRoute(g, route.id, q.repDelta, 'A flight moved at short notice');
   g.network!.stats.moves++;
   route.rotations.sort((a, b) => a.dep - b.dep);
   if (rot.aircraftId) {
@@ -469,17 +510,7 @@ export function cancelRotation(g: GameState, rotId: string, why = 'Cancelled by 
   }
   // Final debug round: another operator was to fly it: its price comes back less its fee (cash), and the statement ends
   // with the fee alone (a price not yet booked, subPre, books only the fee; one already booked is credited back).
-  if (rot.operatedBy) {
-    const share = BAL.v019.pax.change.subCancelFee[band] ?? 1;
-    for (const s of rot.sectors) {
-      if (s.accrued || s.voided || !s.subCost) continue;
-      const fee = Math.round(s.subCost * share);
-      cashOnly(g, s.subCost - fee);
-      accrue(g, 'subcharter', s.subCost - (s.subPre ?? 0) - fee);
-      delete s.subPre;
-      s.subCost = 0;
-    }
-  }
+  if (rot.operatedBy) refundSub(g, rot);
   const P = BAL.v019.pax.change;
   rot.reprotect = { ours: 0, rival: Math.round(q.pax * P.reprotect[band]), refunded: q.pax - Math.round(q.pax * P.reprotect[band]) };
   const ids = rot.sectors.map((s) => s.flightId).filter((x): x is string => !!x && g.flights[x]?.status === 'scheduled');
@@ -511,6 +542,31 @@ export function findRotation(g: GameState, rotId: string): { route: Route; rot: 
  * moves them (the small move cost), a day no longer flown cancels them (refunds); new dates are added. Null when done.
  */
 export function setSeries(g: GameState, routeId: string, series: RouteSeries): string | null {
+  const why = seriesProblem(g, routeId, series);
+  if (why) return why;
+  const route = g.network!.routes[routeId];
+  const s: RouteSeries = { ...series, id: series.id || nextId(g, 'se') };
+  const i = route.series.findIndex((x) => x.id === s.id);
+  const old = i >= 0 ? route.series[i] : undefined;
+  if (i >= 0) route.series[i] = s;
+  else route.series.push(s);
+  if (old) reconcile(g, route, old, s);
+  fileRotations(g, route);
+  // v0.23.1 a cabin with or without business: the whole route's departures on sale follow (cabin.ts: seats re-filed,
+  // business passengers moved to economy now with their refund).
+  if (old && (old.layout === 'all-economy') !== (s.layout === 'all-economy')) setRouteCabin(g, route.id, s.layout === 'all-economy' ? 'all-economy' : 'two-class');
+  // v0.26 an aircraft chosen (or changed): its rotations already planned on another go to it where it is free.
+  if (s.tail) {
+    // The player saved the series with its aircraft: rotations moved by hand earlier follow that choice again.
+    for (const r of route.rotations) if (r.seriesId === s.id) delete r.kept;
+    reclaimTail(g, route);
+  }
+  touchNet(g);
+  return null;
+}
+
+/** v0.26 why setSeries would refuse a series (pure; null: it would take it). The route edit sheet checks its draft with it. */
+export function seriesProblem(g: GameState, routeId: string, series: RouteSeries): string | null {
   const route = g.network?.routes[routeId];
   if (!route) return 'This route no longer exists.';
   const m = marketOfRoute(route);
@@ -526,18 +582,7 @@ export function setSeries(g: GameState, routeId: string, series: RouteSeries): s
     if (inCurfew(x.to, x.sta, false)) return `It would land at ${x.to} at ${fmtTime(x.sta, x.to)} local, in its night closure.`;
   }
   const rangeOk = sample.every((x) => blockOk(series.typeId, x.from, x.to));
-  if (!rangeOk) return `A ${typeOf(series.typeId)!.short} can't fly one of these sectors.`;
-  const s: RouteSeries = { ...series, id: series.id || nextId(g, 'se') };
-  const i = route.series.findIndex((x) => x.id === s.id);
-  const old = i >= 0 ? route.series[i] : undefined;
-  if (i >= 0) route.series[i] = s;
-  else route.series.push(s);
-  if (old) reconcile(g, route, old, s);
-  fileRotations(g, route);
-  // v0.23.1 a cabin with or without business: the whole route's departures on sale follow (cabin.ts: seats re-filed,
-  // business passengers moved to economy now with their refund).
-  if (old && (old.layout === 'all-economy') !== (s.layout === 'all-economy')) setRouteCabin(g, route.id, s.layout === 'all-economy' ? 'all-economy' : 'two-class');
-  touchNet(g);
+  if (!rangeOk) return `${/^[AEIOU]/i.test(typeOf(series.typeId)!.short) ? 'An' : 'A'} ${typeOf(series.typeId)!.short} can't fly one of these sectors.`;
   return null;
 }
 
@@ -548,11 +593,22 @@ function blockOk(typeId: string, from: string, to: string): boolean {
 /** After a series changed: rotations on sale move to the new time (or are cancelled when their day is gone). */
 function reconcile(g: GameState, route: Route, old: RouteSeries, s: RouteSeries): void {
   const dates = new Set(seriesDates(g, route, s));
+  // v0.26 one change of the timetable: the route's name takes the worst of its moves once, not once a departure
+  // (LIS–CMN: 300 departures moved 15 minutes took its reputation from 4.6 to 0).
+  let rep = 0;
+  const noteRep = (d: number) => { rep = Math.min(rep, d); };
   for (const rot of [...route.rotations]) {
-    if (rot.seriesId !== old.id || (rot.status !== 'planned' && rot.status !== 'flights') || rot.dep <= g.now + 120) continue;
+    if (rot.seriesId !== old.id || rot.dep <= g.now + 120) continue;
     const m = marketOfRoute(route)!;
     const moved = localToUtc(m.from, rot.dep - (rot.moved ?? 0) + 12 * 60 - (old.out - s.out), s.out);
     const target = [...dates].find((d) => Math.abs(d - moved) < DAY / 2);
+    // v0.26 a departure cancelled earlier stays cancelled at the new time: it stands for its date (fileRotations' moved
+    // check), so a retime does not put it back on sale empty.
+    if (rot.status === 'cancelled') {
+      if (target !== undefined && target !== rot.dep) rot.moved = rot.dep - target;
+      continue;
+    }
+    if (rot.status !== 'planned' && rot.status !== 'flights') continue;
     if (target === undefined) {
       if (!rot.sectors.some((x) => x.bookedJ + x.bookedY)) {
         // Nothing booked: it just goes.
@@ -562,8 +618,23 @@ function reconcile(g: GameState, route: Route, old: RouteSeries, s: RouteSeries)
       } else cancelRotation(g, rot.id, 'Timetable changed');
       continue;
     }
-    const delta = target - rot.dep;
-    if (delta && !moveRotation(g, rot.id, delta)) cancelRotation(g, rot.id, 'Timetable changed');
+    // v0.26 a departure the player moved by hand keeps its own offset from the series time (LIS–CMN: one moved 10 h 45
+    // was put back to the series time and, clashing there, cancelled with its 179 passengers, for a 15-minute retime).
+    const own = rot.moved ?? 0;
+    const delta = target + own - rot.dep;
+    if (delta && moveRotation(g, rot.id, delta, { rep: noteRep })) {
+      // (The filing date is now the target: the offset stays the player's own.)
+      if (own) rot.moved = own;
+      else delete rot.moved;
+    } else if (delta) {
+      // v0.26 a sub-charter that cannot move (inside 48 h) keeps its old time rather than being cancelled for it.
+      // (It stands for the new date: no second departure is filed beside it, fileRotations' moved check.)
+      if (rot.operatedBy && Math.abs(delta) <= BAL.v019.pax.change.smallMin) {
+        rot.moved = own - delta;
+        continue;
+      }
+      cancelRotation(g, rot.id, 'Timetable changed');
+    }
     // Its seats follow the new type and cabin when it has no flights yet.
     if (rot.status === 'planned') {
       const cab = cabinFor(s.typeId, s.layout);
@@ -575,6 +646,7 @@ function reconcile(g: GameState, route: Route, old: RouteSeries, s: RouteSeries)
   }
   // Dates already covered by a moved rotation are not filed twice.
   void dates;
+  if (rep) bumpRoute(g, route.id, rep, 'Timetable changed at short notice');
 }
 
 /** Ends a series from a date (its rotations after it are cancelled, refunds paid). Null when done. */

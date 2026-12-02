@@ -1,6 +1,7 @@
 // Legality of a crew member on a pairing: status, rating, location (tickets planned in time), then the FTL
 // timeline (rest, FDP, cumulative windows, recovery). Shared by checkAssignment and the auto-roster.
 
+import { airportQualified, catCCity, catCOfDuties, needsAirportQual } from './airportQual';
 import { BAL } from '../core/balance';
 import { typeOf } from '../core/perf';
 import { DAY, fmtDay } from '../core/time';
@@ -100,9 +101,18 @@ function merge(a: Seg[], b: Seg[]): Seg[] {
   return out;
 }
 
-function statusIssues(c: CrewMember, from: number, to: number, family: string, duties: Duty[]): LegalityIssue[] {
+function statusIssues(g: GameState, c: CrewMember, from: number, to: number, family: string, duties: Duty[]): LegalityIssue[] {
   const out: LegalityIssue[] = [];
   if (!c.ratings.includes(family as never)) out.push({ code: 'rating', level: 'illegal', text: `Not rated on ${family}`, dutyId: duties[0].id });
+  // v0.26 a Category C airport: the captain holds its qualification (AMC1 ORO.FC.105(c)).
+  if (needsAirportQual(c)) {
+    for (const code of catCOfDuties(g, duties)) {
+      if (airportQualified(c, code)) continue;
+      const d = duties.find((x) => x.flightIds.some((id) => g.flights[id]?.from === code || g.flights[id]?.to === code)) ?? duties[0];
+      out.push({ code: 'rating', level: 'illegal', text: `Not qualified for ${catCCity(code)} (Category C airport)`, dutyId: d.id });
+      break;
+    }
+  }
   for (const b of c.blocks ?? []) {
     if (b.from < to && b.to > from) {
       // On the first duty the block touches (the earlier ones can still be flown). v0.9 round 5: a block between
@@ -292,7 +302,12 @@ function planOne(g: GameState, c: CrewMember, p: Pairing, base: Seg[], existing:
     if (booked) out = booked;
     else if (loc !== dep) {
       // From where they will be, once their rest after earlier work is over (crew away from base included).
-      const o = outTicket(g, p, first, loc, readyAt(c, base, first.report, g.now));
+      // v0.25 after a duty still to fly, the ticket out leaves READY_MARGIN after the rest when a departure allows (a few
+      // minutes late on that duty no longer leaves the crew short of rest for the ticket: hunter save m42, V7892).
+      const ready = readyAt(c, base, first.report, g.now);
+      const late = readyAt(c, base, first.report, g.now, READY_MARGIN);
+      let o = outTicket(g, p, first, loc, late);
+      if (late !== ready && o.why) o = outTicket(g, p, first, loc, ready);
       out = o.plan;
       if (o.why) issues.push({ code: 'location', level: 'illegal', text: o.why, dutyId: first.id });
     }
@@ -434,7 +449,7 @@ function planOne(g: GameState, c: CrewMember, p: Pairing, base: Seg[], existing:
   }
   const other = otherTrip(g, c, p, segs[0].start, segs[segs.length - 1].end, existing, leaving, also, guest, segs);
   if (other) issues.push({ code: 'overlap', level: 'illegal', text: `On another ${other.tour ? 'tour' : 'trip'} until ${fmtDay(other.end)}`, dutyId: first.id });
-  issues.push(...statusIssues(c, segs[0].start, segs[segs.length - 1].end, typeOf(typeIdOf(g, p)).family, duties));
+  issues.push(...statusIssues(g, c, segs[0].start, segs[segs.length - 1].end, typeOf(typeIdOf(g, p)).family, duties));
   // v0.9 new work on a planned day off (UPDATE-0.9.md §R.3): the roster never takes one; a player change confirms it.
   // A tour (deployment) or a trip of several days moves the days off it lands on to free days later in the month (the
   // planner's own re-plan, crew/dayPlan.ts takeOffDays: no morale): legal when the month keeps its count. A day trip
@@ -582,17 +597,21 @@ function prebooked(g: GameState, d: Duty, crewId: string): TicketPlan | null {
  * When crew c can check in for new work before t: the end of the rest after their last logged duty and after
  * their planned work ending by t (the rest evalSegs asks for after each seg).
  */
-export function readyAt(c: CrewMember, segs: Seg[], t: Minute, now = -Infinity): Minute {
+export function readyAt(c: CrewMember, segs: Seg[], t: Minute, now = -Infinity, margin = 0): Minute {
   let ready = c.restUntil;
   for (const s of segs) {
     if (s.end > t) break;
     // v0.9 standby not over yet gives way to the work being planned (rules.ts standbyView): a window running now
     // is a call-out (no rest before the duty), one not started is replaced.
     if (s.kind === 'sby' && s.end > now) continue;
-    if (s.kind !== 'log') ready = Math.max(ready, s.end + s.rest);
+    // (v0.25 `margin`: added after a duty not flown yet, whose release can still run late.)
+    if (s.kind !== 'log') ready = Math.max(ready, s.end + s.rest + (s.kind === 'duty' && s.end > now ? margin : 0));
   }
   return ready;
 }
+
+/** v0.25 minutes over the minimum rest a ticket out keeps after a duty still to fly, when a departure allows. */
+export const READY_MARGIN = 30;
 
 /** Where the crew's next planned work within 3 days after t starts ('' when none or unknown). */
 /**

@@ -13,11 +13,12 @@ import type { Flight, GameState, Ref } from '../../../engine/core/types';
 import { commercialFlightsBetween, commercialProgress, type CommercialFlight, type FlightType, flightType } from '../../../engine/ops';
 import { registerCaptureCanvas } from '../../bugShot';
 import { liveMinute, store } from '../../store';
+import { cssRect } from '../../device';
 import type { Theme } from '../../theme';
 import { isTouch } from '../../useMedia';
 import { airlineType } from '../airlineTypes';
 import { HIT_R } from '../LiveLayers';
-import { groupCommercial, HIT_ROUTE, type LegArc, nearestLine, pickNearest, placeLabels, regMark, type SlipArc, standOffsets, TYPE_STROKE, type LabelBox } from '../mapLogic';
+import { groupCommercial, HIT_ROUTE, type LegArc, nearestLine, pickNearest, placeLabels, regMark, type SlipArc, stackStands, standOffsets, TYPE_STROKE, type LabelBox } from '../mapLogic';
 import { contrailWindow } from '../spotter';
 import { loadMapData, worldGeo } from '../mapData';
 import { silColour } from '../silhouettes';
@@ -166,6 +167,8 @@ export default function Globe(props: GlobeProps) {
   /** The loop's hooks for the buttons and the props effects. */
   const api = useRef<{ marks: (list: MarkEl[]) => void; kick: () => void; zoom: (f: number) => void; home: () => void; propsChanged: () => void } | null>(null);
   const marksRef = useRef<SVGSVGElement>(null);
+  // v0.25 the last marks list React drew: the layout effect runs before the mount effect sets api, so mount reads it.
+  const marksListRef = useRef<MarkEl[]>([]);
   const [fail, setFail] = useState<Error | null>(null);
   if (fail) throw fail;
 
@@ -303,7 +306,7 @@ export default function Globe(props: GlobeProps) {
     /** v0.24.1 the route lines' tracks (taps), and their screen points for the camera they were worked out for. */
     let routeTracks: { id: string; routes: string[]; pts: [number, number][] }[] = [];
     let routeScreen: { cv: CamView | null; lines: { id: string; pts: ([number, number] | null)[] }[] } = { cv: null, lines: [] };
-    let marks: MarkEl[] = [];
+    let marks: MarkEl[] = marksListRef.current;
     const markScreen = new Map<string, { x: number; y: number }>();
 
     const dropArc = (a: ArcObj) => {
@@ -582,9 +585,22 @@ export default function Globe(props: GlobeProps) {
       const byAp = new Map<string, GlobeAc[]>();
       for (const a of fleetNow) if (!a.airborne && a.at) byAp.set(a.at, [...(byAp.get(a.at) ?? []), a]);
       const stand = new Map<string, [number, number]>();
+      // v0.25 r2 zoomed out, a big block folds into one aircraft with a count under it (as on the flat map).
+      const stackTop = new Map<string, number>();
+      const stackHid = new Set<string>();
       for (const list of byAp.values()) {
-        const offs = standOffsets(list.map((a) => ({ w: Math.max(dimM(a.typeId) * pxPerM * 1.0, 26), h: dimM(a.typeId) * pxPerM })), 14);
-        list.forEach((a, i) => stand.set(a.id, offs[i]));
+        const sizes = list.map((a) => ({ w: Math.max(dimM(a.typeId) * pxPerM * 1.0, 26), h: dimM(a.typeId) * pxPerM }));
+        const offs = standOffsets(sizes, 14);
+        // The globe is a unit sphere: world units per px × the Earth's radius = ground km per px.
+        if (stackStands(list.length, Math.max(...offs.map((o, i) => o[0] + sizes[i].w / 2)), wpp * 6371)) {
+          const i = Math.max(0, list.findIndex((a) => a.id === selAc));
+          const o = standOffsets([sizes[i]], 14)[0];
+          list.forEach((a, j) => {
+            stand.set(a.id, o);
+            if (j !== i) stackHid.add(a.id);
+          });
+          stackTop.set(list[i].id, list.length);
+        } else list.forEach((a, i) => stand.set(a.id, offs[i]));
       }
       // The camera's screen axes in the world (shadows fall down and right on screen).
       const crt = cv.right;
@@ -605,8 +621,12 @@ export default function Globe(props: GlobeProps) {
           o = newAc(a.typeId, silColour(a.typeId), label);
           acs.set(a.id, o);
         }
-        const mark = regMark(ac.reg, game.company.regPrefix);
+        const n = stackTop.get(a.id);
+        const mark = n ? `×${n}` : regMark(ac.reg, game.company.regPrefix);
         if (o.label.textContent !== mark) o.label.textContent = mark;
+        // Folded under the one shown: not drawn, not tappable, no label.
+        const hid = stackHid.has(a.id);
+        if (o.group.visible === hid) o.group.visible = !hid;
         // Its track: flown solid, still to fly dashed; v0.18 lifted off the ground, the aircraft riding it.
         let arc: ArcObj | undefined;
         if (a.airborne) {
@@ -635,8 +655,9 @@ export default function Globe(props: GlobeProps) {
           tr = !!win && t >= win[0] && t < win[1];
         }
         o.trail.visible = tr;
+        if (hid) o.shadow.visible = false;
         const rPx = (o.dim * pxPerM) / 2;
-        if (q) {
+        if (q && !hid) {
           acScreen.set(a.id, { x: q.x, y: q.y, r: rPx });
           const fs = touch ? 11 : 10;
           boxes.push({ id: a.id, x: q.x, y: q.y + rPx + 8, w: mark.length * fs * 0.62 + 4, h: fs + 2, el: o.label, x0: q.x, y0: q.y + rPx + 3 });
@@ -1105,12 +1126,31 @@ export default function Globe(props: GlobeProps) {
           if (at) {
             const centre: [number, number] = [orbit.lon, orbit.lat];
             const horizon = (Math.acos(1 / orbit.dist) * 180) / Math.PI;
-            if (angleBetween(centre, at) > horizon * 0.55) flyTo({ ...aimAt(at, orbit.dist, h, p.panelOpen ? PANEL_W / 2 : 0), dist: orbit.dist });
+            // v0.25 (iPhone) also when it sits under the zoom buttons or the panel, measured on the page (the panel is
+            // narrower than PANEL_W on a phone, and the buttons move beside it): it lands in the middle of what is free.
+            const right = freeRight();
+            const v = vecOf(at[0], at[1], R_AP);
+            const q = facing(v, cv.pos, LABEL_COS) ? projectView(v, cv, w, h) : null;
+            const covered = !!q && q.x > right;
+            const shift = right < w - 1 ? (w - right) / 2 : p.panelOpen ? PANEL_W / 2 : 0;
+            if (angleBetween(centre, at) > horizon * 0.55 || covered) flyTo({ ...aimAt(at, orbit.dist, h, shift), dist: orbit.dist });
           }
         }
         dirty = true;
         kick();
       },
+    };
+    /** v0.25 the right edge (stage px) of the globe the selection panel and the zoom buttons leave free. */
+    const freeRight = (): number => {
+      const host = stage.closest('.ops-map');
+      if (!host) return w;
+      const sl = cssRect(stage).left;
+      let right = w;
+      for (const el of Array.from(host.querySelectorAll('.ops-panel, .map-zoom'))) {
+        const r = cssRect(el);
+        if (r.width > 0 && r.height > 0 && r.left - sl > w * 0.3) right = Math.min(right, r.left - sl - 8);
+      }
+      return right;
     };
     const selPos = (s: Ref | undefined): [number, number] | null => {
       if (!s) return null;
@@ -1209,6 +1249,7 @@ export default function Globe(props: GlobeProps) {
       const off = (el.dataset.off ?? '0,0').split(',').map(Number) as [number, number];
       list.push({ el, key: el.dataset.gm!, at: vecOf(lon, lat, R_AP), face: Number(el.dataset.face ?? LABEL_COS), off });
     }
+    marksListRef.current = list;
     api.current?.marks(list);
   });
   const selId = props.sel && props.sel.kind !== 'aircraft' ? props.sel.id : undefined;

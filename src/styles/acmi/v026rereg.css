@@ -1,0 +1,20 @@
+/* v0.26 re-register an aircraft (ui/modals/ReregModal.tsx; the Fleet card's money row and its New marks row). */
+.fl-actions.fl-money:has(> .btn:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rr-when { padding: 8px 10px; border-radius: 10px; background: rgba(var(--line-rgb), 0.06); align-items: center; }
+.rr-first { align-self: flex-start; }
+/* v0.26 review (REVIEW-ui 9): the marks as a picture and the hangar night on a day strip. */
+.rr-marks { align-items: center; padding: 8px 10px; border-radius: 10px; background: rgba(var(--line-rgb), 0.06); }
+.rr-plane { width: 18px; height: 18px; color: var(--accent); flex: none; }
+.rr-arrow { width: 16px; height: 16px; color: var(--muted, currentColor); opacity: 0.7; flex: none; }
+.rr-mark { font-size: 15px; font-weight: 700; letter-spacing: 0.04em; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(var(--line-rgb), 0.25); }
+.rr-mark.old { text-decoration: line-through; opacity: 0.6; }
+.rr-mark.new { border-color: var(--accent); color: var(--accent); }
+.rr-mark.new.bad { border-color: var(--bad); color: var(--bad); }
+.rr-strip { width: 100%; }
+.rr-strip-bar { position: relative; height: 14px; border-radius: 7px; background: rgba(var(--line-rgb), 0.1); overflow: hidden; }
+.rr-wait { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgba(var(--line-rgb), 0.22) 0 4px, transparent 4px 8px); }
+.rr-block { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--warn); }
+.rr-block.check { background: var(--accent); }
+.rr-now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text, currentColor); opacity: 0.6; }
+.rr-strip-days { display: flex; margin-top: 2px; white-space: nowrap; overflow: hidden; }
+.rr-strip-days > span { overflow: hidden; text-overflow: clip; }

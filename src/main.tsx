@@ -14,6 +14,7 @@ import { registerOffline } from './ui/offline';
 import { setResumeSave, store } from './ui/store';
 import { installTouchClass } from './ui/useMedia';
 import { installDevice } from './ui/device';
+import { installNoPageZoom } from './ui/noPageZoom';
 import { enableReadCache } from './engine/core/uiRev';
 import { cleanReportsOnOpen, clearedTitle, noteCleared } from './ui/bugReports';
 
@@ -28,9 +29,9 @@ installDevice({ device: store.settings.device, uiSize: store.settings.uiSize });
 installTouchClass();
 // Lets iOS apply :active (pressed) styles on touch.
 document.addEventListener('touchstart', () => {}, { passive: true });
-// The UI is a fixed-layout game: Safari's page pinch-zoom would only push it off screen
-// (the map handles its own pinch with pointer events).
-document.addEventListener('gesturestart', (e) => e.preventDefault());
+// The UI is a fixed-layout game: the page never zooms (no pinch, no double-tap zoom, a zoomed page is reset);
+// the map handles its own pinch and double tap with pointer events.
+installNoPageZoom();
 
 // When embedded in a host that supports live updates, hand the running game
 // over to the next version instead of dropping the player back to the menu.

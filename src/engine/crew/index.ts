@@ -1,5 +1,6 @@
 // B2 — Crew & HR. Public API for the UI and other modules.
 
+import { seedAirportQuals } from './airportQual';
 import { dropStaleRestMarks } from './restMarks';
 import { BAL } from '../core/balance';
 import { flightsOf, flightsRev, takeFlightChanges, touchTickets } from '../core/entities';
@@ -15,7 +16,7 @@ export { aboveMinimum, afterDiversion, legalMinimum } from './duties';
 import { dailyPay, dailySickness, onCrewJoin, onTrainingDone } from './hr';
 import { setRedundantHook } from './utilisation';
 import { dailyMorale, monthlyMorale, moraleShock, noteService, onDutyMorale, settleService, repairDaysOffMorale, repairStandbyMorale, setResignHooks } from './morale';
-import { autoRoster, closedWait, coverByDiscretion, noteAugmentedAboard, recheckBuyBacks, guardDuty, homeBeforeLeave, homeForLeave, leaveTrips, repairLeaveTrips, splitLeadingEmpty, onFlightsChanged, recheckAfterRelease, recheckNext, recheckPairing, recheckSoon, leaveAfterTickets, rebookAfterLateRelease, releaseCrew, releaseLeaver, removeCrew, repairGoneCrew, sendStrandedHome, settleRides, splitOverlong, stayOn, forgetGoneTickets, retimeToTimetable } from './roster';
+import { autoRoster, repairAwayOnLoad, autoRosterFill, autoRosterPlan, closedWait, coverByDiscretion, noteAugmentedAboard, recheckBuyBacks, guardDuty, homeBeforeLeave, homeForLeave, leaveTrips, repairLeaveTrips, splitLeadingEmpty, onFlightsChanged, recheckAfterRelease, recheckNext, recheckPairing, recheckSoon, leaveAfterTickets, rebookAfterLateRelease, releaseCrew, releaseLeaver, removeCrew, repairGoneCrew, sendStrandedHome, settleRides, splitOverlong, stayOn, forgetGoneTickets, retimeToTimetable, unclashTickets } from './roster';
 import { extFdp, localMin, minRest, referenceTime, signedTz, tzDeltaH, tzNights, woclMinutes } from './rules';
 import { clipToRest, dailyStandby, noteRecovery } from './standby';
 import { rosterHorizon, dayPlanAfter, dayPlanBefore, dayPlanInit, dayPlanLoad, dayPlanMonth, dropStrandedStandby, v09Stats } from './dayPlan';
@@ -101,7 +102,7 @@ export {
   crewMonth, dayIndex, isOff, offBreak, planOffDays, planStandby, publishDayOf, publishedTo, rosterHorizon, rosterOutLine, rosterStats, standbyNow,
   type CrewMonthView, type OffBreak,
 } from './dayPlan';
-export { answerLeave, decideBy, leaveBalance, leaveDaysFor, leavePolicy, leaveVerdict, setLeavePolicy, type LeaveBalance, type LeaveVerdict } from './leave';
+export { answerLeave, capOf as leaveCap, decideBy, leaveBalance, leaveDaysFor, leavePolicy, leaveVerdict, setLeavePolicy, type LeaveBalance, type LeaveVerdict } from './leave';
 export { dutyNeed, restNeedLine, type ChainShape, type DutyNeed } from './duties';
 export {
   EXT_TABLE, extFdp, disruptiveKinds, FTL_TYPE, STANDBY, standbyAwakeOk, standbyCut, TZ_NIGHTS, tzNights, WOCL, cabinFdpCap,
@@ -327,11 +328,14 @@ function onDutyRelease(g: GameState, ev: SimEvent): void {
  * on record (the duty windows count it at its share, the calendar shows it), and the status set by an older build's
  * report comes back.
  */
-function reserveStoodBy(g: GameState, c: CrewMember, p: Pairing, d: Duty): void {
+export function reserveStoodBy(g: GameState, c: CrewMember, p: Pairing, d: Duty): void {
   const seg = dutySegs(g, c, p, d, null, null).find((x) => x.kind === 'duty');
   const from = seg?.start ?? d.report;
   const to = Math.min(g.now, seg?.end ?? d.release);
   if (to > from && !(c.standby ?? []).some((w) => w.from < to && w.to > from)) {
+    // v0.25 the free days before it end here: a recovery rest taken then goes on record first (dayPlan notes it at a
+    // standby's start; this window is written after the fact). Bot seed 7: a captain held at Incheon read 361 h.
+    noteRecovery(c, from, g);
     c.standby = [...(c.standby ?? []), { from, to, kind: 'hotel' as const, at: reserveStation(g, p, d) }].sort((a, b) => a.from - b.from);
   }
   if (c.status === 'onDuty') c.status = c.restUntil > g.now ? 'resting' : 'available';
@@ -647,7 +651,8 @@ function prune(g: GameState): void {
   if (n) touchCrew(g);
 }
 
-function daily(g: GameState) {
+/** Midnight phase 1 (v0.25 the crew's daily work runs in four parts, see crewModule.dayPhases). */
+function dailyCrew(g: GameState) {
   dailyClasses(g);
   dailyClassReminders(g);
   refreshStatuses(g);
@@ -665,9 +670,18 @@ function daily(g: GameState) {
   resizeDeployments(g);
   dayPlanBefore(g);
   // Keep the published roster horizon filled (auto-roster policy), then bring home anyone left without work away.
+  if (g.company.policies.autoRoster) recheckSoon(g);
+}
+
+/** v0.25 (perf) midnight phase 2: the auto-roster's pairings (autoRoster in two phases, see dailyRoster). */
+function dailyPairings(g: GameState) {
+  if (g.company.policies.autoRoster) autoRosterPlan(g);
+}
+
+/** v0.25 (perf) midnight phase 3: the auto-roster fills the slots, then the trips home. */
+function dailyRoster(g: GameState) {
   if (g.company.policies.autoRoster) {
-    recheckSoon(g);
-    autoRoster(g);
+    autoRosterFill(g);
     // Crew flying home only to fly straight back out stay at the hotel instead.
     const stayed = stayOn(g);
     if (stayed.length) recheckNext(g, stayed);
@@ -681,6 +695,10 @@ function daily(g: GameState) {
   leaveAfterTickets(g);
   // v0.7.3 home standby for the days an old save published before v0.9; v0.9 standby for every free published day.
   dailyStandby(g);
+}
+
+/** v0.25 (perf) midnight phase 4: standby and days off for the published roster, then the busy-month heads-up. */
+function dailyPlan(g: GameState) {
   dayPlanAfter(g);
   // Peak-staffing round: the busy-month heads-up (one Inbox note per family, month and role).
   peakHeadsUp(g);
@@ -763,6 +781,8 @@ function onCrewAlert(g: GameState): void {
   homeBeforeLeave(g);
   // v0.12.1 nobody waits on duty at the gate past their limit: a duty held past a night's rest ends at its last landing.
   splitOverlong(g);
+  // v0.25 tickets that no longer connect (a ticket moved, a trip ended elsewhere) are mended before anyone misses one.
+  unclashTickets(g);
   // The hourly check re-rosters a freshly short aircraft before warning (a roster not yet run is not a shortage).
   escalateShortages(g, { reroster: true });
   hourlyHook?.(g);
@@ -782,6 +802,10 @@ export const crewModule: SimModule = {
     g.stats.crewFixes ??= {};
     g.stats.sideTripRedo = true;
     g.stats.perCrewRedo = true;
+    g.stats.resizeOnLoad = true;
+    g.stats.awayOnLoad = true;
+    // v0.26 a new game's pilots start with no Category C airport qualifications (nothing to give them on a reload).
+    (g.stats.v026 ??= {}).catC = true;
     g.stats.planRefund = 0;
     g.stats.ferryRefund = 0;
     g.company.policies.buyBack ??= 'auto';
@@ -821,6 +845,8 @@ export const crewModule: SimModule = {
     repairCutStandby(g);
     // v0.18.1 the flights of the duties flown in the last week (older saves kept only the log line).
     rebuildFlown(g);
+    // v0.26 Category C airports: the pilots who already flew there (or are rostered there) hold the qualification.
+    seedAirportQuals(g);
     // Crew bug round: long standby runs are no longer a morale driver.
     repairStandbyMorale(g);
     // Bug 1108b: no 'days off away' driver; 'Days off' only for a month below the legal minimum ('Day off moved' apart).
@@ -839,6 +865,8 @@ export const crewModule: SimModule = {
     // Rotations round (v0.16.4): tickets booked off the timetable by an older build move onto it where the crew still
     // connect (last: every other repair has read the tickets as they were).
     retimeToTimetable(g);
+    // v0.25 tickets in a row that do not connect (older builds booked a ticket landing after the next one left).
+    unclashTickets(g);
     // Bug 1108b: a course away from base in older saves: the trip home planned now.
     homeForLeave(g);
     // v0.19.3 older saves' trips home before an annual leave (bug 1108b) become the leave's own trips where it is safe
@@ -855,6 +883,21 @@ export const crewModule: SimModule = {
     // v0.23.2 once: a ferry stuck away while its job's flights were cancelled is planned again, and the compensation given back.
     // (Its flights changed: the roster follows at once, so the loaded game holds no duty of a leg that is gone.)
     if (repairStuckFerries(g)) crewModule.settle?.(g, true);
+    // v0.25 once more after the repairs above moved duties and tickets (fixture v0162-hx6001: two standby windows ending
+    // at a report they now run into were marked called only on a second load): the first load is the fixed point.
+    repairCutStandby(g);
+    // v0.25 r2 once: an older save's detachments sized again now, not at the first midnight (Crew › Planning asked for
+    // 11 hires straight after Continue, then 'Complete' after midnight, while Utilisation showed a surplus).
+    if (!g.stats.resizeOnLoad) {
+      g.stats.resizeOnLoad = true;
+      resizeDeployments(g);
+      touchCrew(g);
+    }
+    // v0.25 r2 once: tours an older build planned past the rotation crewed again from home (round 2 changed only new ones).
+    if (!g.stats.awayOnLoad) {
+      g.stats.awayOnLoad = true;
+      repairAwayOnLoad(g);
+    }
   },
   settle(g) {
     for (const [aircraftId, t] of takeFlightChanges(g)) onFlightsChanged(g, aircraftId, t);
@@ -875,8 +918,15 @@ export const crewModule: SimModule = {
       refreshStatuses(g);
     }
   },
+  // v0.25 (perf) four midnight phases, in this order (sim.ts DAY_PHASES); a frame may come between two of them.
+  dayPhases: [dailyCrew, dailyPairings, dailyRoster, dailyPlan],
   handlers: {
-    day: daily,
+    day: (g) => {
+      dailyCrew(g);
+      dailyPairings(g);
+      dailyRoster(g);
+      dailyPlan(g);
+    },
     month: monthly,
     'duty.report': onDutyReport,
     'duty.release': onDutyRelease,
@@ -892,5 +942,5 @@ export { clientCrewOf, clientCrewRows, mixedCrewFlavour, mixedCrewText } from '.
 // v0.7.4 crew planning by type family (crew sets) and the round-up hire.
 export { awayOnDryLease, completeSets, crewPlan, familyName, missingFor, roundTargets, roundUpQuote, roundUpRoles, SET_ROLES, SETS_DETACHED, SETS_WHY, setsForStation, setWords, type FamilyPlan, type RoundUpLine, type SetRole, type TypeSet } from './sets';
 
-export { crewUtilisation, hireHold, makeRedundant, offerUnpaidLeave, redundancyQuote, REDUNDANCY, roleWords, severanceMonths, unpaidQuote, UNPAID, UTIL_TYPICAL, type RedundancyQuote, type UnpaidQuote, type UtilGroup, type UtilPerson, type UtilSurplus, type Utilisation } from './utilisation';
+export { crewUtilisation, hireHold, makeRedundant, planHoldLine, offerUnpaidLeave, redundancyQuote, REDUNDANCY, roleWords, severanceMonths, unpaidQuote, UNPAID, UTIL_TYPICAL, type RedundancyQuote, type UnpaidQuote, type UtilGroup, type UtilPerson, type UtilSurplus, type Utilisation } from './utilisation';
 export { crewMeasures, MEASURE_ROLES, type Measure, type MeasureGroup, type MeasureKind, type MeasurePerson, type Measures } from './measures';

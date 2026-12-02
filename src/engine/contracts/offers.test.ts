@@ -364,7 +364,8 @@ describe('pricing', () => {
     expect(rateMultiplier(g, 'a343', jul, 30 * DAY).type).toBe(0);
     expect(referenceType({ minSeats: 260, layout: 'two-class' }, [['LIS', 'GRU']])).not.toBe('a343');
     const base = { typeId: 'a320ceo', estBH: 10, start: jul, end: jul + 5 * DAY, lead: 30 * DAY };
-    const wet = priceProduct(g, { ...base, archetype: 'seasonBase' });
+    // v0.25 r3 a base at the reference MGH (its hours factor 1); AOG cover keeps its own rate.
+    const wet = priceProduct(g, { ...base, archetype: 'seasonBase', mghPerMonth: BAL.wetRate.ref.narrow });
     const aog = priceProduct(g, { ...base, archetype: 'aogCover' });
     expect(wet.kind === 'wet' && aog.kind === 'wet' && aog.ratePerBH / wet.ratePerBH).toBeCloseTo(1.5, 1);
     const gov = priceProduct(g, { ...base, archetype: 'repatriation', government: true });
@@ -417,18 +418,28 @@ describe('offer lifecycle', () => {
     expect(Object.values(g.contracts).some((c) => c.offerId === o.id && c.aircraftIds[0] === id)).toBe(true);
   });
 
-  it('a counter above the walk-away floor is refused and the asking price stands', () => {
-    const g = newGame(12);
-    const o = offer(g, 'adhoc');
-    const id = feasibilityAll(g, o.id)[0].aircraftId;
-    const price = o.product.kind === 'charter' ? o.product.price : 0;
-    expect(counterOffer(g, o.id, Math.round(price * (o.floor + 0.05)), [id]).ok).toBe(true);
-    g.now = Math.min(o.counter!.replyAt, o.expires - 1);
-    onOfferReply(g, { t: g.now, seq: 0, type: 'offer.reply', id: o.id, v: 0 });
-    // v0.5.2: refused (asking stands) or met halfway (midpoint on the table); either way the offer reopens.
-    expect(['refused', 'halfway']).toContain(o.counter!.result);
-    expect(o.status).toBe('open');
-    expect(o.product.kind === 'charter' && o.product.price).toBe(o.counter!.result === 'refused' ? price : o.counter!.offer);
+  it('a counter above the walk-away floor: the client stands firm, moves partway, sets a deadline or walks (v0.26)', () => {
+    const seen = new Set<string>();
+    for (let seed = 12; seed < 40; seed++) {
+      const g = newGame(seed);
+      const o = offer(g, 'adhoc');
+      o.urgency = 'normal';
+      const id = feasibilityAll(g, o.id)[0].aircraftId;
+      const price = o.product.kind === 'charter' ? o.product.price : 0;
+      expect(counterOffer(g, o.id, Math.round(price * (o.floor + 0.15)), [id]).ok).toBe(true);
+      g.now = Math.min(o.counter!.replyAt, o.expires - 1);
+      onOfferReply(g, { t: g.now, seq: 0, type: 'offer.reply', id: o.id, v: 0 });
+      const r = o.counter!.result!;
+      seen.add(r);
+      if (r === 'walked') expect(o.status).toBe('lost');
+      else if (r === 'accepted') expect(o.status).toBe('accepted');
+      else {
+        expect(o.status).toBe('open');
+        expect(o.product.kind === 'charter' && o.product.price).toBe(o.counter!.theirs?.price ?? price);
+      }
+    }
+    // Far over their room: mostly no deal at our price.
+    expect(seen.has('walked') || seen.has('refused') || seen.has('threat')).toBe(true);
   });
 
   it('the new game starts on 1 March 2027', () => {
