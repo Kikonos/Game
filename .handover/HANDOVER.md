@@ -875,3 +875,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 2 Dec 01:25: player on a 15 h flight: keep developing. After v0.26 release continue with PLAN-v027.md (build+check, do NOT release v0.27 without the player's go).
 - 2 Dec ~01:50: review-fun DONE (REVIEW-fun.md: 4 majors on haggling + legacy receivables). Launching review-ui.
 - review-ui agent a957bb7f6ea9e2be1 (01:52).
+- 2 Dec ~02:00: review-engine DONE (REVIEW-engine.md). Waiting review-ui + routeedit, then fix.
