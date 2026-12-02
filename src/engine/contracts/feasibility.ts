@@ -775,13 +775,15 @@ export function feasibility(g: GameState, offerId: string, aircraftId: string, o
   else add('crew', 'ok', `Needs ${rep.crew.setsNeeded} crew set${rep.crew.setsNeeded === 1 ? '' : 's'}, ${rep.crew.setsAvailable >= rep.crew.setsNeeded ? `${rep.crew.setsAvailable} free` : 'enough free in each role'}`);
   // v0.26 (player, Funchal: "Crew needs qualification to fly there") a Category C airport: only qualified captains fly it.
   if (flyable) for (const code of catCOfPattern(o.pattern)) {
-    const need = Math.max(1, rep.crew.setsNeeded || 1);
+    // v0.26 review (REVIEW-ui 5, 6): the line counts as signing books (a captain a set and one spare: crew/hr.ts
+    // qualifyCaptainsFor), short; the why behind '?'.
+    const want = Math.max(1, rep.crew.setsNeeded || 1) + 1;
     const have = qualifiedCaptains(g, code, t.family).length;
     const city = catCCity(code);
-    const detail = `${city} is a Category C airport (${catCWhy(code)}). A captain needs a briefing and a simulator session for it first: ${CAT_C_QUAL.days} day, ${usd(CAT_C_QUAL.cost)} each. The roster only puts qualified captains on it.`;
-    const more = need + 1 - have;
-    if (have >= need) add('crew', 'ok', `${city}: ${have} captain${have === 1 ? '' : 's'} qualified (Category C)`, detail);
-    else add('crew', 'warn', `Training required: ${city} is a Category C airport`, `${detail} On signing, ${more} captain${more === 1 ? '' : 's'} go to the simulator (${usd(more * CAT_C_QUAL.cost)}); or train them now in Crew › a captain › Train.`);
+    const detail = `Category C airport (${catCWhy(code)}): a captain needs a briefing and a simulator day first. Only qualified captains fly it. Signing books them; or Crew › a captain › Train.`;
+    const more = want - have;
+    if (have >= want) add('crew', 'ok', `${city}: ${have} captain${have === 1 ? '' : 's'} qualified`, detail);
+    else add('crew', 'warn', `Training required: ${city} · ${more} captain${more === 1 ? "" : "s"} to the sim (${usd(more * CAT_C_QUAL.cost)})`, detail);
   }
   if (far) {
     const n = farRes.length;

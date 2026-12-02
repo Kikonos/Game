@@ -98,6 +98,25 @@ describe('Category C airports (v0.26)', () => {
     for (const c of fncCaptains(g)) expect(c.airports).toContain('FNC');
   });
 
+  it('with the captains qualified the chip is green and the check ok; short, it says how many go to the sim (REVIEW-ui 4-6)', () => {
+    const g = newGame(3);
+    const ac = owned(g);
+    const dep = dayStart(g.now) + 4 * DAY + 9 * 60;
+    const o = legsOffer(g, [['LIS', 'FNC', dep], ['FNC', 'LIS', dep + 4 * 60]]);
+    const warn = feasibility(g, o.id, ac.id).checks.find((c) => c.label.startsWith('Training required: Funchal'))!;
+    expect(warn.label).toMatch(/^Training required: Funchal · \d captains? to the sim \(\$[\d,.]+K?\)$/);
+    expect(warn.detail!.length).toBeLessThan(300);
+    for (const c of Object.values(g.crew)) if (c.role === 'CPT') c.airports = ['FNC'];
+    const chip = reqChips(o.requirements, o.pattern, { g }).find((c) => /Funchal/.test(c.label))!;
+    expect(chip.tone).toBe('good');
+    expect(chip.label).toMatch(/^Funchal: \d+ captains qualified$/);
+    const ok = feasibility(g, o.id, ac.id).checks.find((c) => /Funchal/.test(c.label))!;
+    expect(ok.level).toBe('ok');
+    // The offer is ok only with as many as signing books (a set and a spare): nobody is booked on signing.
+    expect(acceptOffer(g, o.id, [ac.id]).ok).toBe(true);
+    expect(g.training.filter((t) => t.kind === 'airport').length).toBe(0);
+  });
+
   it('an older save: pilots who flew to a Category C airport hold it, once', () => {
     const g = newGame(3);
     const cpt = Object.values(g.crew).find((c) => c.role === 'CPT')!;

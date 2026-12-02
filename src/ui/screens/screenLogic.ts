@@ -18,7 +18,7 @@ import type {
 import { money } from '../format';
 import { BAL } from '../../engine/core/balance';
 import { CAT_C_QUAL } from '../../data/catC';
-import { catCCity, catCOfPattern, catCWhy } from '../../engine/crew/airportQual';
+import { catCCity, catCOfPattern, catCWhy, qualifiedCaptains } from '../../engine/crew/airportQual';
 import type { ModalSpec, Tab } from '../store';
 
 export const ARCH_LABEL: Record<Archetype, string> = {
@@ -164,7 +164,8 @@ export function v09Chips(o: Pick<ContractOffer, 'slip' | 'jumbo' | 'requirements
  * reads '166 seats (166 passengers)' (seats = passengers; stretchers the only extra).
  */
 /** `shape`: the body and haul tags are shown beside (ui/components/ShapeTags.tsx), so no body or distance chip. */
-export function reqChips(r: Requirements, pattern?: SchedulePattern, opts: { shape?: boolean } = {}): Chip[] {
+/** `g` (v0.26 review): a Category C airport the captains already hold reads green ('Funchal: 24 captains qualified'). */
+export function reqChips(r: Requirements, pattern?: SchedulePattern, opts: { shape?: boolean; g?: GameState } = {}): Chip[] {
   // v0.8: a dry lease needs no seats (aircraft only).
   const layouts = r.layouts ?? (r.layout ? [r.layout] : null);
   const pax = pattern ? maxPax(pattern) : 0;
@@ -191,7 +192,12 @@ export function reqChips(r: Requirements, pattern?: SchedulePattern, opts: { sha
   if (r.extraCabinPaid) out.push({ label: `Client pays +${pctLabel(r.extraCabinPaid.pct / r.extraCabinPaid.n)} per extra cabin crew`, tone: 'good', tip: `Fly ${r.extraCabinPaid.n} or more extra cabin crew and the client pays ${pctLabel(r.extraCabinPaid.pct)} more` });
   if (r.noTechStops) out.push({ label: 'No fuel stops' });
   // v0.26 a Category C airport (EASA ORO.FC.105): captains need its qualification first.
-  for (const code of pattern ? catCOfPattern(pattern) : []) out.push({ label: `Training required: ${catCCity(code)}`, tone: 'warn', tip: `Category C airport (${catCWhy(code)}): captains need a briefing and a simulator day first (${money(CAT_C_QUAL.cost)} each)` });
+  for (const code of pattern ? catCOfPattern(pattern) : []) {
+    // (REVIEW-ui 4: the chip stayed amber with every captain qualified; two cover a set and its spare.)
+    const have = opts.g ? qualifiedCaptains(opts.g, code, r.families?.length === 1 ? r.families[0] : undefined).length : 0;
+    if (have >= 2) out.push({ label: `${catCCity(code)}: ${have} captains qualified`, tone: 'good', tip: `Category C airport (${catCWhy(code)}): only qualified captains fly it` });
+    else out.push({ label: `Training required: ${catCCity(code)}`, tone: 'warn', tip: `Category C airport (${catCWhy(code)}): captains need a briefing and a simulator day first (${money(CAT_C_QUAL.cost)} each)` });
+  }
   return out;
 }
 

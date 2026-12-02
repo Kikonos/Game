@@ -308,11 +308,11 @@ const NEW_DEFS: Record<LogoId, LogoDef['paths']> = {
     { d: ellBand(50, 46, 46, 15, 5, -24, deg(200), deg(352)), tone: 2 },
     { d: orbitArrow(), tone: 2 },
   ],
-  // a four-point star through a ring, four short points between
+  // a four-point star, the north point longest, with a small sparkle beside it (v0.26 review: no ring through the
+  // points, which read as a rifle sight on the Chevron tail; the old Polaris mark maps here)
   northstar: [
-    { d: ellBand(50, 50, 30, 30, 6, 0), tone: 2 },
-    ...[45, 135, 225, 315].map((a) => ({ d: kite(C, a, 26, 7), tone: 2 as const })),
-    { d: 'M50 2Q54.5 45.5 98 50Q54.5 54.5 50 98Q45.5 54.5 2 50Q45.5 45.5 50 2Z', tone: 1 },
+    { d: 'M50 2Q55 47 92 56Q55 63 50 98Q45 63 8 56Q45 47 50 2Z', tone: 1 },
+    { d: 'M94 20Q84 22 82 33Q80 22 70 20Q80 18 82 7Q84 18 94 20Z', tone: 2 },
   ],
   // eight-point compass rose, every point split down its spine in the two tones
   windrose: [

@@ -316,7 +316,7 @@ function AircraftRow({ g, r, on, onPick, billBH, lift = 1, offerId, long, portal
           {sortChecks(r.checks, r).filter((c) => !(unflyable && c.level === 'ok' && (c.id === 'runway' || (c.id === 'etops' && c.label === 'No ETOPS needed')))).map((c, i) => (
             <div key={`${c.id}-${i}`} className="sc-check">
               <Dot tone={LEVEL_TONE[c.level]} />
-              <span className="grow"><span>{SLIP_RE.test(c.label) ? <Term id="slipCrew">{c.label}</Term> : c.label}</span>{c.detail && <span className="small muted"> · {c.detail}</span>}</span>
+              <span className="grow"><span>{SLIP_RE.test(c.label) ? <Term id="slipCrew">{c.label}</Term> : c.label}</span>{/* v0.26 review (REVIEW-ui 6): a long explanation sits behind '?'; a short note stays on the line. */}{c.detail && (c.detail.length > 70 ? <> <Help title={c.label}>{c.detail}</Help></> : <span className="small muted"> · {c.detail}</span>)}</span>
               {/* v0.13.1 (player) no Sub-lease buttons on the Busy line: the timeline above and WHAT YOU CAN DO offer them. */}
               {c.action?.kind === 'refit' && <button className="btn btn-sm" onClick={() => store.openModal({ kind: 'refit', aircraftId: r.aircraftId, layout: c.action!.layout, offerId })}>Plan refit…</button>}
               {/* v0.7.3 §2.9: the cheapest crew rest refit that makes the job legal; the seats check offers the section too. */}
@@ -761,7 +761,7 @@ export function OfferModal({ offerId }: { offerId: string }) {
           {/* v0.19 our scheduled flights on the chosen aircraft: swap, sub-charter, move or cancel each (§H.2). */}
           {live && sel && g.network && <RouteConflicts g={g} aircraftId={sel.aircraftId} from={o.start - 720} to={o.end + 720} value={routeChoices} onChange={setRouteChoices} earns={o.estValue} />}
           <p className="muted sc-blurb">{blurbOf(o)}</p>
-          <Chips chips={[...v09Chips(o), ...reqChips(o.requirements, o.pattern, { shape: true }), ...riskChips(o.risk, cl), ...effectChips(o)]} />
+          <Chips chips={[...v09Chips(o), ...reqChips(o.requirements, o.pattern, { shape: true, g }), ...riskChips(o.risk, cl), ...effectChips(o)]} />
           {(sheet || (o.counter && live)) && <NegotiationSheet g={g} o={o} base={negBase} step={negStep} setStep={setStep} terms={terms} setTerms={setTerms} fmtP={fmtP} lift={lift} editable={sheet} />}
           <AnalystBlock g={g} offerId={o.id} fmtP={fmtP} steps={steps} lift={lift} onUse={live && !countered && !o.counter && !tenderWon ? openSheet : undefined} />
           {live && <CompetitionLine g={g} o={o} />}

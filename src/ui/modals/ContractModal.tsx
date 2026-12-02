@@ -118,7 +118,7 @@ export function ContractModal({ contractId }: { contractId: string }) {
         </>}
         <div className="of-shape-head">{routeSummary(c.pattern) && <span className="small muted mono">{routeSummary(c.pattern)}</span>}<ShapeTags s={shapeOf(c, (id) => g.fleet[id]?.typeId)} /></div>
         <DurationStrip now={g.now} first={days[0]} last={c.pattern.kind === 'base' ? days[1] : Math.max(c.start, c.end - 1)} className="of-dur" />
-        <Chips chips={[...reqChips(c.requirements, c.pattern, { shape: true }), ...effectChips(c)]} />
+        <Chips chips={[...reqChips(c.requirements, c.pattern, { shape: true, g }), ...effectChips(c)]} />
         <div className="upper dim">Terms</div>
         <KV rows={sheet.terms} />
         {c.product.kind !== 'dry' && <>
