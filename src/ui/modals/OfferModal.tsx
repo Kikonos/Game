@@ -9,6 +9,7 @@ import { ClientStars } from '../components/ClientStars';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Term } from '../components/Term';
 import { Help } from '../components/Help';
+import { SummerChip } from '../components/SummerChip';
 import { EXTRA_CREW_NOTE } from '../notes';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { flag } from '../../data/countries';
@@ -751,6 +752,8 @@ export function OfferModal({ offerId, neg }: { offerId: string; neg?: boolean })
             <span className="upper dim">{archLabel(o)}</span>
             {o.urgency !== 'normal' && <span className={`badge ${o.urgency === 'urgent' ? 'bad' : 'warn'}`}>{o.urgency === 'urgent' ? 'Urgent' : 'Short notice'}</span>}
             {o.exotic && <span className="badge info" title="An overseas rotation with a stop and a crew change on the way; it pays more">Far route</span>}
+            {/* v0.27 a 'rest of summer' lease: the sun and its weeks; why the client is short of lift behind the '?'. */}
+            {o.summer && <><SummerChip s={o.summer} /><Help title="Rest of summer">An airline short of aircraft in the peak wet-leases one, with crew, for 4 to 8 weeks at a week or two's notice: a late delivery, a grounded type, a pilot shortage or a sold-out programme. Here: {o.summer.cause}. Paid at the summer ACMI block-hour rate.</Help></>}
             {/* v0.20.1 won in a tender or worked from a lead; the story behind its '?'. */}
             <OriginTag v={offerOrigin(g, o)} help />
             {cv?.state === 'pending' ? (

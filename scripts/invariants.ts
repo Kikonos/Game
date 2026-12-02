@@ -29,6 +29,7 @@
 //   over its FDP limit, while the aircraft sat idle long enough before the move to fly it the day before;
 // - v0.14.1 night curfews (a warning): a flown leg of ours that left or landed inside a strict curfew (with the grace
 //   for delayed flights when it left late);
+// - v0.27 lost-leg: a revenue leg of a signed or running contract removed from the state before it flew;
 // - v0.14 re-plan loops (a warning): the same empty move of an aircraft planned anew, as a new leg, more than
 //   REPLAN_MAX times in 24 h.
 
@@ -157,6 +158,8 @@ export function createChecker(opts: CheckerOpts = {}) {
     warns.push({ code, t, text });
   };
   const flights = new Map<string, FlightRec>();
+  /** v0.27 scheduled revenue legs of contracts, last seen (lost-leg). */
+  const liveRev = new Map<string, { contractId: string; no: string; from: string; to: string; std: Minute }>();
   const crew = new Map<string, CrewHist>();
   const lastStd = new Map<string, { std: Minute; n: number; first: Minute }>();
   /** v0.14 empty legs already seen, and per aircraft and route when each new one (a re-plan) was first seen, with its STD. */
@@ -211,6 +214,21 @@ export function createChecker(opts: CheckerOpts = {}) {
     firstT ??= g.now;
     lastT = g.now;
     if (opts.spy) spy(g);
+    // ---- v0.27 a signed contract's revenue legs are never removed unflown: they fly, move, are sub-chartered or are
+    // cancelled (kept with status 'cancelled'). A leg gone from the state before it left while its contract still runs
+    // is an error, unless a leg of the same contract, number and route took its place (a re-plan).
+    for (const [id, l] of liveRev) {
+      if (g.flights[id]) continue;
+      liveRev.delete(id);
+      const k = g.contracts[l.contractId];
+      if (!k || (k.status !== 'signed' && k.status !== 'active') || l.std <= g.now) continue;
+      const again = Object.values(g.flights).some((y) => y.contractId === l.contractId && y.no === l.no && y.from === l.from && y.to === l.to && y.status !== 'cancelled');
+      if (!again) err('lost-leg', g.now, `${l.no} ${l.from}–${l.to} ${fmtDateTime(l.std)} of "${k.title}" (${k.status}) removed before it flew`, `ll|${id}`);
+    }
+    for (const f of Object.values(g.flights)) {
+      if (f.status !== 'scheduled' || !f.contractId || (f.kind !== 'revenue' && f.kind !== 'techstop')) continue;
+      liveRev.set(f.id, { contractId: f.contractId, no: f.no, from: f.from, to: f.to, std: f.std + (f.delay ?? 0) });
+    }
     // ---- v0.19 scheduled routes: money held for unflown sectors, the rotation's chain and turns, loads within seats ----
     for (const r of Object.values(g.network?.routes ?? {})) {
       if (r.unearned < 0) err('route-unearned', g.now, `${r.marketId}: unearned ticket cash below zero (${r.unearned})`);

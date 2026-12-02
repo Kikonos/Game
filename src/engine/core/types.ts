@@ -557,6 +557,13 @@ export interface LegTemplate {
   pax?: number;
 }
 
+/** v0.27 a 'rest of summer' wet lease: 4–8 weeks of peak-season lift for an airline short of aircraft. */
+export interface SummerLift {
+  weeks: number;
+  /** Why the client is short ('their A321neo deliveries are late'). */
+  cause: string;
+}
+
 export type SchedulePattern =
   /** Explicit legs: ad hoc, sports, repatriation, tour series, troop rotation. */
   | {
@@ -707,6 +714,8 @@ export interface ContractOffer {
   stretch?: true;
   /** v0.19.4 out of reach for our fleet today (a double-decker load): a taste of progression (contracts/fleetFit.ts). */
   reach?: true;
+  /** v0.27 a short-notice 'rest of summer' wet lease (contracts/summerLift.ts): its weeks and why the client is short of lift. */
+  summer?: SummerLift;
   /** v0.16 clients: the rate part of the client's prestige level (−4 % brochure work … +8 % majors), priced in. */
   prestigePct?: number;
   /** v0.16.3 the 'Restructuring' label's rate part (−5 %) while the company carries it, priced in. */
@@ -830,6 +839,10 @@ export interface Contract {
   extraPaid?: boolean;
   /** v0.7.2 std of legs handed to rivals (90-day reliability cost). */
   subLegs?: Minute[];
+  /** v0.27 a 'rest of summer' wet lease (contracts/summerLift.ts). */
+  summer?: SummerLift;
+  /** v0.27 client legs an older save lost and no aircraft is free to fly (contracts/lostLegs.ts): a red mark on the job. */
+  lostLegs?: LegTemplate[];
   /** v0.8 dry lease out (ops/dryLease.ts). */
   dry?: DryLeaseState;
   /** v0.8 billing terms inside [start, end) (Hajj phases): MGH only over these. */
@@ -2000,6 +2013,8 @@ export interface Stats {
   techFails?: TechFail[];
   /** v0.19.4 counters: out-of-reach jobs offered, widebody tenders issued, leads whose offer kept the lead's body. */
   v0194?: { reach?: number; wideTenders?: number; leadKept?: number; leadChanged?: number };
+  /** v0.27 'rest of summer' leases offered this summer (contracts/summerLift.ts), and in all. */
+  summerLift?: { year: number; n: number; total: number };
   /** v0.7: illegal-crew and AOG incidents (pruned after 365 days; the Ladder's illegal-duty check). */
   incidents?: [Minute, 'illegalCrew' | 'aog'][];
   /** v0.7: deliveries, days delivery ferries waited for pilots, refits, lease returns and extensions, authority findings. */

@@ -545,3 +545,21 @@ export function pickTitle(r: RngHolder, fns: TitleFn[] | undefined, x: TitleCtx,
   const other = pool.find((t) => t !== last);
   return other ?? `${pool[0]} (${x.month})`;
 }
+
+/** v0.27 why an airline is short of lift in the peak ('rest of summer' leases, contracts/summerLift.ts): real causes of the 2023–2025 summers. */
+export const SUMMER_CAUSES = [
+  'their new A321neo deliveries are running months late',
+  'engine inspections ground part of their A320neo fleet',
+  'their 737 MAX deliveries have slipped past the summer',
+  'an aircraft is out longer than planned in heavy maintenance',
+  'a pilot shortage leaves aircraft without crews',
+  'their summer programme sold above plan',
+] as const;
+
+/** v0.27 the cause in the client's own fleet: a 737 airline's late deliveries are 737 MAXs, an Airbus one's A321neos. Pure. */
+export function summerCauseFor(cause: string, families: readonly string[] | undefined): string {
+  if (!families?.length) return cause;
+  if (/737/.test(cause) && !families.includes('B737')) return SUMMER_CAUSES[0];
+  if (/A32\d/.test(cause) && !families.includes('A320')) return SUMMER_CAUSES[2];
+  return cause;
+}

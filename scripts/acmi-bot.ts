@@ -544,7 +544,7 @@ function offers(g: GameState, t: Tally): void {
       if (o.slip) console.error(`${fmtDateTime(g.now)} WHY slip offer ${o.id} ${o.archetype} seats-fit ${seatsFit(g, o).length} start ${fmtDateTime(o.start)}`);
       for (const id of seatsFit(g, o)) {
         const r = feasibility(g, o.id, id, { paint: paintOn(o), quick: true });
-        console.error(`${fmtDateTime(g.now)} WHY ${o.archetype} ${o.id} ${g.fleet[id].reg} ${r.level} m${Math.round(r.estMargin / 1000)}k ${r.checks.filter((c) => c.level !== 'ok').map((c) => `${c.id}:${c.level}:${c.label}`).join(' | ')}`);
+        console.error(`${fmtDateTime(g.now)} WHY ${o.archetype}${o.summer ? ' (rest of summer)' : ''} ${o.id} ${g.fleet[id].reg} ${r.level} m${Math.round(r.estMargin / 1000)}k ${r.checks.filter((c) => c.level !== 'ok').map((c) => `${c.id}:${c.level}:${c.label}`).join(' | ')}`);
       }
     }
     if (!best) continue;
@@ -2901,6 +2901,8 @@ for (let w = 0; w < weeks; w++) {
 }
 const totalActions = [...tally.actions.values()].reduce((a, b) => a + b, 0);
 const summerBH = nSummer ? bhSummer / nSummer : 0;
+// v0.27 'rest of summer' leases offered and signed (contracts/summerLift.ts).
+console.log(`v0.27 rest of summer: offered ${g.stats.summerLift?.total ?? 0}, signed ${Object.values(g.contracts).filter((k) => k.summer).length}${Object.values(g.contracts).filter((k) => k.summer).map((k) => ` · ${k.title} ${k.summer!.weeks} wk ${k.status}`).join('')}`);
 const margin = revenueY ? profitY / revenueY : -1;
 /** v0.7: the Ladder's approval fees are an investment (like the bot's own fleet rule): the margin gate leaves them out. */
 const ladderFees = -[...lines].filter(([c]) => c === 'approvals').reduce((a, [, v]) => a + v, 0);
