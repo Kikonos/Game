@@ -78,10 +78,17 @@ export function settleOverlaps(g: GameState, ac: Aircraft): number {
   let prev: Flight | undefined;
   const here = ac.flightId ? null : ac.at;
   let fromHere = false;
+  // v0.27 where each job's legs now land (job|station → latest arrival), of the legs taken in order (not those left
+  // at their time below): a job's leg out of a station never stays before its own inbound to it lands.
+  const inbound = new Map<string, Minute>();
+  const keep = (f: Flight) => {
+    if (f.contractId) inbound.set(`${f.contractId}|${f.to}`, Math.max(inbound.get(`${f.contractId}|${f.to}`) ?? -Infinity, f.sta));
+  };
   for (const f of legs) {
     if (!prev) {
       prev = f;
       fromHere = f.from === here;
+      keep(f);
       continue;
     }
     // v0.12.1 the empty leg that takes the aircraft from where it stands, behind legs that leave from where it is not
@@ -89,6 +96,7 @@ export function settleOverlaps(g: GameState, ac: Aircraft): number {
     if (!fromHere && here && f.from === here && f.kind === 'positioning') {
       prev = f;
       fromHere = true;
+      keep(f);
       continue;
     }
     // v0.12.1 by place as well as time (seed 9: RIX–BUD pushed behind a landing at Varna; seed 2: four copies of one
@@ -102,11 +110,15 @@ export function settleOverlaps(g: GameState, ac: Aircraft): number {
       // v0.23.2 (9H-VZH) never a passenger leg behind an empty move that does not lead to it, past the lateness it may
       // have (lateCap): it keeps its time and is given up at its own departure if the aircraft is still away. Pushed
       // behind the ferry's legs, Virgin's waves stood two days late in the middle of the night, and were flown so.
-      if (broken && isRevenue(f) && ready - (f.schedStd ?? f.std) - (f.lateOk ?? 0) > lateCap(g, f)) continue;
+      // v0.27 (MLA routes bot, BM351/BM352) not when its own job's inbound to that station was moved past it: the
+      // route's return then stood before its outbound landed (route-turn). It follows; given up at departure as before.
+      const own = f.contractId ? inbound.get(`${f.contractId}|${f.from}`) : undefined;
+      if (broken && isRevenue(f) && ready - (f.schedStd ?? f.std) - (f.lateOk ?? 0) > lateCap(g, f) && !(own !== undefined && own + turn > f.std)) continue;
       moveFlight(g, f, ready, 'Late inbound aircraft');
       n++;
     }
     prev = f;
+    keep(f);
   }
   return n;
 }
