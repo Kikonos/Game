@@ -24,7 +24,7 @@ export { feasibility, feasibilityAll, typeMisfit, marketFit, offerRestLine, type
 export { fmtPrice, generateOffer, idleWindows, type IdleWindow, type OfferOpts } from './offers';
 export { maxPax, seatNeedText } from './plan';
 export { counterLift, counterOdds, counterView, type CounterOdds, type CounterView } from './counter';
-export { canCounterAgain, lossRisk, MAX_ROUNDS, moodLabel, moodOf, negOdds, negProfile, proposalRatio, riskLabel, NEG_STYLE_NAME, offerTermOptions, termOptions, termsText, type NegLogEntry, type NegProfile, type NegTerms } from './negotiation';
+export { canCounterAgain, lossRisk, MAX_ROUNDS, moodLabel, moodOf, negBasis, negOdds, negProfile, proposalRatio, relBand, relQ, riskBand, riskLabel, NEG_STYLE_NAME, offerTermOptions, stubbornOf, termMoney, termOptions, termsShare, termsText, type NegBasis, type NegLogEntry, type NegProfile, type NegTerms, type Tell, type TellIcon } from './negotiation';
 export { mghLabel, priceProduct, productValue, rateMultiplier } from './pricing';
 export { generateFlights, planPositioning, relinkPositioning } from './schedule';
 // v0.8 (UPDATE-0.8.md §12).

@@ -27,7 +27,7 @@ import { paintWindow, type PaintSlot } from './paintTerms';
 import { termsProduct } from './cabinTerms';
 import { bookClientCabin, cancelClientCabinFor } from '../ops/clientCabin';
 import { counterBase, replyTime } from './counter';
-import { canCounterAgain, hurryReply, MAX_ROUNDS, proposalRatio, type NegTerms } from './negotiation';
+import { canCounterAgain, hurryReply, MAX_ROUNDS, negBasis, proposalRatio, threatCountered, type NegTerms } from './negotiation';
 import { bumpClient, markMet, noteJobDone, statsV08 } from './relations';
 import { noteHiredUs } from './rivals';
 import { rollRepeat } from './missions';
@@ -377,6 +377,8 @@ export function counterOffer(g: GameState, offerId: string, price: number, aircr
   if (!o) return { ok: false, error: 'Offer not found' };
   if (o.status !== 'open') return { ok: false, error: o.status === 'countered' ? 'Waiting for the client to answer' : 'This offer is no longer on the market' };
   const prev = o.counter;
+  // v0.26 round 2 a counter to a rival's deadline is a no: the client signs with the rival now.
+  if (prev?.result === 'threat' && prev.threat && !isTenderOffer(g, offerId)) return { ok: true, msg: threatCountered(g, o) };
   if (prev && !canCounterAgain(o)) return { ok: false, error: (prev.round ?? 1) >= MAX_ROUNDS ? 'Their answer is final: accept it or let it go' : 'The client already answered a counter on this one' };
   const lk = offerLock(g, o);
   if (lk) return { ok: false, error: lk };
@@ -386,7 +388,8 @@ export function counterOffer(g: GameState, offerId: string, price: number, aircr
   const terms = opts.terms && Object.values(opts.terms).some(Boolean) ? { ...opts.terms } : undefined;
   if (prev) {
     // v0.26 a later round: the same aircraft and options, a higher ask than their proposal.
-    if (prev.theirs && proposalRatio(o, price, terms) <= proposalRatio(o, prev.theirs.price, prev.theirs.terms) + 1e-9) return { ok: false, error: 'That is no more than their offer: accept it instead' };
+    const nb = prev.theirs ? negBasis(g, o) : undefined;
+    if (prev.theirs && proposalRatio(o, price, terms, nb) <= proposalRatio(o, prev.theirs.price, prev.theirs.terms, nb) + 1e-9) return { ok: false, error: 'That is no more than their offer: accept it instead' };
     const ids = (prev.aircraftIds ?? []).filter((id) => g.fleet[id]);
     if (!ids.length) return { ok: false, error: 'Choose an aircraft' };
     const replyAt = hurryReply(g, o, g.now + Math.max(15, Math.round((replyTime(g, o, ids, prev.paint !== false, prev.cabin) - g.now) / 2)));

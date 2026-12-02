@@ -88,7 +88,8 @@ describe('negotiation answers', () => {
         expect(g.clients[o.clientId].log?.some(([, d, why]) => d < 0 && /pushed too hard/.test(why))).toBe(true);
       } else {
         expect(o.status).toBe('open');
-        expect(canCounterAgain(o)).toBe(true);
+        // A rival's deadline is matched or lost: no counter to it.
+        expect(canCounterAgain(o)).toBe(k.result !== 'threat');
         if (k.result !== 'refused') expect(askingPrice(o)).toBe(k.theirs!.price);
         if (k.result === 'threat') expect(k.threat).toBeTruthy();
       }

@@ -163,7 +163,7 @@ export type ModalSpec =
   | { kind: 'saves'; mode: 'save' | 'load' }
   | { kind: 'settings' }
   /** Offer review / accept / counter flow (B5). */
-  | { kind: 'offer'; offerId: string }
+  | { kind: 'offer'; offerId: string; neg?: boolean }
   /** v0.24 a signed contract read back (Contracts › Active). */
   | { kind: 'contract'; contractId: string }
   | { kind: 'confirm'; title: string; body: string; confirm: string; /** v0.25 the back-out button's words (default 'Cancel') */ keep?: string; danger?: boolean; onConfirm: () => void }

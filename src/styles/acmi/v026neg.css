@@ -1,29 +1,179 @@
-/* v0.26 the negotiation sheet (modals/offer/Negotiation.tsx). */
-.neg-sheet { gap: 8px; border-color: rgba(var(--accent-rgb, 62, 230, 255), 0.35); }
+/* v0.26 the negotiation sheet (modals/offer/Negotiation.tsx), visual first: avatar + mood, heart meter, icon chips,
+   a price track with a fuzzy room zone, a needle gauge, icon term tiles, round pips, a chat of the rounds, and the
+   reply pop-up's answer art. Theme tokens only (light and dark); 44 px touch targets; reduced motion respected. */
+.neg-sheet { gap: 10px; border-color: rgba(var(--accent-rgb, 62, 230, 255), 0.35); scroll-margin-top: 8px; }
 .neg-head { align-items: center; }
-.neg-mood.good { color: var(--good); }
-.neg-mood.warn { color: var(--warn); }
-.neg-mood.bad { color: var(--bad); }
-.neg-tells { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
-.neg-tells li { position: relative; padding-left: 12px; line-height: 1.35; }
-.neg-tells li::before { content: ''; position: absolute; left: 0; top: 0.5em; width: 6px; height: 6px; border-radius: 50%; background: var(--muted, #8a94a6); }
-.neg-tells li.good::before { background: var(--good); }
-.neg-tells li.bad::before { background: var(--bad); }
-.neg-table { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(var(--line-rgb, 255, 255, 255), 0.04); }
-.neg-table .col { gap: 2px; min-width: 0; }
-.neg-price, .neg-risk { align-items: center; }
-.neg-price .stepper .val { min-width: 130px; }
-.neg-terms .btn.on { border-color: var(--accent); color: var(--accent); background: rgba(var(--accent-rgb, 62, 230, 255), 0.1); }
-.neg-meter { display: inline-flex; gap: 3px; }
-.neg-meter i { width: 16px; height: 8px; border-radius: 2px; background: rgba(var(--line-rgb, 255, 255, 255), 0.12); }
-.neg-meter.l1 i.on, .neg-meter.l2 i.on { background: var(--good); }
-.neg-meter.l3 i.on { background: var(--warn); }
-.neg-meter.l4 i.on, .neg-meter.l5 i.on { background: var(--bad); }
-.neg-log { margin: 0; padding: 6px 0 0; list-style: none; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
 .neg-sheet .warn { color: var(--warn); }
 .neg-sheet .good { color: var(--good); }
 .neg-sheet .bad { color: var(--bad); }
+
+/* Rounds as pips; a done round shows its answer's icon. */
+.neg-pips { display: inline-flex; gap: 6px; align-items: center; }
+.neg-pip { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700;
+  color: var(--text-3); border: 1.5px solid var(--border-strong); background: var(--panel-2); transition: background 0.3s, border-color 0.3s, transform 0.3s; }
+.neg-pip svg { width: 14px; height: 14px; }
+.neg-pip.now { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15); }
+.neg-pip.done { color: #fff; border-color: transparent; }
+.neg-pip.done.good { background: var(--good); }
+.neg-pip.done.warn { background: var(--warn); color: #1b1300; }
+.neg-pip.done.bad { background: var(--bad); }
+.neg-pip.done.muted { background: var(--text-3); }
+
+/* The client: avatar with a mood face, patience bar; the relationship heart meter. */
+.neg-client { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.neg-who { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.neg-face { flex: none; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25)); }
+.neg-avatar { position: relative; flex: none; }
+.neg-ini { position: absolute; right: -4px; bottom: -3px; min-width: 22px; height: 18px; padding: 0 4px; border-radius: 9px; font-size: 10px; font-weight: 800; line-height: 18px; text-align: center;
+  background: var(--panel-solid); color: var(--text); border: 1.5px solid var(--border-strong); }
+.neg-face-line { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; }
+.neg-face-mouth { transition: d 0.4s ease; }
+.neg-face-eye { fill: #fff; }
+.neg-who-txt { gap: 2px; min-width: 120px; }
+.neg-patience, .neg-relbar { display: block; height: 6px; border-radius: 3px; background: rgba(var(--line-rgb, 148, 170, 220), 0.18); overflow: hidden; width: 120px; }
+.neg-patience i, .neg-relbar i { display: block; height: 100%; border-radius: 3px; transition: width 0.5s ease; }
+.neg-patience i.good { background: var(--good); }
+.neg-patience i.warn { background: var(--warn); }
+.neg-patience i.bad { background: var(--bad); }
+.neg-rel { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); }
+.neg-rel > svg { width: 22px; height: 22px; flex: none; }
+.neg-rel.good > svg { color: #ef4f7a; fill: rgba(239, 79, 122, 0.35); }
+.neg-rel.bad > svg { color: var(--bad); }
+.neg-rel.info > svg { color: var(--text-2); }
+.neg-relbar { width: 90px; }
+.neg-relbar i { background: linear-gradient(90deg, var(--bad), var(--warn) 40%, #ef4f7a 75%, #ef4f7a); background-size: 90px 100%; }
+
+/* Hints as icon chips (the sentence in the tooltip). */
+.neg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.neg-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px 4px 7px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--border-strong); background: var(--panel-2); color: var(--text-2); min-height: 28px; cursor: help; }
+.neg-chip svg { width: 14px; height: 14px; }
+.neg-chip.good { color: var(--good); border-color: rgba(var(--good-rgb), 0.45); background: rgba(var(--good-rgb), 0.1); }
+.neg-chip.bad { color: var(--bad); border-color: rgba(var(--bad-rgb), 0.45); background: rgba(var(--bad-rgb), 0.1); }
+
+/* The price track: −5 % … +40 %, their pin, ours, the gap between, and the room they seem to have (fuzzy). */
+.neg-track-wrap { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 6px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); }
+.neg-track-labels { display: flex; justify-content: space-between; gap: 10px; }
+.neg-track-labels .right { text-align: right; align-items: flex-end; }
+.neg-key { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+.neg-key.them { background: var(--text-2); }
+.neg-key.us { background: var(--accent); }
+.neg-track { position: relative; height: 44px; margin: 0 6px; }
+.neg-rail { position: absolute; left: 0; right: 0; top: 19px; height: 6px; border-radius: 3px; background: rgba(var(--line-rgb, 148, 170, 220), 0.2); }
+.neg-fill { position: absolute; top: 19px; height: 6px; background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.25), rgba(var(--accent-rgb), 0.6)); border-radius: 3px; transition: left 0.5s ease, width 0.5s ease; }
+.neg-zone { position: absolute; top: 8px; height: 28px; border-radius: 14px; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(var(--good-rgb), 0.55), rgba(var(--good-rgb), 0.22) 55%, transparent 78%);
+  filter: blur(2.5px); transition: left 0.6s ease, width 0.6s ease; }
+.neg-tick { position: absolute; top: 12px; width: 2px; height: 20px; margin-left: -1px; background: var(--text-3); border-radius: 1px; }
+.neg-pin { position: absolute; top: 22px; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; transition: left 0.6s cubic-bezier(0.3, 1.4, 0.5, 1); pointer-events: none; }
+.neg-pin.them { width: 4px; height: 36px; margin: -18px 0 0 -2px; border-radius: 2px; background: var(--text-2); z-index: 2; box-shadow: 0 0 0 1.5px var(--panel-solid); }
+.neg-pin.them::after { content: ''; position: absolute; left: -5px; bottom: -6px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-2); border: 2px solid var(--panel-solid); }
+.neg-pin.us { background: var(--accent); border: 3px solid var(--panel-solid); box-shadow: 0 0 0 2px var(--accent), 0 2px 8px rgba(var(--accent-rgb), 0.5); width: 24px; height: 24px; margin: -12px 0 0 -12px; transition: left 0.12s ease-out; }
+.neg-pin.us.sent { transition: left 0.6s ease; opacity: 0.85; }
+.neg-pin.ghost { border: 2px dashed var(--text-3); background: transparent; }
+.neg-pin.ghost.no { border-color: var(--bad); }
+.neg-range { position: absolute; inset: 0; width: 100%; height: 44px; margin: 0; opacity: 0; cursor: pointer; touch-action: pan-y; }
+.neg-range::-webkit-slider-thumb { width: 44px; height: 44px; -webkit-appearance: none; appearance: none; }
+.neg-range::-moz-range-thumb { width: 44px; height: 44px; }
+.neg-range:focus-visible + * , .neg-track:focus-within .neg-pin.us { box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px rgba(var(--accent-rgb), 0.3); }
+.neg-track-scale { position: relative; height: 14px; margin: 0 6px; }
+.neg-track-scale span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.neg-track-scale span:last-child { transform: translateX(-100%); }
+
+/* − / + and the live risk gauge. */
+.neg-mid { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.neg-step { min-width: 52px; min-height: 44px; justify-content: center; }
+.neg-step svg { width: 20px; height: 20px; }
+.neg-gauge { display: flex; flex-direction: column; align-items: center; gap: 0; margin-right: 4px; }
+.neg-gauge svg { overflow: visible; }
+.neg-gz { fill: none; stroke-width: 9; }
+.neg-gz.good { stroke: var(--good); }
+.neg-gz.warn { stroke: color-mix(in srgb, var(--warn) 70%, var(--good)); }
+.neg-gz.warn2 { stroke: var(--warn); }
+.neg-gz.bad { stroke: color-mix(in srgb, var(--bad) 75%, var(--warn)); }
+.neg-gz.bad2 { stroke: var(--bad); }
+.neg-gband { fill: none; stroke: var(--text-2); stroke-width: 3; stroke-linecap: round; opacity: 0.55; }
+.neg-needle { transform-origin: 50px 52px; transform-box: view-box; transition: transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.neg-needle path { fill: var(--text); }
+.neg-hub { fill: var(--text); }
+
+/* Term tiles: icon, label, the money on the job and a bar of its size. */
+.neg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.neg-tile { display: grid; grid-template-columns: 22px 1fr; grid-template-rows: auto auto auto; gap: 2px 6px; align-items: center; text-align: left;
+  padding: 8px 10px; min-height: 64px; border-radius: 12px; border: 1.5px solid var(--border-strong); background: var(--panel-2); color: var(--text); cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, transform 0.15s; font: inherit; }
+.neg-tile:active { transform: scale(0.97); }
+.neg-tile-ico { grid-row: 1 / span 2; color: var(--text-2); }
+.neg-tile-ico svg { width: 20px; height: 20px; }
+.neg-tile-lab { font-size: 12px; font-weight: 600; line-height: 1.2; }
+.neg-tile-val { font-size: 12px; font-weight: 700; }
+.neg-tile.up .neg-tile-val { color: var(--good); }
+.neg-tile.down .neg-tile-val { color: var(--bad); }
+.neg-tile.zero .neg-tile-val { color: var(--text-3); }
+.neg-tile-bar { grid-column: 1 / span 2; height: 4px; border-radius: 2px; background: rgba(var(--line-rgb, 148, 170, 220), 0.15); overflow: hidden; }
+.neg-tile-bar i { display: block; height: 100%; border-radius: 2px; background: var(--text-3); }
+.neg-tile.up .neg-tile-bar i { background: var(--good); }
+.neg-tile.down .neg-tile-bar i { background: var(--bad); }
+.neg-tile.on { border-color: var(--accent); background: rgba(var(--accent-rgb, 62, 230, 255), 0.12); }
+.neg-tile.on .neg-tile-ico { color: var(--accent); }
+
+/* A client's condition or deadline, with its money. */
+.neg-cond { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--panel-2); }
+.neg-cond svg { width: 18px; height: 18px; flex: none; }
+.neg-cond.bad { border-color: rgba(var(--bad-rgb), 0.5); background: rgba(var(--bad-rgb), 0.08); }
+.neg-cond.good { border-color: rgba(var(--good-rgb), 0.5); background: rgba(var(--good-rgb), 0.08); }
+
+/* The rounds as a chat. */
+.neg-chat { margin: 0; padding: 8px 0 0; list-style: none; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 5px; }
+.neg-bubble { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 85%; padding: 5px 10px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); }
+.neg-bubble svg { width: 14px; height: 14px; }
+.neg-bubble.us { align-self: flex-end; border-color: rgba(var(--accent-rgb), 0.4); background: rgba(var(--accent-rgb), 0.08); border-bottom-right-radius: 3px; }
+.neg-bubble.them { align-self: flex-start; border-bottom-left-radius: 3px; }
+.neg-bubble.good svg { color: var(--good); }
+.neg-bubble.warn svg { color: var(--warn); }
+.neg-bubble.bad svg { color: var(--bad); }
+
+/* The reply pop-up's answer art. */
+.neg-art { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 76px; margin: 2px 0 8px; }
+.neg-art-ico { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--panel-2); border: 2px solid currentColor; animation: neg-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.neg-art-ico svg { width: 30px; height: 30px; }
+.neg-art.good { color: var(--good); }
+.neg-art.warn { color: var(--warn); }
+.neg-art.bad { color: var(--bad); }
+.neg-art.muted { color: var(--text-2); }
+.neg-art.threat .neg-art-ico svg { animation: neg-tick 1s steps(2) 3; }
+.neg-stamp { position: absolute; left: calc(50% + 4px); top: 30px; padding: 4px 12px; border: 3px solid var(--good); color: var(--good); border-radius: 6px; font-weight: 900; letter-spacing: 3px; font-size: 18px;
+  transform: rotate(-12deg); animation: neg-stamp 0.5s 0.25s cubic-bezier(0.2, 1.6, 0.4, 1) both; background: rgba(var(--good-rgb), 0.08); }
+.neg-coins { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.neg-coins svg { position: absolute; top: -20px; width: 20px; height: 20px; color: #e0a91b; animation: neg-coin 0.9s ease-in both; }
+.neg-door-frame { fill: none; stroke: currentColor; stroke-width: 2.5; }
+.neg-door-leaf { transform-origin: 18px 32px; transform-box: view-box; animation: neg-door 0.8s 0.1s ease-in both; }
+.neg-door-leaf rect { fill: rgba(var(--bad-rgb), 0.25); stroke: currentColor; stroke-width: 2; }
+.neg-door-knob { fill: currentColor; }
+@keyframes neg-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes neg-stamp { from { transform: rotate(-12deg) scale(2.4); opacity: 0; } to { transform: rotate(-12deg) scale(1); opacity: 1; } }
+@keyframes neg-coin { from { transform: translateY(0) rotate(0); opacity: 0; } 20% { opacity: 1; } to { transform: translateY(90px) rotate(200deg); opacity: 0; } }
+@keyframes neg-door { from { transform: perspective(120px) rotateY(-70deg); } to { transform: perspective(120px) rotateY(0deg); } }
+@keyframes neg-tick { 50% { transform: rotate(12deg); } }
+
 @media (max-width: 520px) {
-  .neg-table { grid-template-columns: 1fr; }
-  .neg-price .stepper .val { min-width: 110px; }
+  .neg-patience { width: 96px; }
+  .neg-relbar { width: 70px; }
+  .neg-tiles { grid-template-columns: repeat(2, 1fr); }
+  .neg-who-txt { min-width: 96px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .neg-sheet *, .neg-art, .neg-art * { animation: none !important; transition: none !important; }
+}
+/* A phone on its side (852 × 393): the sheet in two columns so price, gauge and terms fit one screen. */
+@media (max-height: 520px) and (min-width: 640px) {
+  .neg-sheet { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; row-gap: 8px; align-items: center; }
+  .neg-sheet > * { grid-column: 1 / -1; }
+  .neg-sheet > .neg-client { grid-column: 1; }
+  .neg-sheet > .neg-chips { grid-column: 2; justify-content: flex-end; max-width: 300px; }
+  .neg-sheet > .neg-track-wrap { grid-column: 1; }
+  .neg-sheet > .neg-mid { grid-column: 2; gap: 8px; }
+  .neg-sheet .neg-gauge svg { width: 110px; height: 64px; }
+  .neg-tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .neg-tile { min-height: 52px; padding: 6px 10px; }
 }

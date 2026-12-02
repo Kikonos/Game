@@ -395,7 +395,7 @@ export function GlobalModals() {
     case 'settings': return <SettingsModal />;
     case 'confirm': return <ConfirmModal {...m} />;
     case 'keys': return <KeysModal />;
-    case 'offer': return s.game ? <OfferModal offerId={m.offerId} /> : null;
+    case 'offer': return s.game ? <OfferModal offerId={m.offerId} neg={m.neg} /> : null;
     case 'contract': return s.game ? <ContractModal contractId={m.contractId} /> : null;
     case 'decision': return s.game ? <DecisionModal decisionId={m.decisionId} /> : null;
     case 'hire': return s.game ? <HireModal {...m} /> : null;

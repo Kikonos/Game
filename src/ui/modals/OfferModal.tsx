@@ -6,7 +6,7 @@ import { clashTrips, freeUpOf, subleaseGroups } from './offerPortalLogic';
 import { BedDouble, Check, ChevronRight, CircleSlash, Handshake, LineChart, Palette, Scale, Sofa, Swords, Users, X } from 'lucide-react';
 import { offerPrestigeLines } from '../../engine/contracts/prestige';
 import { ClientStars } from '../components/ClientStars';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Term } from '../components/Term';
 import { Help } from '../components/Help';
 import { EXTRA_CREW_NOTE } from '../notes';
@@ -42,7 +42,7 @@ import type { RouteChoice } from '../../engine/network/types';
 import { ArchIcon, Chips, Dot, KV } from '../screens/common';
 import { fuelLine } from '../screens/screenLogic';
 import { DepositPicker } from './offer/DepositPicker';
-import { NegotiationSheet, negMinStep, negPrice } from './offer/Negotiation';
+import { NegotiationSheet, negFmt, negMinStep, negPrice } from './offer/Negotiation';
 import { OfferVerdictBox } from './offer/Verdict';
 import { bestByRank, offerVerdict, sortChecks, topBlocker } from '../../engine/contracts/blockers';
 import { shapeOf } from '../../engine/contracts/shape';
@@ -550,9 +550,9 @@ function CounterStatus({ g, o, cv, fmtP }: { g: GameState; o: ContractOffer; cv:
         : cv.state === 'condition'
           ? [`${client}: yes, with a condition`, `${fmtP(cv.asking)} on their terms. ${by}`, 'warn']
           : cv.state === 'threat'
-            ? [`${client}: ${fmtP(cv.asking)} or ${o.counter?.threat ?? 'a rival'} gets it`, `Answer by ${when(o.expires)}${cv.again ? ', or risk one more counter' : ''}.`, 'bad']
+            ? [`${client}: ${fmtP(cv.asking)} or ${o.counter?.threat ?? 'a rival'} gets it`, `Match it by ${when(o.expires)} or let it go: a counter now is a no.`, 'bad']
             : cv.state === 'refused'
-              ? [`Counter ${fmtP(cv.price)} refused`, `${fmtP(cv.asking)} stands until ${when(o.expires)}.${cv.again ? ' You can try again.' : ''}`, 'muted']
+              ? [`Counter ${fmtP(cv.price)} refused`, `${fmtP(cv.asking)} stands until ${when(o.expires)}.${cv.again ? ' Asking as much again risks a walk-away.' : ''}`, 'muted']
               : cv.state === 'walked'
                 ? [`${client} walked away`, 'They took another operator.', 'bad']
                 : [`Counter ${fmtP(cv.price)} accepted`, 'The contract is signed.', 'good'];
@@ -613,7 +613,7 @@ function AnalystBlock({ g, offerId, fmtP, steps, lift, onUse }: { g: GameState; 
   );
 }
 
-export function OfferModal({ offerId }: { offerId: string }) {
+export function OfferModal({ offerId, neg }: { offerId: string; neg?: boolean }) {
   const g = useGame();
   const o = g.offers[offerId];
   const rev = flightsRev(g);
@@ -626,7 +626,9 @@ export function OfferModal({ offerId }: { offerId: string }) {
   // v0.26 any client proposal on the table (partway, a condition, a rival's deadline), and every round after the first.
   const met = o?.counter && o.status === 'open' && (o.counter.result === 'halfway' || o.counter.table) ? o.counter : null;
   // v0.26 the negotiation sheet: open, and the terms we trade besides the price.
-  const [negOpen, setNegOpen] = useState(false);
+  // v0.26 round 2 (UI review #11) 'Counter again' in the reply pop-up opens the dialog with the sheet open.
+  const [negOpen, setNegOpen] = useState(!!neg);
+  const negRef = useRef<HTMLDivElement>(null);
   const [terms, setTerms] = useState<NegTerms>({});
   const paint = !!o?.paint && (met ? met.paint !== false : paintOn);
   const cabin = !!o?.cabin && (met ? met.cabin !== false || o.cabin.required : cabinOn || o.cabin.required);
@@ -647,6 +649,13 @@ export function OfferModal({ offerId }: { offerId: string }) {
   useEffect(() => {
     if (store.game?.offers[offerId] && !store.game.offers[offerId].seen) store.update((gg) => markOfferSeen(gg, offerId));
   }, [offerId]);
+  // v0.26 round 2 (UI review #2) the sheet opens in view: on a phone or an iPad it sat a screen below the fold.
+  useEffect(() => {
+    if (!negOpen) return;
+    const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const t = setTimeout(() => negRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' }), 30);
+    return () => clearTimeout(t);
+  }, [negOpen]);
   if (!o) return null;
   const sel = shown.find((r) => r.aircraftId === (pick ?? best?.aircraftId));
   const cl = g.clients[o.clientId];
@@ -656,7 +665,8 @@ export function OfferModal({ offerId }: { offerId: string }) {
   const asking = askingPrice(!met && ((o.paint && !paint) || (o.cabin && !cabin)) ? { product: termsProduct(o, { paint, cabin }) } : o);
   const mustPaint = !!o.paint?.required && !paint;
   const steps = counterSteps(asking, o.product.kind === 'wet');
-  const fmtP = (v: number) => (o.product.kind === 'wet' ? `${usd(v)}/BH` : o.product.kind === 'dry' ? `${money(v)}/month` : money(v, 2));
+  // v0.26 round 2 (UI review #12) one price format in the whole dialog: the sheet, the footer and the status line.
+  const fmtP = negFmt(o, (v: number) => (o.product.kind === 'wet' ? `${usd(v)}/BH` : o.product.kind === 'dry' ? `${money(v)}/month` : money(v, 2)));
   // v0.6: extra crew for this contract; the client's paid option raises the price when met (applied at signing).
   const crewed = o.product.kind !== 'dry';
   const x = extra ?? offerExtra(g, sel?.aircraftId ?? null, o.requirements);
@@ -762,7 +772,7 @@ export function OfferModal({ offerId }: { offerId: string }) {
           {live && sel && g.network && <RouteConflicts g={g} aircraftId={sel.aircraftId} from={o.start - 720} to={o.end + 720} value={routeChoices} onChange={setRouteChoices} earns={o.estValue} />}
           <p className="muted sc-blurb">{blurbOf(o)}</p>
           <Chips chips={[...v09Chips(o), ...reqChips(o.requirements, o.pattern, { shape: true, g }), ...riskChips(o.risk, cl), ...effectChips(o)]} />
-          {(sheet || (o.counter && live)) && <NegotiationSheet g={g} o={o} base={negBase} step={negStep} setStep={setStep} terms={terms} setTerms={setTerms} fmtP={fmtP} lift={lift} editable={sheet} />}
+          {(sheet || (o.counter && live)) && <div ref={negRef} className="neg-anchor"><NegotiationSheet g={g} o={o} base={negBase} step={negStep} setStep={setStep} terms={terms} setTerms={setTerms} fmtP={fmtP} lift={lift} editable={sheet} aircraftId={again ? o.counter?.aircraftIds?.[0] : sel?.aircraftId} /></div>}
           <AnalystBlock g={g} offerId={o.id} fmtP={fmtP} steps={steps} lift={lift} onUse={live && !countered && !o.counter && !tenderWon ? openSheet : undefined} />
           {live && <CompetitionLine g={g} o={o} />}
           <ArchPanel g={g} o={o} aircraftId={sel?.aircraftId} />
