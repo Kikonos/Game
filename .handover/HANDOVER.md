@@ -872,3 +872,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - agent ids: integrate a154ba7fbe360aa75, routeedit a2375354c3b96053d
 - 2 Dec 01:20: integrate DONE (v026 6460b43a). Launching reviews engine+fun now, ui after.
 - 2 Dec 01:21: reviews running: engine a1edc023edb3e0a34, fun afc660109b8ea21e0 (ui review after one finishes). routeedit a2375354c3b96053d running.
+- 2 Dec 01:25: player on a 15 h flight: keep developing. After v0.26 release continue with PLAN-v027.md (build+check, do NOT release v0.27 without the player's go).
