@@ -8,8 +8,9 @@ import { LaunchWizard } from './LaunchWizard';
 import { RouteBuilder } from './RouteBuilder';
 import { RoutePage } from './RoutePage';
 import { RouteActionModal } from './RouteActions';
+import { RouteEdit } from './RouteEdit';
 
-export type NetworkModalSpec = Extract<ModalSpec, { kind: 'route' | 'routeLaunch' | 'routeBuild' | 'rotationMove' | 'routeAction' }>;
+export type NetworkModalSpec = Extract<ModalSpec, { kind: 'route' | 'routeLaunch' | 'routeBuild' | 'rotationMove' | 'routeAction' | 'routeEdit' }>;
 
 export default function NetworkModals({ m }: { m: NetworkModalSpec }) {
   switch (m.kind) {
@@ -18,5 +19,6 @@ export default function NetworkModals({ m }: { m: NetworkModalSpec }) {
     case 'routeBuild': return <RouteBuilder key="build" from={m.from} to={m.to} />;
     case 'rotationMove': return <RotationMoveModal key={`${m.rotId}@${m.delta}`} rotId={m.rotId} delta={m.delta} back={m.back} />;
     case 'routeAction': return <RouteActionModal key={`${m.routeId}:${m.action}`} routeId={m.routeId} action={m.action} back={m.back} />;
+    case 'routeEdit': return <RouteEdit key={`edit:${m.routeId}`} routeId={m.routeId} back={m.back} />;
   }
 }

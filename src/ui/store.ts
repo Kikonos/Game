@@ -249,6 +249,8 @@ export type ModalSpec =
   | { kind: 'rotationMove'; rotId: string; delta: number; back?: ModalSpec }
   /** v0.24.1 suspend, resume, wind down or close a route (the confirm with its money). */
   | { kind: 'routeAction'; routeId: string; action: 'suspend' | 'resume' | 'windDown' | 'close'; back?: ModalSpec }
+  /** v0.26 the route edit sheet: every change to a live route, its forecast and one confirm. */
+  | { kind: 'routeEdit'; routeId: string; back?: ModalSpec }
   /** v0.24.1 Settings › Key bindings on its own (the '?' key). */
   | { kind: 'keys' };
 

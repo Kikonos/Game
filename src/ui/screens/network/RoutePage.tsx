@@ -353,7 +353,11 @@ export function RoutePage({ routeId, tab: tab0 }: { routeId: string; tab?: Tab }
             { value: 'sales', label: <><Ticket className="sc-ico-s" /> Sales</> },
             { value: 'costs', label: <><Fuel className="sc-ico-s" /> Costs</> },
           ]} />
-          <RouteActionButtons r={r} back={{ kind: 'route', routeId: r.id, tab }} />
+          <div className="row wrap gap-6 nw-route-acts">
+            {/* v0.26 every change to a live route in one sheet, with its forecast. */}
+            {net.editable(r) && <button className="btn btn-sm btn-primary" onClick={() => store.openModal({ kind: 'routeEdit', routeId: r.id, back: { kind: 'route', routeId: r.id, tab } })} aria-label="Edit route" title="Edit route"><Pencil /> <span className="nw-life-word">Edit route</span></button>}
+            <RouteActionButtons r={r} back={{ kind: 'route', routeId: r.id, tab }} />
+          </div>
         </div>
         {tab === 'overview' && <Overview g={g} r={r} />}
         {tab === 'timetable' && <TimetableTab g={g} r={r} />}

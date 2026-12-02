@@ -150,6 +150,17 @@ export const net = {
   resume: (g: GameState, routeId: string): string | null => NET.resumeRoute(g, routeId),
   windDown: (g: GameState, routeId: string, all = false): string | null => NET.windDownRoute(g, routeId, all),
   closeRoute: (g: GameState, routeId: string): string | null => NET.closeRoute(g, routeId),
+  /** v0.26 the route edit sheet (edit.ts): the draft, its checks, cost, forecast and hints (pure), and the confirm (changes the game). */
+  editable: (r: Route | undefined): boolean => NET.routeEditable(r),
+  editDraft: (g: GameState, routeId: string): NET.RouteEdit | null => NET.editDraft(g, routeId),
+  editChanges: (g: GameState, routeId: string, d: NET.RouteEdit): NET.EditChange[] => NET.editChanges(g, routeId, d),
+  editBlock: (g: GameState, routeId: string, d: NET.RouteEdit): string | null => NET.editBlock(g, routeId, d),
+  editCalibration: (g: GameState, routeId: string): NET.EditCalibration => NET.editCalibration(g, routeId),
+  editForecast: (g: GameState, routeId: string, d: NET.RouteEdit, cal?: NET.EditCalibration): NET.EditForecast | null => NET.forecastRouteEdit(g, routeId, d, cal),
+  editHints: (g: GameState, routeId: string, d: NET.RouteEdit, cal?: NET.EditCalibration): NET.EditHint[] => NET.editHints(g, routeId, d, cal),
+  editQuote: (g: GameState, routeId: string, d: NET.RouteEdit): NET.EditQuote => NET.quoteRouteEdit(g, routeId, d),
+  tailBusy: (g: GameState, acId: string, routeId: string): number => NET.tailBusy(g, acId, routeId),
+  applyEdit: (g: GameState, routeId: string, d: NET.RouteEdit): string | null => NET.applyRouteEdit(g, routeId, d),
 };
 
 /** A route setting: the engine's own setter when it has one, else the field itself (no money moves). */
