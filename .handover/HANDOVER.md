@@ -889,3 +889,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 2 Dec 16:16: limit 12:30-16:10 stopped both v27 lanes; resumed both via SendMessage (crewplan a0a92ee0d7e00f59f, ops aa82b51c27381c2b5).
 - 2 Dec ~16:45: v27-ops DONE (a58240bb, REPORT-v27-ops.md). v27-visual started agent a71f50e154b2bf309 (brief-v27-visual.md). Running: crewplan a0a92ee0d7e00f59f, visual. Next: integrate v027 when both report.
 - 2 Dec ~17:10: v27-crewplan DONE (38bc44ee, REPORT-v27-crewplan.md). Integrate+fix agent aacf5efaf24513150 started (brief-integrate027.md: merges crewplan+ops now, visual when REPORT-v27-visual.md exists; teleport repro; MLA margin; WN v0.27; final checks; FINAL-v027.md). When visual agent a71f50e154b2bf309 reports, save REPORT-v27-visual.md. Do NOT release v0.27.
+- 2 Dec ~17:40: v27-visual DONE (85dd062c, REPORT-v27-visual.md saved; integrate agent aacf5efaf24513150 merges it).
