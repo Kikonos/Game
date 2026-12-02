@@ -82,7 +82,7 @@ function SetsGauge({ p, x, held }: { p: FamilyPlan; x: PlanGauge; held: string |
         <span className="cp-g-key"><i className="k-idle" />Idle <b className={`num ${x.atWork && x.idle / x.atWork > 0.25 ? 'warn' : ''}`}>{x.idle}</b><span className="tiny muted">of {x.atWork}</span></span>
         {held ? (
           <span className="cp-g-chip hold"><CirclePause className="sc-ico-s" /> Hold <Help title="No need to hire yet">
-            <p>{held.replace(/^No need to hire yet: /, '')}</p>
+            <p>{held.replace(/^No need to hire yet: (.)/, (_, x: string) => x.toUpperCase())}</p>
             <p>Idle: under {UTIL_TYPICAL.idle28} h flown in 28 days. Crew with nothing on the roster for 28 days fill the gap first.</p>
           </Help></span>
         ) : short ? (
