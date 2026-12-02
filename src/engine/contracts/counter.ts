@@ -120,7 +120,7 @@ export function counterView(g: GameState, offerId: string): CounterView | null {
   const asking = askingPrice(o);
   const round = k.round ?? 1;
   const open = o.status === 'open';
-  const again = open && !!k.result && k.result !== 'accepted' && k.result !== 'walked' && round < 3;
+  const again = open && !!k.result && k.result !== 'accepted' && k.result !== 'walked' && k.result !== 'threat' && round < 3;
   const base = { price: k.price, asking, round, again };
   if (o.status === 'countered' && !k.result) {
     const expiresAt = g.now + leftOf(o);

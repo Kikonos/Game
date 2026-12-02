@@ -658,6 +658,8 @@ export interface ContractOffer {
     theirs?: { price: number; terms?: NegTerms }; table?: boolean;
     /** The client's mood 0–1, the rounds so far, a rival's name that signs at the deadline, and a bold ask taken. */
     mood?: number; log?: NegLogEntry[]; threat?: string; bold?: boolean;
+    /** v0.26 round 2 the proposal they last answered (its proposalRatio) and how: asking as much again after a no is stubborn. */
+    last?: { ratio: number; kind: 'accepted' | 'refused' | 'halfway' | 'condition' | 'threat' | 'walked' };
   };
   status: OfferStatus;
   /** Map pin airport. */
