@@ -6,7 +6,7 @@
 import { ACMI_TYPES, type RatingFamily } from '../../data/acmiTypes';
 import { BAL } from '../core/balance';
 import { isPilot, typeOf } from '../core/perf';
-import { DAY } from '../core/time';
+import { DAY, toDate } from '../core/time';
 import type { Aircraft, Contract, GameState, Minute, Role } from '../core/types';
 import { dropClientSeats } from './clientCrew';
 import { restOf } from './restPlan';
@@ -100,10 +100,29 @@ export function homeFlying(g: GameState): Map<string, { duties: number; bh: numb
   return out;
 }
 
-/** v0.18.2 sets an aircraft based at home needs for its flying (was 5 whatever it flew): at least SIZING.homeMin. Pure. */
-export function setsForHome(fly: { duties: number; bh: number } | undefined): number {
-  if (!fly) return SIZING.homeMin;
-  return Math.max(SIZING.homeMin, Math.ceil((fly.duties * SIZING.reserve) / SIZING.homeDutiesMonth - 1e-9), Math.ceil((fly.bh * SIZING.reserve) / SIZING.bhMonth - 1e-9));
+/**
+ * v0.27 (FINAL3 F1: Planning asked to hire while crew sat idle) the home floor by type and season: the sets an aircraft
+ * at home keeps for the charters that come at a few days' notice, whatever it flies. A narrowbody 5 in the busy months
+ * and 4 in the quiet ones (November to March: the charter market runs at about two thirds of its summer load); a
+ * widebody 4 and 3 (its work, season bases, wet leases and series, is signed weeks ahead). The quiet floor holds only
+ * while the months `lookAhead` on (what hires take to join) are quiet too, so hires for the spring are asked for in time.
+ */
+export const HOME_FLOOR = { narrow: { busy: 5, quiet: 4 }, wide: { busy: 4, quiet: 3 }, quietMonths: [10, 11, 0, 1, 2] as number[], lookAhead: 60 * DAY };
+
+/** v0.27 the home floor for an aircraft of `typeId` at `t` (HOME_FLOOR). Pure. */
+export function homeFloor(typeId: string | undefined, t: Minute): number {
+  const f = typeId && ACMI_TYPES[typeId] && typeOf(typeId).body === 'wide' ? HOME_FLOOR.wide : HOME_FLOOR.narrow;
+  const quiet = (m: Minute) => HOME_FLOOR.quietMonths.includes(toDate(m).getUTCMonth());
+  return quiet(t) && quiet(t + HOME_FLOOR.lookAhead) ? f.quiet : f.busy;
+}
+
+/**
+ * v0.18.2 sets an aircraft based at home needs for its flying (was 5 whatever it flew): at least the home floor (v0.27
+ * by type and season: homeFloor; `floor` defaults to SIZING.homeMin). Pure.
+ */
+export function setsForHome(fly: { duties: number; bh: number } | undefined, floor: number = SIZING.homeMin): number {
+  if (!fly) return floor;
+  return Math.max(floor, Math.ceil((fly.duties * SIZING.reserve) / SIZING.homeDutiesMonth - 1e-9), Math.ceil((fly.bh * SIZING.reserve) / SIZING.bhMonth - 1e-9));
 }
 
 export interface SetRole {
@@ -348,7 +367,7 @@ export function familyNeeds(g: GameState) {
     const t = typeOf(ac.typeId);
     // v0.18.2 by its flying: a deployment's sets on station plus one in five, else the duties and hours it flies at home.
     const st = onStation.get(ac.id);
-    const sets = st ? st + (spare.get(ac.id) ?? 0) : setsForHome((fly ??= homeFlying(g)).get(ac.id));
+    const sets = st ? st + (spare.get(ac.id) ?? 0) : setsForHome((fly ??= homeFlying(g)).get(ac.id), homeFloor(ac.typeId, g.now));
     // The most extra crew its long work over the next 60 days asks for (as the staffing model).
     let x = crewExtraFor(g, ac.id, null);
     for (const k of Object.values(g.contracts)) {
