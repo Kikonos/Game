@@ -201,3 +201,7 @@
   .lv-foot .lv-btn { padding: 0 10px; font-size: 13px; }
   .lv-foot .lv-long { display: none; }
 }
+/* v0.26 review (REVIEW-ui 13): a backing that contrasts with the logo's own colours. */
+.lv-logos.lv-back-dark .lv-logo svg, .lv-logos.lv-back-light .lv-logo svg { border-radius: 7px; padding: 3px; box-sizing: border-box; width: 36px; height: 36px; }
+.lv-logos.lv-back-dark .lv-logo svg { background: #1b2436; }
+.lv-logos.lv-back-light .lv-logo svg { background: #e9eef6; }

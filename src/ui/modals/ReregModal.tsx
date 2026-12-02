@@ -2,7 +2,7 @@
 // own register (prefix fixed, the registry's format), what it costs line by line, and the night in the hangar it
 // takes. A booked one: its date, and call it off while it is still planned.
 
-import { FileBadge, Undo2 } from 'lucide-react';
+import { ArrowRight, FileBadge, Plane, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { COUNTRIES } from '../../data/countries';
 import { AIRPORT_BY_CODE } from '../../data/airports';
@@ -94,19 +94,62 @@ export function ReregModal({ aircraftId }: { aircraftId: string }) {
               </div>
               <span className={`tiny ${formatBad ? 'bad' : 'dim'}`}>{formatBad ? q.why : q.personal ? `Personalised · ${reregHint(g)}` : 'Next in sequence'}</span>
             </div>
-            <Lines lines={q.lines} total={q.total} />
+            {/* v0.26 review (REVIEW-ui 9): the change and the night in the hangar first, as pictures; the lines below. */}
+            <Marks from={ac.reg} to={q.reg ?? `${prefix}${regIn}`} bad={formatBad} />
             {q.reg && (q.slot || q.check) ? (
-              <div className="rr-when row gap-8 small">
-                <span className="grow">{when}</span>
-                {next !== undefined && <button className="btn btn-sm" onClick={() => setAfter(next)}>Later</button>}
+              <div className="rr-when col gap-6 small">
+                <DayStrip now={g.now} lead={g.now + q.leadDays * DAY} start={q.check ? q.check.start : q.slot!.start} end={q.check ? q.check.end : q.slot!.end} check={!!q.check} />
+                <div className="row gap-8">
+                  <span className="grow">{when}</span>
+                  {after !== undefined && <button className="btn btn-ghost btn-sm" onClick={() => setAfter(undefined)}>First date</button>}
+                  {next !== undefined && <button className="btn btn-sm" onClick={() => setAfter(next)}>Later</button>}
+                </div>
               </div>
             ) : q.reg && q.why ? <div className="small warn">{q.why}</div> : null}
-            {after !== undefined && <button className="btn btn-ghost btn-sm rr-first" onClick={() => setAfter(undefined)}>First date</button>}
+            <Lines lines={q.lines} total={q.total} />
             <div className="small dim">Paid when the new marks go on{after !== undefined ? '' : `; not before ${fmtDay(g.now + q.leadDays * DAY)}`}.</div>
           </>
         )}
       </div>
     </Modal>
+  );
+}
+
+/** The old mark struck through, an arrow, the new one: what changes on the aircraft. */
+function Marks({ from, to, bad }: { from: string; to: string; bad: boolean }) {
+  return (
+    <div className="rr-marks row gap-8" aria-label={`${from} becomes ${to}`}>
+      <Plane className="rr-plane" aria-hidden />
+      <span className="rr-mark old mono">{from}</span>
+      <ArrowRight className="rr-arrow" aria-hidden />
+      <span className={`rr-mark new mono ${bad ? 'bad' : ''}`}>{to}</span>
+    </div>
+  );
+}
+
+const WD = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+/**
+ * The days from today to the hangar night: the registry's wait hatched, the hangar block filled (a check in its own
+ * colour), so when and how long it is out of service reads at a glance.
+ */
+function DayStrip({ now, lead, start, end, check }: { now: Minute; lead: Minute; start: Minute; end: Minute; check: boolean }) {
+  const d0 = Math.floor(now / DAY) * DAY;
+  const n = Math.min(21, Math.max(5, Math.ceil((end - d0) / DAY) + 1));
+  const span = n * DAY;
+  const pct = (t: Minute) => `${Math.max(0, Math.min(100, ((t - d0) / span) * 100))}%`;
+  const w = (a: Minute, b: Minute) => `${Math.max(0.8, ((Math.min(b, d0 + span) - Math.max(a, d0)) / span) * 100)}%`;
+  const step = n > 10 ? 2 : 1;
+  return (
+    <div className="rr-strip" role="img" aria-label={`Out of service ${fmtDateTime(start)} to ${fmtDateTime(end)}`}>
+      <div className="rr-strip-bar">
+        {lead > now && <span className="rr-wait" style={{ left: pct(now), width: w(now, lead) }} />}
+        <span className={`rr-block ${check ? 'check' : ''}`} style={{ left: pct(start), width: w(start, end) }} />
+        <span className="rr-now" style={{ left: pct(now) }} />
+      </div>
+      <div className="rr-strip-days tiny dim">
+        {Array.from({ length: n }, (_, i) => <span key={i} style={{ width: `${100 / n}%` }}>{i % step ? '' : i === 0 ? 'Today' : `${WD[new Date(Date.UTC(2000, 0, 1) + (d0 + i * DAY) * 60_000).getUTCDay()]} ${fmtDay(d0 + i * DAY).split(' ')[0]}`}</span>)}
+      </div>
+    </div>
   );
 }
 

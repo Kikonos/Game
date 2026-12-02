@@ -124,9 +124,13 @@ export interface ReregQuote {
   check?: MaintenanceEvent;
 }
 
-/** The next mark the registry gives this aircraft (fixed for its n-th re-registration). Pure. */
-export function sequenceMark(g: GameState, ac: Aircraft): string {
-  return suggestRegistration(g, `rereg:${ac.id}:${ac.exRegs?.length ?? 0}`);
+/**
+ * The next mark the registry issues. v0.26 review (REVIEW-ui 8): one for the whole fleet at a time (it read a different
+ * 'Next in sequence' mark for each aircraft at the same moment); once one is booked, the next. Pure.
+ */
+export function sequenceMark(g: GameState, _ac?: Aircraft): string {
+  const n = Object.values(g.fleet).reduce((s, a) => s + (a.exRegs?.length ?? 0), 0);
+  return suggestRegistration(g, `rereg:seq:${n}`);
 }
 
 /**

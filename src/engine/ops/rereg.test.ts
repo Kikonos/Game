@@ -229,3 +229,17 @@ describe('v0.26 review: the maintenance planner moving an A-check keeps its new 
     expect(g.messages.some((m) => /The new marks CS-TQX go on during it/.test(m.body))).toBe(true);
   });
 });
+
+describe('v0.26 review: the next mark in sequence (REVIEW-ui 8)', () => {
+  it('is the same for every aircraft at one moment; once booked, the next one', () => {
+    const g = game('LIS');
+    const ids = Object.keys(g.fleet);
+    const marks = new Set(ids.map((id) => sequenceMark(g, g.fleet[id])));
+    expect(marks.size).toBe(1);
+    const first = [...marks][0];
+    const ac = owned(g);
+    const r = bookRereg(g, ac.id, first.slice(g.company.regPrefix.length));
+    if (!r.ok) return;
+    expect(sequenceMark(g, g.fleet[ids[0]])).not.toBe(first);
+  });
+});
