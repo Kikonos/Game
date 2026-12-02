@@ -876,3 +876,4 @@ coast DONE acmi ad60678 (8192 land texture via worker + bicubic, coast from text
 - 2 Dec ~01:50: review-fun DONE (REVIEW-fun.md: 4 majors on haggling + legacy receivables). Launching review-ui.
 - review-ui agent a957bb7f6ea9e2be1 (01:52).
 - 2 Dec ~02:00: review-engine DONE (REVIEW-engine.md). Waiting review-ui + routeedit, then fix.
+- 2 Dec 02:00: haggling v2 lane v26-neg2 (agent a4c0576a41f846533, brief-v26-neg2.md from origin/v026): relationship-driven, meter fuzz, refusal/threat teeth, real term values, visuals. brief-fix.md now: merge neg2 + routeac + routeedit, fix REVIEW-fun 1/6, REVIEW-engine 2/3/4, REVIEW-ui; then release. Running: routeedit a2375354c3b96053d, review-ui a957bb7f6ea9e2be1, neg2.

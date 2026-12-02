@@ -13,32 +13,12 @@ Claude-Session: https://claude.ai/code/session_01RF9bn7dpReK5tAwKUQRQ8G
 
 ## Your job: fix and sign off v026 (worktree /home/user/wt/v026). STATE /home/user/work/v026/STATE-fix.txt. Budget 3 h.
 
-## Player request added after the build (do this FIRST, before the review findings)
-The player: "For the new bargaining system, take into account the current relationship with the airline. If it has a high relationship, they should be more amenable to our haggling, and the opposite should also be true."
-Today src/engine/contracts/negotiation.ts negProfile only nudges room by the discrete level (partner +0.03, trusted +0.02, unhappy -0.03) and patience a little. Make the relationship a real, felt driver, using the client's continuous relation score (not only the level), on every part of the negotiation:
-- room (how far over asking they can go): roughly from about -8 points for a very poor relation to about +10 points for a strong partner, smoothly;
-- patience and the chance to walk away: a strong relation rarely walks after a push and answers with a condition or partway instead; a poor relation walks or goes to a rival much sooner;
-- bold-yes chance and how far "partway" moves toward us: higher with a good relation;
-- the relation dent when a push fails: smaller for partners (they forgive a hard ask), bigger for unhappy clients; a well-judged deal with a high-relation client can even add a little relation;
-- the tells: show the relationship plainly (e.g. "Long-standing partner: will go the extra mile", "They trust us", "Lukewarm", "They are unhappy with us: tread carefully"), never numbers; the "?" explains that relationship matters.
-Keep it deterministic and save compatible. Add tests (same offer, different relation scores: ordered outcomes) and re-run scripts/negbalance.ts split by relation band (poor / neutral / good / partner): report mean gain, loss rate and walk rate per band. Target: smart haggling with a partner averages clearly more (e.g. +10-15 %) with a low loss rate; with an unhappy client even a modest push is risky (loss rate several times higher). No band where pushing is strictly dominant. Mention the change in What's New v0.26.
-
-## Second player request for the haggling (do it right after the relationship item)
-"For the new haggling system, make sure there's cool visuals for it. I prefer visuals rather than text." Redesign the negotiation sheet (src/ui/modals/offer/Negotiation.tsx, src/styles/acmi/v026neg.css) to be visual first, text second:
-- a tug-of-war / price track: their offer and our proposal as two markers on a bar from asking price to +40 %, with the client's hidden room shown only as a fuzzy zone they can sense (wider/narrower with relationship and hints), animating when the answer arrives;
-- the client as a small avatar or logo with a mood face/gauge (Keen to Losing patience) that changes as you push;
-- the relationship as a heart/handshake meter; urgency as a clock; rivals as a little competing aircraft icon; season as a sun/snow icon; each tell an icon chip with a one- or two-word label (full sentence in its tooltip/"?");
-- the risk meter as a needle gauge or traffic light that moves live while you drag the price;
-- the rounds as three dots/steps, with each answer as an icon (handshake, split, condition, firm, stopwatch for a rival deadline, door for walk-away);
-- the reply pop-up with a short animation: deal stamped "SIGNED", coins for a bold yes, a door closing for walk-away;
-- term toggles as icon buttons (MGH, positioning, cancellation).
-Light and dark themes, touch-friendly (44 px targets), works on iPad 1180x788, iPhone 852x393 and Mac; respect reduced-motion. Screenshots on the three devices; look at them critically and iterate until it looks polished and game-like.
-
-## Also merge the route-aircraft lane and the route-edit lane
+## Merge the lanes
+Merge origin/v26-neg2 (haggling v2: relationship, fairness, visual sheet) once /home/user/work/v026/REPORT-v26-neg2.md exists; then origin/v26-routeac and origin/v26-routeedit as below. Add What's New v0.26 lines for each (relationship matters in haggling, visual negotiation, route aircraft, route editor).
 Merge origin/v26-routeedit too (one edit screen with a visual forecast for a flying route) once /home/user/work/v026/REPORT-v26-routeedit.md exists and says its checks passed; add a What's New v0.26 line.
 Before your final checks, merge origin/v26-routeac into v026 if /home/user/work/v026/REPORT-v26-routeac.md exists and says its checks passed (the route's chosen aircraft is ignored by the scheduler; player report with save route-ac/chevron-2aug.json). Add a What's New v0.26 line for it. Also close its open items if they fit: show the reason icon on the Schedule blocks too (visual), pick a sub-charter operator with a business cabin when business seats are sold, and take iPhone/Mac screenshots of the icons.
 
-Inputs: /home/user/work/v026/REPORT-integrate.md and the review findings /home/user/work/v026/REVIEW-*.md. Verify each finding; fix blockers and majors first, with tests; skip only what cannot be done safely and say why.
+Inputs: /home/user/work/v026/REPORT-integrate.md and the review findings /home/user/work/v026/REVIEW-*.md. The haggling findings (REVIEW-fun 2-5, REVIEW-engine 1) are handled by the v26-neg2 lane; you fix the rest: REVIEW-fun 1 (raw v0.24.2 saves keep very late government invoices: retune must also apply when clients have no risk yet), REVIEW-fun 6, REVIEW-engine 2 (Cat C sim day ignores days off / books too early: book it on a non-day-off day before the first leg there), 3 (maintPlanner drops rereg), 4 (retunePay reload determinism), and REVIEW-ui. Verify each finding; fix blockers and majors first, with tests; skip only what cannot be done safely and say why.
 Final checks: tsc; FULL vitest; bots 1 & 2 365 --wide --inv, 1 365 --routes --inv --base=MLA (0 errors); 2 365 --det identical; invariants on a copy of the Chevron save 30 days; vite build; Playwright smoke on the three devices. Update What is New v0.26 if fixes change what the player sees.
 Write /home/user/work/v026/FINAL.md (you may write this one file): per item of the player request (bug report items, logos, re-registration, counter-offer) what they will see, findings fixed/not, checks table, open items, and a VERDICT line: "v026 READY" if every check passed, else "v026 NOT READY: <why>". Push v026.
 ## Final report
