@@ -26,6 +26,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Painting the new marks takes 10 to 14 hours in a hangar, or rides along with a check due within 30 days. The aircraft keeps its history, such as ex 9H-ABC.',
       'The livery editor has 24 new airline-style logos, such as Swoosh, Wind rose, Crane and Roundel. Old logos on your company and your aircraft change to a new one.',
       'Funchal, Innsbruck, Kathmandu, La Paz and Cusco now need a qualified captain. A simulator day costs about $4,000. Offers say when training is needed and signing books it.',
+      'A route keeps the aircraft you choose for it. Its flights go back to that aircraft once it is free. An icon on the route page and on the Schedule says why one flies on another.',
+      'Edit a flying route on one screen: timetable, aircraft, dates, fares and costs. A forecast shows the next 12 months now and after, the one-off cost and a few tips. Confirm applies it all.',
     ],
     improvements: [
       'Far fewer late payers. About 9 in 10 airline invoices are paid on time and very late payment is rare. Offers show the client\'s pay record.',
@@ -35,10 +37,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'No more early heads-up for a trip the roster will crew by itself when it buys back a day off 72 h before.',
       'A short rest card names the real next duty. New hires who join after the trip are no longer listed.',
       'An airport closure that ends in time no longer reads as if no crew can be flown in.',
+      'Moving a route\'s departures by up to an hour now moves them in place, sub-charters too. Passengers are told, nobody is refunded and the route\'s name barely moves.',
+      'A route sub-charter with business seats sold goes to an operator with a business cabin when there is one. Without one, business passengers get the EU refund for flying economy.',
+      'The simulator day for a Category C airport is booked on a working day in the week before the trip, never on a day off.',
+      'An offer into a Category C airport shows green when your captains already hold it, and says how many still need the simulator.',
+      'In a crew alarm the Rest gauge shows the rest that is short, in red. A rest a few minutes short no longer reads as hours late.',
+      'Re-register shows the old and new marks and the night in the hangar on a day strip. The next mark in sequence is the same for every aircraft.',
+      'Logo tiles sit on a backing that stands out from your company colours. The North star logo no longer has a ring through it.',
     ],
     fixes: [
       'On iPad the page no longer zooms in on a double tap or a pinch outside the map.',
       'Planning classes no longer brings the same pop-up and chime again and again. The same message twice now shows once.',
+      'A game saved in v0.24 now gets the fewer late payers too: invoices already sent come in on the new terms.',
+      'The maintenance planner moving an A-check keeps the new registration marks booked with it.',
     ],
   },
   {
