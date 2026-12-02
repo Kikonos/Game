@@ -94,3 +94,23 @@
 .v27-meter-tick { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--text); }
 .v27-meter-tick.ghost { background: transparent; border: 1px dashed var(--text-3); width: 1px; }
 @media (prefers-reduced-motion: reduce) { .v27-meter-fill { transition: none; } }
+
+/* ---------- The offer dialog ---------- */
+.v27-cancel { display: inline-flex; gap: 6px; align-items: flex-end; justify-content: flex-end; flex-wrap: wrap; }
+.v27-cancel-c { display: grid; justify-items: center; gap: 2px; min-width: 40px; }
+.v27-cancel-t { display: flex; align-items: flex-end; width: 22px; height: 30px; border-radius: 5px; background: rgba(var(--line-rgb), 0.1); overflow: hidden; }
+.v27-cancel-t > span { display: block; width: 100%; background: var(--warn); border-radius: 4px 4px 0 0; }
+.v27-cancel-p { font-size: 12px; font-weight: 600; }
+.v27-cancel-l { font-size: 11px; font-weight: 400; color: var(--text-3); white-space: nowrap; }
+.v27-pass { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0; }
+.v27-pass-c { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 7px; border-radius: 8px; font-size: 12.5px; color: var(--text-2); background: rgba(var(--good-rgb), 0.07); border: 1px solid rgba(var(--good-rgb), 0.25); max-width: 100%; }
+.v27-pass-i { width: 14px; height: 14px; color: var(--good); flex-shrink: 0; }
+:where(.touch) .v27-pass-c { font-size: 13px; min-height: 30px; }
+.v27-money { display: grid; gap: 5px; }
+.v27-money-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: rgba(var(--line-rgb), 0.1); }
+.v27-money-bar > span { display: block; height: 100%; }
+.v27-money-bar .cost, .v27-money-keys .k-cost { background: var(--series-2); }
+.v27-money-bar .margin, .v27-money-keys .k-margin { background: var(--good); }
+.v27-money-bar .loss, .v27-money-keys .k-loss { background: repeating-linear-gradient(135deg, var(--bad) 0 4px, rgba(var(--bad-rgb), 0.4) 4px 7px); }
+.v27-money-keys { display: flex; flex-wrap: wrap; gap: 3px 12px; color: var(--text-2); }
+.v27-money-keys i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
