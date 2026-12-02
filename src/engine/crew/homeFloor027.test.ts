@@ -54,10 +54,9 @@ describe('idle crew count before a hire', () => {
     for (const x of cc) Object.assign(x, busy.includes(x) ? { d28: 60, idle: false, free: false } : { d28: UTIL_TYPICAL.idle28 - 1, idle: true, free: true });
     const left = cc.length - busy.length;
     expect(left).toBeGreaterThan(0);
-    const busyU = u;
-    expect(hireHold(g, 'A320', 'CC', busyU)).toBeNull();
-    expect(hireHold(g, 'A320', 'CC', busyU, left)).not.toBeNull();
-    expect(hireHold(g, 'A320', 'CC', busyU, left + 1)).toBeNull();
+    expect(hireHold(g, 'A320', 'CC', u)).toBeNull();
+    expect(hireHold(g, 'A320', 'CC', u, left)).not.toBeNull();
+    expect(hireHold(g, 'A320', 'CC', u, left + 1)).toBeNull();
   });
 
   it('the gauge: needed, have now and with the joiners, idle people and their sets worth', () => {

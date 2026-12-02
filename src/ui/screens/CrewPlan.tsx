@@ -61,7 +61,8 @@ function bookedLine(g: GameState, family: RatingFamily): string | null {
  * the why behind '?'. Replaces the verdict and hold sentences.
  */
 function SetsGauge({ p, x, held }: { p: FamilyPlan; x: PlanGauge; held: string | null }) {
-  const max = Math.max(x.need, x.have, 1);
+  // (A little room past the larger of need and have, so the need tick shows at the end too.)
+  const max = Math.max(x.need, x.have, 1) * 1.06;
   const pct = (n: number) => `${(Math.max(0, Math.min(n, max)) / max) * 100}%`;
   const short = x.have < x.need;
   const joining = Math.max(0, x.have - x.now);
@@ -81,7 +82,7 @@ function SetsGauge({ p, x, held }: { p: FamilyPlan; x: PlanGauge; held: string |
         <span className="cp-g-key"><i className="k-idle" />Idle <b className={`num ${x.atWork && x.idle / x.atWork > 0.25 ? 'warn' : ''}`}>{x.idle}</b><span className="tiny muted">of {x.atWork}</span></span>
         {held ? (
           <span className="cp-g-chip hold"><CirclePause className="sc-ico-s" /> Hold <Help title="No need to hire yet">
-            <p>{held}</p>
+            <p>{held.replace(/^No need to hire yet: /, '')}</p>
             <p>Idle: under {UTIL_TYPICAL.idle28} h flown in 28 days. Crew with nothing on the roster for 28 days fill the gap first.</p>
           </Help></span>
         ) : short ? (

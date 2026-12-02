@@ -10,7 +10,7 @@
 }
 .cp-g-need { z-index: 3; width: 3px; border-radius: 2px; background: var(--text); }
 .cp-g-need.short { background: var(--warn); }
-.cp-g-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; }
+.cp-g-keys { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; }
 .cp-g-key { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
 .cp-g-key b { font-size: 18px; line-height: 1; }
 .cp-g-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; align-self: center; }
