@@ -26,6 +26,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Painting the new marks takes 10 to 14 hours in a hangar, or rides along with a check due within 30 days. The aircraft keeps its history, such as ex 9H-ABC.',
       'The livery editor has 24 new airline-style logos, such as Swoosh, Wind rose, Crane and Roundel. Old logos on your company and your aircraft change to a new one.',
       'Funchal, Innsbruck, Kathmandu, La Paz and Cusco now need a qualified captain. A simulator day costs about $4,000. Offers say when training is needed and signing books it.',
+      'Haggling now runs on the relationship: partners give more room and meet you further, unhappy clients walk sooner. A visual sheet shows their mood, the room they seem to have and a live risk gauge.',
+      'A no now means no, and a rival\'s deadline is matched or lost. Each term tile shows what it is really worth on the job, and clients remember a hard push for a while.',
       'A route keeps the aircraft you choose for it. Its flights go back to that aircraft once it is free. An icon on the route page and on the Schedule says why one flies on another.',
       'Edit a flying route on one screen: timetable, aircraft, dates, fares and costs. A forecast shows the next 12 months now and after, the one-off cost and a few tips. Confirm applies it all.',
     ],
