@@ -918,6 +918,39 @@ function crewWaitPenalty(g: GameState, f: Flight, dep: Minute): number {
   return latePenalty(k, { ...f, delayReason: 'Crew' }, late).money;
 }
 
+/**
+ * v0.26 (REVIEW-ui 1, snap 23 CVE845) the rest that blocks: when the reason is the rest AFTER this duty, before the
+ * crew member's next work ('only 6:10 rest before it, 10:00 needed'), the Rest gauge shows that one in red, not the
+ * rest before this duty (it read green '10:50 · min 10:00' under the text). Pure.
+ */
+function blockingRest(gauges: GaugeSpec[], text: string, crewId: string): GaugeSpec[] {
+  const m = /only (\d+):(\d\d) (?:of )?rest before (?:it|their next duty),? \(?(\d+):(\d\d) needed/.exec(text);
+  if (!m) return gauges;
+  const value = +m[1] * 60 + +m[2];
+  const limit = +m[3] * 60 + +m[4];
+  const no = /rostered next on (?:a ticket|(\S+))/.exec(text);
+  const g: GaugeSpec = { id: 'rest', label: 'Rest', value, limit, unit: 'hm', text: `${hm(value)} of ${hm(limit)}${no ? ` before ${no[1] ?? 'the ticket'}` : ' before the next duty'}`, tone: 'bad', crewId };
+  const i = gauges.findIndex((x) => x.id === 'rest');
+  if (i < 0) return [...gauges.slice(0, 1), g, ...gauges.slice(1)];
+  return gauges.map((x, j) => (j === i ? g : x));
+}
+
+/** Tests only. */
+export const blockingRestForTest = (gauges: GaugeSpec[], text: string, crewId: string): GaugeSpec[] => blockingRest(gauges, text, crewId);
+
+/**
+ * v0.26 (REVIEW-fun 6, TB4020 BRU–NAP: rest 0:03 short read '~7.5 h late, $30K penalty') what a wait of `wait` minutes
+ * for the crew's rest costs: the passengers wait that long, under the contract's late rule. Null when the flight has
+ * no context. Pure.
+ */
+export function restWaitHurt(g: GameState, flightId: string, wait: Minute): ProblemCard['hurt'] | null {
+  const x = ctxOf(g, flightId);
+  if (!x) return null;
+  const money = closureCause(g, x.f) ? 0 : crewWaitPenalty(g, x.f, x.f.std + wait);
+  const h = mkHurt({ money, pax: x.pax, delayMin: wait, legs: x.revLegs, what: 'penalty', empty: !x.revLegs, extra: wait < 30 ? `~${wait} min late` : undefined });
+  return h.level === 'high' && money < BAL.crewControl.hurtLowUsd && wait < 60 ? { ...h, level: 'low' } : h;
+}
+
 /** The crew-shortage card for a flight whose crew is missing or illegal (null when it is fine). Pure. */
 export function crewShortCard(g: GameState, flightId: string): ProblemCard | null {
   const x = ctxOf(g, flightId);
@@ -952,6 +985,7 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
       why = `${seat ? `${seat} ` : ''}${crewName(first)} ${isText(r.text)}${r.code === 'rest' && d ? `, after the ${fmtTime(d.report)} report` : ''}.`;
       for (const b of bad) details.push(`${crewName(g.crew[b.crewId])}: ${b.issue.text}`);
       if (r.code === 'rest' || r.code === 'fdp' || r.code === 'hours' || r.code === 'recovery') visuals.gauges = crewGauges(g, first.id, d?.id);
+      if (r.code === 'rest' && visuals.gauges) visuals.gauges = blockingRest(visuals.gauges, r.text, first.id);
       if (r.code === 'place' && p && d) visuals.reach = reachFor(g, p, d, first, f.std);
       terms.push(r.code === 'rest' ? 'rest' : r.code === 'fdp' ? 'fdp' : r.code === 'recovery' ? 'recovery' : 'deadhead');
     } else if (d) {
@@ -1038,7 +1072,7 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
       };
       terms.push('deadhead');
     } else if (r.code === 'rest' && d) {
-      visuals.gauges = crewGauges(g, cm.id, d.id);
+      visuals.gauges = blockingRest(crewGauges(g, cm.id, d.id), r.text, cm.id);
       // The end of the rest from the reason, else from the rest gauge; the v0.7.3 rest rules say why in words.
       const gauge = visuals.gauges.find((x) => x.id === 'rest' && x.tone !== 'good');
       const until = r.until ?? gauge?.by;
