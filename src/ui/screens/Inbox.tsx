@@ -21,7 +21,8 @@ import type { ToastLogEntry } from '../toastLogic';
 import { Dot, ScreenHead, useRenderCount } from './common';
 import { expiryLabel, filterMessages, isOpportunity, isProblemMessage, messageGoLabel, MSG_CATS, offerModal, PROBLEM_RECENT, refTarget, type MsgFilter } from './screenLogic';
 import { ScreenHint } from '../components/ScreenHint';
-import { msgGlyph, type MsgGlyph } from './inboxVisual';
+import { msgGlyph, timeLeftShare, type MsgGlyph } from './inboxVisual';
+import { Ring } from '../components/Visual27';
 
 const PAGE = 80;
 
@@ -103,7 +104,8 @@ function Decisions({ g }: { g: GameState }) {
         const card = (d.ref ? problemAt(g, d.ref) : null) ?? problemAt(g, { kind: 'decision', id: d.id });
         return (
           <button key={d.id} className="card sc-decision-card" onClick={() => store.openModal({ kind: 'decision', decisionId: d.id })}>
-            <Hourglass className="sc-ico warn" />
+            {/* v0.27 (visuals over text) the time left to decide as a ring that empties. */}
+            <Ring value={timeLeftShare(g.now, d.t, d.expires)} size={44} tone={timeLeftShare(g.now, d.t, d.expires) < 0.25 ? 'bad' : 'warn'} label={expiryLabel(g.now, d.expires)}><Hourglass className="sc-ico-s" /></Ring>
             <span className="grow col gap-4" style={{ minWidth: 0 }}>
               {/* v0.12.1 the title on its own line: the badges no longer squeeze it to one letter on iPad. */}
               <b className="sc-tile-title">{d.title}</b>

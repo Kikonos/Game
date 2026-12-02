@@ -125,3 +125,23 @@
 .v27-msg-ico.gold { background: rgba(var(--warn-rgb), 0.16); color: var(--gold, var(--warn)); }
 .v27-msg-ico.unread::after { content: ''; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel-solid); }
 .sc-msg.read .v27-msg-ico { opacity: 0.75; }
+
+/* ---------- Crew › Planning roles ---------- */
+.v27-roles { display: grid; gap: 8px; }
+.v27-role { display: grid; grid-template-columns: 132px minmax(60px, 1fr) 52px 40px; grid-template-areas: 'n t v b' '. x x x'; align-items: center; column-gap: 10px; row-gap: 2px; }
+.v27-role-n { grid-area: n; display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.v27-role-t { grid-area: t; position: relative; display: flex; height: 10px; border-radius: 999px; background: rgba(var(--line-rgb), 0.1); }
+.v27-role-t > span:not(.v27-role-need) { display: block; height: 100%; }
+.v27-role-t > span:first-child { border-radius: 999px 0 0 999px; }
+.v27-role-w { background: var(--accent); }
+.v27-role-a, .v27-role-x .k-a { background: repeating-linear-gradient(135deg, var(--accent) 0 3px, rgba(var(--accent-rgb), 0.25) 3px 6px); }
+.v27-role-j, .v27-role-x .k-j { background: rgba(var(--accent-rgb), 0.35); }
+.v27-role-need { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+.v27-role-v { grid-area: v; font-size: 13px; font-weight: 600; white-space: nowrap; text-align: right; }
+.v27-role-b { grid-area: b; text-align: center; font-size: 12px; font-weight: 700; padding: 1px 0; border-radius: 999px; }
+.v27-role-b.over { color: var(--text-2); background: rgba(var(--line-rgb), 0.1); }
+.v27-role-b.exact { color: var(--good); background: rgba(var(--good-rgb), 0.12); }
+.v27-role-b.short { color: var(--warn); background: rgba(var(--warn-rgb), 0.14); }
+.v27-role-x { grid-area: x; display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.v27-role-x i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.v27-shared { align-self: flex-start; white-space: normal; padding: 3px 4px 3px 10px; }

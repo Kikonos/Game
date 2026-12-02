@@ -17,3 +17,10 @@ export function msgGlyph(m: Pick<Message, 'topic' | 'cat' | 'problem'>): MsgGlyp
   if (m.topic === 'scenario') return 'scenario';
   return m.cat;
 }
+
+/** The share of a decision's time still left (1 when just posted, 0 at expiry). */
+export function timeLeftShare(now: number, posted: number, expires: number): number {
+  const span = expires - posted;
+  if (span <= 0) return 0;
+  return Math.max(0, Math.min(1, (expires - now) / span));
+}
