@@ -1,3 +1,11 @@
+# LATEST (2026-12-03 ~13:45Z): v0.27.1 RELEASED (commit 8566ff1a on main / claude/contrail-airline-game / v026-release; bundle index-X_i47QIR.js; branch v0271 = 8cca03e3, worktree /home/user/wt/v0271)
+- Offer C-check false positive fixed (feasibility.ts §11: the window is the job; positionOut counts only within 3 days of the job end). Fixture save-v027-chevron-ccheck.lz.txt + ccheckWindow.test.ts.
+- Offer dialog: plain check lines with dots, plain "If we cancel" line (player asked; CancelSteps/PassChips remain unused in offer/OfferVisuals.tsx).
+- Study done: store.drainCues autoPauses 'network' as the pop-up opens; button "Review".
+- Edit route is the ONLY way to change a route (player asked). Sheet gained add-a-series, Starts date, monthly week, CabinCompare (read only); sales-only mode for winding-down/suspended (edit.ts routeSalesOnly/routeEditOpen/newSeriesDraft). Route page tabs read only; per-departure actions kept; TimetableEditor.tsx deleted.
+- Checks: full vitest 403 files pass, det identical, wide inv 0/0 (seeds 1,2), routes MLA 0 errors 2 warnings (was 19), save inv 30 d 0/0.
+- Open (not asked now): balance pass (margins), idle crew ~45 %, summer leases effect unmeasured.
+
 # STANDING PLAYER PREFERENCES (always apply)
 - Visuals over text: show state with meters, gauges, icons, colour, small charts, motion; short labels; explanations behind '?'. Put this rule in every agent brief.
 - Plain short wording; realism with real companies/numbers; explanations only behind '?'.
