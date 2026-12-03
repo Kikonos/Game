@@ -152,6 +152,10 @@ export const net = {
   closeRoute: (g: GameState, routeId: string): string | null => NET.closeRoute(g, routeId),
   /** v0.26 the route edit sheet (edit.ts): the draft, its checks, cost, forecast and hints (pure), and the confirm (changes the game). */
   editable: (r: Route | undefined): boolean => NET.routeEditable(r),
+  /** v0.27.1 the sheet opens (the whole route, or sales and costs only while it winds down or is suspended). */
+  editOpen: (r: Route | undefined): boolean => NET.routeEditOpen(r),
+  editSalesOnly: (r: Route | undefined): boolean => NET.routeSalesOnly(r),
+  newSeries: (g: GameState, routeId: string): RouteSeries | null => NET.newSeriesDraft(g, routeId),
   editDraft: (g: GameState, routeId: string): NET.RouteEdit | null => NET.editDraft(g, routeId),
   editChanges: (g: GameState, routeId: string, d: NET.RouteEdit): NET.EditChange[] => NET.editChanges(g, routeId, d),
   editBlock: (g: GameState, routeId: string, d: NET.RouteEdit): string | null => NET.editBlock(g, routeId, d),

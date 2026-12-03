@@ -209,7 +209,7 @@ export function RouteCard({ g, routeIds, onClose }: { g: GameState; routeIds: st
               <div className="row wrap gap-6">
                 <button className="btn btn-sm" onClick={() => store.openModal({ kind: 'route', routeId: r.id })}><RouteIcon /> Route page</button>
                 {/* v0.26 the edit sheet straight from the map. */}
-                {net.editable(r) && <button className="btn btn-sm btn-primary" onClick={() => store.openModal({ kind: 'routeEdit', routeId: r.id })}><Pencil /> Edit</button>}
+                {net.editOpen(r) && <button className="btn btn-sm btn-primary" onClick={() => store.openModal({ kind: 'routeEdit', routeId: r.id })}><Pencil /> Edit</button>}
               </div>
               <RouteActionButtons r={r} back={back} />
             </section>

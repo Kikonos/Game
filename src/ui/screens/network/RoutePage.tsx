@@ -1,7 +1,7 @@
 // v0.19 the route page (docs/UPDATE-0.19.md §J.2, §K): a sheet with Overview · Timetable · Sales · Costs. Loads by
 // class, cargo, money per sector and per month with trends, and the controls a route needs (no more).
 
-import { ArrowRightLeft, BarChart3, CalendarClock, CircleSlash, Fuel, Handshake, Megaphone, Pencil, Plane, Plus, Shuffle, Ticket, TrendingUp, Utensils } from 'lucide-react';
+import { Armchair, ArrowRightLeft, BarChart3, CalendarClock, CircleSlash, Fuel, Handshake, Megaphone, Pencil, Plane, Shuffle, Ticket, TrendingUp, Utensils } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AIRPORT_BY_CODE } from '../../../data/airports';
 import { ROUTE_STATIONS } from '../../../data/routes';
@@ -9,7 +9,7 @@ import { fmtDay, fmtDayRange, fmtDayRel, fmtMonth, fmtTime } from '../../../engi
 import type { GameState } from '../../../engine/core/types';
 import type { FareLevel, MarketingLevel, Rotation, Route } from '../../../engine/network/types';
 import { BarChart } from '../../components/charts';
-import { Bar, Modal, Seg, Toggle } from '../../components/ui';
+import { Bar, Modal, Seg } from '../../components/ui';
 import { Help } from '../../components/Help';
 import { Term } from '../../components/Term';
 import { int, money, moneyDelta, pct } from '../../format';
@@ -24,8 +24,7 @@ import {
   cargoLine, chainOf, depWords, history, kg, lastQuarters, lfTone, marketOf, modelLabel, monthBars, ratios, repWord, rotationLoad, rotationResult,
   routeCode, routeName, sectorLoad, seatsLine, seriesAircraft, seriesWords, hhmm, trend, upcoming, launchSpend, caseVsActual,
 } from './networkLogic';
-import { TimetableEditor } from './TimetableEditor';
-import { CabinRow } from './CabinChange';
+import { routeCabin } from '../../../engine/network/cabin';
 import { confirmCancelRotation } from './live';
 import { RouteActionButtons } from './RouteActions';
 
@@ -168,16 +167,15 @@ function OffTailBadge({ o }: { o: OffTail }) {
 
 function TimetableTab({ g, r }: { g: GameState; r: Route }) {
   const m = marketOf(r);
-  const [edit, setEdit] = useState<string | 'new' | null>(null);
   const rots = upcoming(r, g.now).slice(0, 14);
   const slots = r.slots;
   return (
     <div className="col gap-14">
       <div className="col gap-8">
-        <div className="row between"><span className="upper dim">Timetable</span><button className="btn btn-sm" onClick={() => setEdit('new')}><Plus /> Add a series</button></div>
-        {edit === 'new' && <TimetableEditor g={g} r={r} onDone={() => setEdit(null)} />}
+        {/* v0.27.1 (the player: the edit sheet is "the only way to edit a route") the series are read here, changed or
+            added in Edit route. */}
+        <span className="upper dim">Timetable</span>
         {r.series.map((s) => (
-          edit === s.id ? <TimetableEditor key={s.id} g={g} r={r} series={s} onDone={() => setEdit(null)} /> : (
             <div key={s.id} className="nw-series">
               <div className="col grow">
                 <b className="small">{seriesWords(s)} · {hhmm(s.out)} local{s.nights ? `, ${s.nights} night${s.nights > 1 ? 's' : ''}` : ', same day'}</b>
@@ -203,9 +201,7 @@ function TimetableTab({ g, r }: { g: GameState; r: Route }) {
                   })()}
                 </span>
               </div>
-              <button className="btn btn-sm" onClick={() => setEdit(s.id)} aria-label="Change this series"><Pencil /> Change</button>
             </div>
-          )
         ))}
         {slots && (() => {
           // §D.5 the 80 % rule, on the dates gone by so far (a sub-charter counts as flown, a cancellation does not).
@@ -253,7 +249,6 @@ const MKT_WORD: Record<MarketingLevel, string> = { low: 'Low', normal: 'Normal',
 
 function SalesTab({ g, r }: { g: GameState; r: Route }) {
   const m = marketOf(r);
-  const act = (f: (gg: GameState) => string | null, ok: string) => store.act((gg) => { const w = f(gg); return w ? { ok: false, error: w } : { ok: true, msg: ok }; }, { toastOk: false });
   const block = net.saleBlock(g, r.id);
   const saleOn = r.fares.saleUntil && r.fares.saleUntil > g.now;
   const next = upcoming(r, g.now).slice(0, 10);
@@ -266,16 +261,16 @@ function SalesTab({ g, r }: { g: GameState; r: Route }) {
         const rv = rivalOf(m);
         return <div className="note warn small">{rv.who} {rv.plural ? 'have' : 'has'} fares {Math.round(r.rivalCut.x * 100)} % lower{rv.via ? ` via ${rv.via}` : ''} until {fmtDay(r.rivalCut.until)}: fewer travellers book with us until then.</div>;
       })()}
+      {/* v0.27.1 how the route sells now, at a glance (changed in Edit route). */}
       {own && (
-        <div className="nw-setgrid">
-          {/* v0.23.1 the cabin: business and economy, or economy only (the comparison before the change). */}
-          <CabinRow g={g} r={r} />
-          <div className="nw-set"><div><b className="small"><Ticket className="sc-ico-s" /> Fares</b><div className="tiny muted">Cheaper fills more seats; dearer earns more a seat</div></div><Seg<FareLevel> value={r.fares.level} onChange={(v) => act((gg) => net.setFares(gg, r.id, v), 'Fares set')} options={(['low', 'market', 'high'] as FareLevel[]).map((v) => ({ value: v, label: FARE_WORD[v] }))} /></div>
-          <div className="nw-set"><div><b className="small"><Megaphone className="sc-ico-s" /> Marketing</b><div className="tiny muted">{money([3_000, 8_000, 15_000][['low', 'normal', 'high'].indexOf(r.marketing)])} a month</div></div><Seg<MarketingLevel> value={r.marketing} onChange={(v) => act((gg) => net.setMarketing(gg, r.id, v), 'Marketing set')} options={(['low', 'normal', 'high'] as MarketingLevel[]).map((v) => ({ value: v, label: MKT_WORD[v] }))} /></div>
+        <div className="nw-setgrid nw-setread">
+          <div className="nw-set"><div><b className="small"><Armchair className="sc-ico-s" /> Cabin</b></div><span className="small">{routeCabin(g, r) === 'all-economy' ? 'Economy only' : 'Business + Economy'}</span></div>
+          <div className="nw-set"><div><b className="small"><Ticket className="sc-ico-s" /> Fares</b><div className="tiny muted">Cheaper fills more seats. Dearer earns more a seat.</div></div><span className="small">{FARE_WORD[r.fares.level]}</span></div>
+          <div className="nw-set"><div><b className="small"><Megaphone className="sc-ico-s" /> Marketing</b><div className="tiny muted">{money([3_000, 8_000, 15_000][['low', 'normal', 'high'].indexOf(r.marketing)])} a month</div></div><span className="small">{MKT_WORD[r.marketing]}</span></div>
           <div className="nw-set"><div><b className="small row gap-6" style={{ alignItems: 'center' }}>Overbook 3 % <Help title="Overbooking">
             Sells a few more seats than the cabin holds, for no-shows. Anyone left behind is compensated and rebooked.
-          </Help></b></div><Toggle on={!!r.fares.overbook} onChange={(v) => act((gg) => net.setOverbook(gg, r.id, v), v ? 'Overbooking on' : 'Overbooking off')} label="Overbook 3 %" /></div>
-          <div className="nw-set"><div><b className="small">Run a sale</b><div className="tiny muted">{saleOn ? `On until ${fmtDay(r.fares.saleUntil!)}` : block ?? 'Saver fares −25 % for 10 days, $5K of advertising; at most once a month'}</div></div><button className="btn btn-sm" disabled={!!saleOn || !!block} onClick={() => act((gg) => net.runSale(gg, r.id), 'Sale on')}>Start the sale</button></div>
+          </Help></b></div><span className={`small ${r.fares.overbook ? 'good' : 'muted'}`}>{r.fares.overbook ? 'On' : 'Off'}</span></div>
+          <div className="nw-set"><div><b className="small">Sale</b><div className="tiny muted">{saleOn ? `On until ${fmtDay(r.fares.saleUntil!)}` : block ?? 'Saver fares −25 % for 10 days, $5K of advertising. At most once a month.'}</div></div><span className={`small ${saleOn ? 'good' : 'muted'}`}>{saleOn ? 'On' : block ? 'Not now' : 'Ready'}</span></div>
         </div>
       )}
       <div className="col gap-6">
@@ -320,7 +315,6 @@ function CostsTab({ g, r }: { g: GameState; r: Route }) {
   const stations = [...new Set([m?.from, ...(m?.via ?? []), m?.to, ...(m?.viaBack ?? [])].filter((x): x is string => !!x))];
   const base = m?.from ?? g.company.homeBase;
   const baseCity = AIRPORT_BY_CODE[base]?.city ?? base;
-  const act = (on: boolean) => store.act((gg) => { const w = net.setTanker(gg, r.id, on); return w ? { ok: false, error: w } : { ok: true, msg: on ? 'Tankering on' : 'Tankering off' }; }, { toastOk: false });
   const rows: [string, number][] = [
     ['Tickets', q.cur.tickets], ['Cargo and mail', q.cur.cargo], ['Bags, seats and onboard', q.cur.ancillary],
     ['Direct costs', -q.cur.direct], ['Aircraft and crew time', -q.cur.acTime],
@@ -367,7 +361,7 @@ function CostsTab({ g, r }: { g: GameState; r: Route }) {
           );
         })}
       </div>
-      <div className="nw-set"><div><b className="small"><Term id="tankering">Tanker fuel</Term> from {baseCity}</b></div><Toggle on={!!r.tanker} onChange={act} label="Tanker fuel" /></div>
+      <div className="nw-set"><div><b className="small"><Term id="tankering">Tanker fuel</Term> from {baseCity}</b></div><span className={`small ${r.tanker ? 'good' : 'muted'}`}>{r.tanker ? 'On' : 'Off'}</span></div>
     </div>
   );
 }
@@ -399,7 +393,7 @@ export function RoutePage({ routeId, tab: tab0 }: { routeId: string; tab?: Tab }
           ]} />
           <div className="row wrap gap-6 nw-route-acts">
             {/* v0.26 every change to a live route in one sheet, with its forecast. */}
-            {net.editable(r) && <button className="btn btn-sm btn-primary" onClick={() => store.openModal({ kind: 'routeEdit', routeId: r.id, back: { kind: 'route', routeId: r.id, tab } })} aria-label="Edit route" title="Edit route"><Pencil /> <span className="nw-life-word">Edit route</span></button>}
+            {net.editOpen(r) && <button className="btn btn-sm btn-primary" onClick={() => store.openModal({ kind: 'routeEdit', routeId: r.id, back: { kind: 'route', routeId: r.id, tab } })} aria-label="Edit route" title="Edit route"><Pencil /> <span className="nw-life-word">Edit route</span></button>}
             <RouteActionButtons r={r} back={{ kind: 'route', routeId: r.id, tab }} />
           </div>
         </div>

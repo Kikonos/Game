@@ -58,7 +58,7 @@ import { store, useGame } from '../store';
 import { offerLock } from '../../engine/scenario';
 import { LockNote } from '../components/Locked';
 import { SpecsLink } from '../specs/SpecsLink';
-import { CancelSteps, MoneyBar, PassChips } from './offer/OfferVisuals';
+import { MoneyBar } from './offer/OfferVisuals';
 
 const LEVEL_TONE = { ok: 'good', warn: 'warn', no: 'bad' } as const;
 const usd = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
@@ -112,8 +112,8 @@ function Terms({ g, o, deposit, onDeposit }: { g: GameState; o: ContractOffer; /
   const arrears = p.kind === 'charter' ? 'Invoiced after the job' : 'Monthly in arrears';
   // v0.15.1 a charter is paid before it flies (the deposit and the balances above); it read 'On completion'.
   rows.push(['Payment', `${pay.basis === 'advance' ? 'In advance' : pay.basis === 'arrears' ? arrears : 'Deposit and balances before the trips'}, net ${pay.dueDays} days`]);
-  // v0.27 (visuals over text) the cancellation scale as rising steps (the sentence is its label).
-  rows.push(['If we cancel', <CancelSteps key="c" scale={o.penalties.cancelScale} text={cancelTiers(o.penalties.cancelScale)} />]);
+  // v0.27.1 the player prefers the plain cancellation line here (the v0.27 step bars are gone).
+  rows.push(['If we cancel', cancelTiers(o.penalties.cancelScale)]);
   if (o.penalties.perCancelledLeg) rows.push(['Per cancelled leg', usd(o.penalties.perCancelledLeg)]);
   return (
     <>
@@ -316,8 +316,8 @@ function AircraftRow({ g, r, on, onPick, billBH, lift = 1, offerId, long, portal
       {portal}
       {on && (
         <div className="sc-feas-checks">
-          {/* v0.27 (visuals over text) what is wrong as lines with their buttons; what passes as icon chips. */}
-          {sortChecks(r.checks, r).filter((c) => c.level !== 'ok').map((c, i) => (
+          {/* v0.27.1 the player prefers every check as a plain line with its red / amber / green dot (no icon chips here). */}
+          {sortChecks(r.checks, r).filter((c) => !(unflyable && c.level === 'ok' && (c.id === 'runway' || (c.id === 'etops' && c.label === 'No ETOPS needed')))).map((c, i) => (
             <div key={`${c.id}-${i}`} className="sc-check">
               <Dot tone={LEVEL_TONE[c.level]} />
               <span className="grow"><span>{SLIP_RE.test(c.label) ? <Term id="slipCrew">{c.label}</Term> : c.label}</span>{/* v0.26 review (REVIEW-ui 6): a long explanation sits behind '?'; a short note stays on the line. */}{c.detail && (c.detail.length > 70 ? <> <Help title={c.label}>{c.detail}</Help></> : <span className="small muted"> · {c.detail}</span>)}</span>
@@ -330,8 +330,6 @@ function AircraftRow({ g, r, on, onPick, billBH, lift = 1, offerId, long, portal
               {!c.action && c.level !== 'ok' && (c.id === 'restSeats' || c.id === 'rest') && restRefitOptions(g, r.aircraftId).some((x) => x.ok) && <button className="btn btn-sm" onClick={() => openRest(c)}>Crew rest refits…</button>}
             </div>
           ))}
-          <PassChips checks={sortChecks(r.checks, r).filter((c) => c.level === 'ok' && !(unflyable && (c.id === 'runway' || (c.id === 'etops' && c.label === 'No ETOPS needed'))))}
-            render={(c) => <>{SLIP_RE.test(c.label) ? <Term id="slipCrew">{c.label}</Term> : c.label}{c.detail && <Help title={c.label}>{c.detail}</Help>}</>} />
           {r.techStops.length > 0 && <div className="small muted">Fuel stops: {r.techStops.join(', ')}</div>}
           {/* v0.18 the aircraft's spec sheet (ui/specs). */}
           <div className="row"><SpecsLink subject={{ kind: 'aircraft', id: r.aircraftId }} label={`${ac.reg} specs`} /></div>

@@ -7,12 +7,12 @@
 import '../../../styles/acmi/v026edit.css';
 import {
   AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, CircleSlash, Clock, Fuel, Gauge, Lightbulb, Megaphone, Moon, Pencil, Plane,
-  RotateCcw, Ticket, Timer, Users, X,
+  Plus, RotateCcw, Ticket, Timer, Trash2, Users, X,
 } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { CabinLayout } from '../../../data/acmiTypes';
 import { typeOf } from '../../../engine/core/perf';
-import { DAY, fmtMonth } from '../../../engine/core/time';
+import { DAY, fmtDay, fmtMonth } from '../../../engine/core/time';
 import type { GameState } from '../../../engine/core/types';
 import type { EditForecast, EditHint, EditQuote, RouteEdit as Draft } from '../../../engine/network';
 import { monthsWords, seasonMonths } from '../../../engine/network/model';
@@ -22,6 +22,7 @@ import { Modal, Seg, Stepper, Toggle } from '../../components/ui';
 import { int, money, moneyDelta, pct } from '../../format';
 import { store, useGame, type ModalSpec } from '../../store';
 import { StatusChip } from './bits';
+import { CabinCompare } from './CabinChange';
 import { net } from './netApi';
 import { DAY_SHORT, daysOf, hhmm, marketOf, routeCode, routeName } from './networkLogic';
 
@@ -233,7 +234,9 @@ const FARE_WORD: Record<FareLevel, string> = { low: 'Low −12 %', market: 'Mark
 const MKT: MarketingLevel[] = ['low', 'normal', 'high'];
 const MKT_COST: Record<MarketingLevel, number> = { low: 3_000, normal: 8_000, high: 15_000 };
 
-function SeriesControls({ g, r, s, o, set }: { g: GameState; r: Route; s: RouteSeries; o: RouteSeries; set: (x: Partial<RouteSeries>) => void }) {
+const NTH: { value: number; label: string }[] = [{ value: 1, label: '1st' }, { value: 2, label: '2nd' }, { value: 3, label: '3rd' }, { value: 4, label: '4th' }, { value: -1, label: 'Last' }];
+
+function SeriesControls({ g, r, s, o, set, isNew }: { g: GameState; r: Route; s: RouteSeries; o: RouteSeries; set: (x: Partial<RouteSeries>) => void; isNew?: boolean }) {
   const m = marketOf(r);
   const monthly = !!s.monthly;
   const season = m ? seasonMonths(m) : null;
@@ -249,6 +252,11 @@ function SeriesControls({ g, r, s, o, set }: { g: GameState; r: Route; s: RouteS
           <Seg<string> value={monthly ? 'm' : String(s.every)} onChange={(v) => set(v === 'm' ? { monthly: { nth: 1, weekday: daysOf(s.days)[0] ?? 4 } } : { monthly: undefined, every: Number(v) })}
             options={[{ value: '1', label: 'Weekly' }, { value: '2', label: '2 wk' }, { value: '4', label: '4 wk' }, { value: 'm', label: 'Monthly' }]} />
         </Row>
+        {monthly && (
+          <Row label="Week" changed={s.monthly!.nth !== o.monthly?.nth}>
+            <Seg<number> value={s.monthly!.nth} onChange={(v) => set({ monthly: { ...s.monthly!, nth: v } })} options={NTH} />
+          </Row>
+        )}
         <Row label={monthly ? 'Day' : 'Days'} changed={s.days !== o.days || s.monthly?.weekday !== o.monthly?.weekday}>
           <div className="nw-days re-days" role="group" aria-label="Days of the week">
             {DAY_SHORT.map((n, i) => {
@@ -277,6 +285,8 @@ function SeriesControls({ g, r, s, o, set }: { g: GameState; r: Route; s: RouteS
         <Row label="Cabin" changed={s.layout !== o.layout}>
           <Seg<CabinLayout> value={s.layout} onChange={(v) => set({ layout: v })} options={layouts.map((l) => ({ value: l, label: l === 'two-class' ? 'J + Y' : l === 'all-economy' ? 'Y only' : 'F + J + Y' }))} />
         </Row>
+        {/* v0.27.1 the cabin comparison the Sales tab had (now and after, a flight / week / month, business passengers moved). */}
+        {!isNew && (s.layout === 'all-economy') !== (o.layout === 'all-economy') && <CabinCompare g={g} r={r} to={s.layout === 'all-economy' ? 'all-economy' : 'two-class'} />}
         <Row label="Tail" changed={s.tail !== o.tail}>
           <span className="row gap-6 wrap re-tail">
             <select className="nw-select" value={s.tail ?? ''} onChange={(e) => set({ tail: e.target.value || undefined })} aria-label="Aircraft">
@@ -288,6 +298,9 @@ function SeriesControls({ g, r, s, o, set }: { g: GameState; r: Route; s: RouteS
         </Row>
       </Group>
       <Group icon={<CalendarDays />} title="Dates">
+        <Row label="Starts" changed={s.from !== o.from}>
+          <input className="nw-date" type="date" value={dateInput(s.from)} onChange={(e) => { const t = fromInput(e.target.value); if (t !== null) set({ from: t }); }} aria-label="First day" />
+        </Row>
         <Row label="Runs" changed={!!s.roll !== !!o.roll || s.to !== o.to}>
           <span className="row gap-6 wrap">
             <Seg<string> value={s.roll ? 'on' : 'end'} onChange={(v) => set(v === 'on' ? { roll: true } : { roll: false })} options={[{ value: 'on', label: 'No end' }, { value: 'end', label: 'Ends' }]} />
@@ -324,14 +337,29 @@ export function RouteEdit({ routeId, back }: { routeId: string; back?: ModalSpec
     const t = setTimeout(() => setQuote({ d: draft, q: net.editQuote(g, routeId, draft) }), 350);
     return () => clearTimeout(t);
   }, [draft, changes.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!r || !draft || !net.editable(r)) {
+  if (!r || !draft || !net.editOpen(r)) {
     return <Modal title="Edit route" onClose={close}><p className="muted">{r ? 'Only a route on sale or flying can be changed here.' : 'This route no longer exists.'}</p></Modal>;
   }
   const m = marketOf(r);
   const own = r.model !== 'partner';
-  const s = draft.series[Math.min(si, draft.series.length - 1)];
+  const salesOnly = net.editSalesOnly(r);
+  const at = Math.min(si, draft.series.length - 1);
+  const s = draft.series[at];
+  const isNew = !s.id;
   const o = r.series.find((x) => x.id === s.id) ?? s;
-  const setSeries = (x: Partial<RouteSeries>) => setDraft({ ...draft, series: draft.series.map((y) => (y.id === s.id ? { ...y, ...x } : y)) });
+  // v0.27.1 by place in the draft (a new series has no id yet).
+  const setSeries = (x: Partial<RouteSeries>) => setDraft({ ...draft, series: draft.series.map((y, i) => (i === at ? { ...y, ...x } : y)) });
+  const hasNew = draft.series.some((x) => !x.id);
+  const addSeries = () => {
+    const n = net.newSeries(g, routeId);
+    if (!n) return;
+    setDraft({ ...draft, series: [...draft.series, n] });
+    setSi(draft.series.length);
+  };
+  const dropNew = () => {
+    setDraft({ ...draft, series: draft.series.filter((_, i) => i !== at) });
+    setSi(0);
+  };
   const set = (x: Partial<Draft>) => setDraft({ ...draft, ...x });
   const q = quote && quote.d === draft ? quote.q : null;
   const quoting = changes.length > 0 && !q;
@@ -346,7 +374,7 @@ export function RouteEdit({ routeId, back }: { routeId: string; back?: ModalSpec
       <div className="re-foot-sum small">
         {block ? <span className="bad row gap-4"><AlertTriangle className="re-ico-xs" />{block}</span>
           : changes.length ? <><b>{changes.length} change{changes.length === 1 ? '' : 's'}</b>{q?.ok && q.cost > 0 ? <span className="muted"> · one-off −{money(q.cost)}</span> : null}</>
-          : <span className="muted">Change anything: the forecast follows.</span>}
+          : <span className="muted">{salesOnly ? 'Change anything, then confirm.' : 'Change anything: the forecast follows.'}</span>}
       </div>
       <div className="row gap-8">
         {changes.length > 0 && <button className="btn btn-sm btn-ghost" onClick={() => setDraft(net.editDraft(g, routeId))} aria-label="Undo all changes" title="Undo all changes"><RotateCcw /></button>}
@@ -359,10 +387,21 @@ export function RouteEdit({ routeId, back }: { routeId: string; back?: ModalSpec
     <Modal title={<span className="row gap-8 nw-title"><span className="ellipsis">Edit {routeName(r)}</span><StatusChip r={r} now={g.now} /></span>} icon={<Pencil className="accent" />} onClose={close} size="xwide" className="nw-modal re-modal" footer={footer}>
       <div className="re-grid">
         <div className="re-controls">
-          {draft.series.length > 1 && (
-            <Seg<number> value={si} onChange={setSi} options={draft.series.map((x, i) => ({ value: i, label: `${hhmm(x.out)} ${daysOf(x.days).map((d) => DAY_SHORT[d].slice(0, 2)).join('')}` }))} />
+          {salesOnly ? (
+            <div className="note small muted row gap-6"><CalendarDays className="re-ico-xs" />{r.closing ? 'Winding down: the timetable stays as it is.' : 'Suspended: resume the route to change its timetable.'}</div>
+          ) : (
+            <>
+              {/* v0.27.1 the series, and a new one (the Timetable tab's "Add a series" lives here now). */}
+              <div className="row gap-6 wrap re-series-bar">
+                {draft.series.length > 1 && (
+                  <Seg<number> value={at} onChange={setSi} options={draft.series.map((x, i) => ({ value: i, label: x.id ? `${hhmm(x.out)} ${daysOf(x.days).map((d) => DAY_SHORT[d].slice(0, 2)).join('')}` : <><Plus className="re-ico-xs" /> New</> }))} />
+                )}
+                {!hasNew && <button className="btn btn-sm" onClick={addSeries}><Plus /> Add a series</button>}
+                {isNew && <button className="btn btn-sm btn-ghost" onClick={dropNew} aria-label="Remove the new series" title="Remove the new series"><Trash2 /></button>}
+              </div>
+              <SeriesControls key={at} g={g} r={r} s={s} o={o} set={setSeries} isNew={isNew} />
+            </>
           )}
-          <SeriesControls g={g} r={r} s={s} o={o} set={setSeries} />
           {own && (
             <Group icon={<Ticket />} title="Sales">
               <Row label="Fares" changed={draft.fares !== r.fares.level}>
@@ -390,7 +429,10 @@ export function RouteEdit({ routeId, back }: { routeId: string; back?: ModalSpec
           </Group>
         </div>
         <div className="re-side">
-          {f ? <Forecast f={f} q={q} quoting={quoting} hints={hints} onHint={(h) => setDraft(h.edit)} changes={changes.length} /> : <span className="small muted">No forecast for this route.</span>}
+          {/* v0.27.1 a route winding down or suspended has no year ahead to forecast (and no timetable hints). */}
+          {salesOnly ? (
+            <div className="note small muted">{r.closing ? `Closing: last flight ${fmtDay(r.closing.last)}. Changes apply to the departures left.` : 'Suspended: changes apply once the route flies again.'}</div>
+          ) : f ? <Forecast f={f} q={q} quoting={quoting} hints={hints} onHint={(h) => setDraft(h.edit)} changes={changes.length} /> : <span className="small muted">No forecast for this route.</span>}
           {changes.length > 0 && (
             <div className="re-changes">
               <span className="tiny dim upper">Your changes</span>

@@ -475,6 +475,9 @@ class GameStore {
       // 'network' pause (Settings). A cue about no route we have falls through to the usual toast.
       if ((e.cue === 'routeStudy' || e.cue === 'routeLaunched') && e.ref?.kind === 'route' && this.game?.network?.routes[e.ref.id]) {
         this.queuePop({ kind: 'routeNews', routeId: e.ref.id, what: e.cue === 'routeStudy' ? 'study' : 'launched', title: e.title, body: e.body ?? '' }, true);
+        // v0.27.1 (the player: "when a market study is complete, pause the game and pop up") the clock stops as the
+        // pop-up comes, not a few frames later when the engine's split midnight hands its request over.
+        if (this.settings.autoPause.network) this.autoPause('network');
         if (e.msgId) this.cueToasted.add(e.msgId);
         if (sound.audible(e.cue)) sound.event(e.cue);
         shown++;

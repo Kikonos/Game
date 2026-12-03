@@ -671,7 +671,11 @@ export function feasibility(g: GameState, offerId: string, aircraftId: string, o
 
   // 11. Maintenance due inside the window (A-check by FH or calendar, C-check by months).
   const winFrom = firstDep;
-  const winTo = lastArr;
+  // v0.27.1 the window is the job itself: the ferry home counts only when it follows the job (within 3 days).
+  // An aircraft free for years after the job is ferried home at the end of that free time, which is not job time:
+  // a C-check due then is not "inside the job" (Chevron CS-TSM, Jetstar capacity lease, C-check Sep 2030).
+  const jobEnd = fits[fits.length - 1]?.trip.sta ?? o.end;
+  const winTo = rep.positionOut.length && rep.positionOut[0].std - jobEnd <= 3 * DAY ? lastArr : jobEnd;
   const posMin = fits.reduce((s, f) => s + blockMin(f.posIn) + blockMin(f.posOut), 0);
   const progFH = ((prog.revenueMin + prog.emptyMin + posMin) * 0.92) / 60;
   let fhBefore = 0;

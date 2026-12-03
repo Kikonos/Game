@@ -38,10 +38,37 @@ export function routeEditable(r: Pick<Route, 'status' | 'closing' | 'series'> | 
   return !!r && (r.status === 'onSale' || r.status === 'operating') && !r.closing && r.series.length > 0;
 }
 
+/**
+ * v0.27.1 (the player: "make the new editing feature the only way to edit a route") a route winding down or suspended
+ * keeps its fares, marketing, overbooking and tankering in the sheet (the route page's own controls are gone); its
+ * timetable stays as it is.
+ */
+export function routeSalesOnly(r: Pick<Route, 'status' | 'closing' | 'series'> | undefined): boolean {
+  return !!r && !routeEditable(r) && r.series.length > 0 && (r.status === 'suspended' || ((r.status === 'onSale' || r.status === 'operating') && !!r.closing));
+}
+
+/** The sheet opens for this route (the whole route, or its sales and costs only). */
+export function routeEditOpen(r: Pick<Route, 'status' | 'closing' | 'series'> | undefined): boolean {
+  return routeEditable(r) || routeSalesOnly(r);
+}
+
+/** v0.27.1 a new series in the draft (no id yet: setSeries gives it one on confirm). */
+export const isNewSeries = (s: RouteSeries): boolean => !s.id;
+
+/** v0.27.1 a new series for the draft: the route's first series' days, times and aircraft type (any tail), from 60 days on, for 180 days. Pure. */
+export function newSeriesDraft(g: GameState, routeId: string): RouteSeries | null {
+  const r = g.network?.routes[routeId];
+  const base = r?.series[0];
+  if (!r || !base) return null;
+  const from = Math.floor((g.now + 60 * DAY) / DAY) * DAY;
+  const { tail: _tail, ...rest } = base;
+  return { ...rest, ...(base.monthly ? { monthly: { ...base.monthly } } : {}), id: '', from, to: from + 180 * DAY - 1, roll: false };
+}
+
 /** The draft as the route stands (nothing changed). Pure. */
 export function editDraft(g: GameState, routeId: string): RouteEdit | null {
   const r = g.network?.routes[routeId];
-  if (!r || !routeEditable(r)) return null;
+  if (!r || !routeEditOpen(r)) return null;
   return { series: r.series.map((s) => ({ ...s, ...(s.monthly ? { monthly: { ...s.monthly } } : {}) })), fares: r.fares.level, overbook: !!r.fares.overbook, marketing: r.marketing, tanker: !!r.tanker, sale: false };
 }
 
@@ -73,6 +100,11 @@ export function editChanges(g: GameState, routeId: string, d: RouteEdit): EditCh
   const out: EditChange[] = [];
   const many = r.series.length > 1;
   for (const s of d.series) {
+    if (isNewSeries(s)) {
+      const ends = s.roll ? 'no end' : `to ${new Date(Date.UTC(2000, 0, 1) + s.to * 60_000).toISOString().slice(0, 10)}`;
+      out.push({ key: `new:${out.length}`, label: 'New series', from: 'none', to: `${daysWords(s)} ${hhmm(s.out)}, ${new Date(Date.UTC(2000, 0, 1) + s.from * 60_000).toISOString().slice(0, 10)} ${ends}` });
+      continue;
+    }
     const o = r.series.find((x) => x.id === s.id);
     if (!o || sameSeries(o, s)) continue;
     const tag = many ? ` (${daysWords(o)})` : '';
@@ -103,11 +135,15 @@ export function editChanges(g: GameState, routeId: string, d: RouteEdit): EditCh
 export function editBlock(g: GameState, routeId: string, d: RouteEdit): string | null {
   const r = g.network?.routes[routeId];
   if (!r) return 'This route no longer exists.';
-  if (!routeEditable(r)) return r.closing ? 'The route is winding down.' : r.status === 'suspended' ? 'The route is suspended: resume it first.' : 'Only a route on sale or flying can be changed here.';
-  if (d.series.length !== r.series.length || d.series.some((s, i) => s.id !== r.series[i].id)) return 'The timetable changed meanwhile: open the sheet again.';
+  const full = routeEditable(r);
+  if (!full && !routeSalesOnly(r)) return r.closing ? 'The route is winding down.' : r.status === 'suspended' ? 'The route is suspended: resume it first.' : 'Only a route on sale or flying can be changed here.';
+  // The route's own series first, in order; new ones (no id yet) after them.
+  const kept = d.series.filter((s) => !isNewSeries(s));
+  if (kept.length !== r.series.length || kept.some((s, i) => s.id !== r.series[i].id) || d.series.slice(0, kept.length).some(isNewSeries)) return 'The timetable changed meanwhile: open the sheet again.';
+  if (!full && (kept.length !== d.series.length || kept.some((s, i) => !sameSeries(r.series[i], s)))) return r.closing ? 'The route is winding down: its timetable stays as it is.' : 'The route is suspended: resume it to change the timetable.';
   for (const s of d.series) {
-    const o = r.series.find((x) => x.id === s.id)!;
-    if (sameSeries(o, s)) continue;
+    const o = r.series.find((x) => x.id === s.id);
+    if (o && sameSeries(o, s)) continue;
     if (s.tail) {
       const ac = g.fleet[s.tail];
       if (!ac) return 'That aircraft is no longer in the fleet.';
@@ -145,7 +181,8 @@ export function applyRouteEdit(g: GameState, routeId: string, d: RouteEdit): str
   return atomic(g, 'applyRouteEdit', (msg) => msg, () => {
     for (const s of d.series) {
       const o = r.series.find((x) => x.id === s.id);
-      if (!o || sameSeries(o, s)) continue;
+      // v0.27.1 a new series (no id) is added; an unchanged one is left alone.
+      if (!isNewSeries(s) && (!o || sameSeries(o, s))) continue;
       const w = setSeries(g, routeId, { ...s });
       if (w) return w;
     }

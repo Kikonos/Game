@@ -188,7 +188,7 @@ export function RouteNewsModal({ routeId, what, title, body }: { routeId: string
     <Modal className="v91-pop v231-route-news" title={study ? 'Market study done' : 'Route launched'} icon={study ? <ClipboardCheck className="accent" /> : <PartyPopper className="gold" />} onClose={close} footer={
       <>
         <button className="btn" onClick={close}>Later</button>
-        <button className="btn btn-primary" onClick={open} autoFocus>{study ? <><ClipboardCheck /> See the business case</> : <><Route /> Open the route</>}</button>
+        <button className="btn btn-primary" onClick={open} autoFocus>{study ? <><ClipboardCheck /> Review</> : <><Route /> Open the route</>}</button>
       </>
     }>
       <div className="v91-reply">
