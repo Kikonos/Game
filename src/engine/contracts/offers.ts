@@ -22,7 +22,7 @@ import { schedule } from '../core/queue';
 import { chance, int, next, pick, range, weightedPick, type RngHolder } from '../core/rng';
 import { DAY, dayIndex, fmtDay, fmtTime, fromUTC, localMinuteOfDay, toDate, toLocal, joinDays } from '../core/time';
 import type {
-  AcRest, ApprovalId, Archetype, BrokerId, Client, ContractOffer, GameState, LegTemplate, Minute, OfferEffects, PaintKind, Product, Requirements, SchedulePattern, SimEvent, WorldEvent,
+  AcRest, ApprovalId, Archetype, BrokerId, Client, ContractOffer, GameState, LegTemplate, Minute, OfferEffects, PaintKind, Product, Requirements, SchedulePattern, SimEvent, SummerLift, WorldEvent,
 } from '../core/types';
 import { closeOffer } from './accept';
 import { callReplyMin, isCallOffer, missedCall, REPLY_MIN } from './call';
@@ -37,7 +37,7 @@ import { anchorsOf, computeWaves, flownRotations, localToUTC, longestChains, max
 export { maxPax, seatNeed };
 import { ARCH_MULT, defaultSeats, flownTypes, isJumboType, isWetArchetype, isWideJob, priceProduct, productValue, referenceType, tripTickets } from './pricing';
 import { LEVEL_PERKS, levelOf, markMet, standingRate } from './relations';
-import { clientPrestige, markStretch, noteStretch, prestigeOfferWeight, prestigePayPct, prestigePenaltyX } from './prestige';
+import { clientPrestige, markStretch, noteStretch, playerLevel, prestigeOfferWeight, prestigePayPct, prestigePenaltyX } from './prestige';
 import { brokerIdOf, brokerName } from '../commercial/sales';
 import { offerHidden } from './filter';
 import { statsV016 } from '../core/stats016';
@@ -155,6 +155,8 @@ export interface OfferOpts {
   days?: number;
   /** v0.25 r3 a season base's MGH a month asked for by name (tests' fixed fixtures; else by standing and BAL.mgh). */
   mgh?: number;
+  /** v0.27 a 'rest of summer' wet lease (contracts/summerLift.ts): a season base of `days` from `start`, worded as one. */
+  summer?: SummerLift;
   dests?: string[];
   waves?: number;
   rotations?: number;
@@ -240,6 +242,8 @@ export interface Draft {
   exotic?: true;
   /** v0.19.4 out of reach for our fleet (a double-decker load): a taste of progression. */
   reach?: true;
+  /** v0.27 a 'rest of summer' wet lease (contracts/summerLift.ts). */
+  summer?: SummerLift;
   /** v0.19.4 the seats were asked for (OfferOpts.seats): never turned into a jumbo load. */
   sized?: true;
   /** v0.16 sales: the broker that brought it and the pipeline lead it answers (commercial/sales.ts). */
@@ -447,7 +451,10 @@ function seasonBase(ctx: Ctx): Draft | null {
   // v0.14 an ordinary market offer may also come from the market-presence airlines' hubs.
   const hubs = [...(wide ? F.BASE_HUBS_WB : F.BASE_HUBS_NB), ...(o.ordinary ? F.BASE_HUBS_MARKET : [])];
   // v0.24 only an airline that flies this body asks for it (Iberojet, all A330s and A350s, never an A320-size base).
-  const cands = clientsOf(g, ['airline'], (c) => (o.airport ? c.base === o.airport : hubs.includes(c.base)) && !!AIRPORT_BY_CODE[c.base] && clientTakes(c, wide ? 'wide' : 'narrow'));
+  const cands0 = clientsOf(g, ['airline'], (c) => (o.airport ? c.base === o.airport : hubs.includes(c.base)) && !!AIRPORT_BY_CODE[c.base] && clientTakes(c, wide ? 'wide' : 'narrow'));
+  // v0.27 a 'rest of summer' lease comes from an airline at our level or below (it needs the lift now, not a stretch).
+  const near = o.summer ? cands0.filter((c) => clientPrestige(c) <= playerLevel(g)) : cands0;
+  const cands = near.length ? near : cands0;
   const client = nearClient(ctx, cands);
   if (!client) return null;
   const base = o.baseAt && AIRPORT_BY_CODE[o.baseAt] ? o.baseAt : client.base;
@@ -469,7 +476,8 @@ function seasonBase(ctx: Ctx): Draft | null {
   if (!o.days && o.ordinary && !wide && !long) days = Math.round(int(sideRng(g, `nbm:${g.seq}:${g.now}`), BD[0], BD[1]) * perks(g, client).length);
   // Gap-fit: shorten the season to the idle window (but never under a month; v0.14 a widebody never under 3 months).
   if (!o.days && ctx.window) days = Math.min(days, roomDays(ctx, Math.max(ctx.window.from, g.now + 14 * DAY)) - 2);
-  if (days < (wide && !o.days ? WW[0] : 30)) return null;
+  // v0.27 a 'rest of summer' lease runs 4 weeks and up.
+  if (days < (wide && !o.days ? WW[0] : o.summer ? 28 : 30)) return null;
   // Long-haul bases are planned months ahead (time to lease a widebody and hire rated crew).
   let s = o.start ?? (wide ? pickStart(ctx, 75 * DAY, 150 * DAY, (days + 1) * DAY) : pickStart(ctx, long ? 30 * DAY : 14 * DAY, long ? 90 * DAY : 60 * DAY, (days + 1) * DAY));
   if (s === null) return null;
@@ -501,8 +509,11 @@ function seasonBase(ctx: Ctx): Draft | null {
   if (dests.length < (wide || o.dests ? 1 : 3)) return null;
   // v0.19.4 the seats asked for (a lead's, a tender's), or for a widebody the cabin of the one of ours the client has in mind.
   const minSeats = o.seats ?? (wide && ctx.fitSeats ? Math.min(280, ctx.fitSeats) : wide ? pick(g, [250, 260, 280]) : pick(g, [168, 174, 180]));
-  const layout: CabinLayout | undefined = wide ? 'two-class' : chance(g, ctx.aspire ? 0.3 : 0.05) ? 'two-class' : chance(g, 0.85) ? 'all-economy' : undefined;
+  const layout0: CabinLayout | undefined = wide ? 'two-class' : chance(g, ctx.aspire ? 0.3 : 0.05) ? 'two-class' : chance(g, 0.85) ? 'all-economy' : undefined;
   let families: RatingFamily[] | undefined = !wide && chance(g, 0.25) ? [chance(g, ctx.aspire ? 0.5 : 0.88) ? 'A320' : 'B737'] : undefined;
+  // v0.27 a 'rest of summer' lease takes any A320- or 737-size aircraft with an everyday cabin: the client needs seats.
+  const layout = o.summer ? undefined : layout0;
+  if (o.summer) families = undefined;
   // v0.8 crew commonality means the client's own family (Croatia Airlines never asks for a 737).
   const own: RatingFamily[] | undefined = AIRLINE_FAMILIES[client.name]?.filter((f) => f === 'A320' || f === 'B737');
   if (families && own) families = own.includes(families[0]) ? families : own.length ? [own[0]] : undefined;
@@ -525,6 +536,26 @@ function seasonBase(ctx: Ctx): Draft | null {
   const mo = toDate(from).getUTCMonth();
   const season = mo >= 2 && mo <= 8 ? 'Summer' : 'Winter';
   const fam = families ? `${families[0] === 'B737' ? '737' : 'A320'}-family aircraft` : wide ? 'a widebody' : 'an A320-size aircraft';
+  // v0.27 a short-notice 'rest of summer' lease (contracts/summerLift.ts): an airline short of lift for 4–8 weeks of
+  // the peak, after a late delivery or a grounded type; answered in days, not a week.
+  if (o.summer) {
+    const S = { ...o.summer, cause: F.summerCauseFor(o.summer.cause, AIRLINE_FAMILIES[client.name]) };
+    return {
+      archetype: 'seasonBase', client, summer: S,
+      title: `Rest of summer at ${city(base)}`,
+      blurb:
+        `${client.name} is short of lift: ${S.cause}. They want an A320- or 737-size aircraft (${seatsText(minSeats, layout)}) based at ${base} for ${S.weeks} weeks, ${joinDays(fmtDay(toLocal(base, from)), fmtDay(toLocal(base, to - 1)), ' to ')}, ` +
+        `flying to ${listCities(dests)}: ${waves.length} wave${waves.length > 1 ? 's' : ''} a day from ${hhmm(waves[0])} local. MGH ${mgh} BH a month; they plan about ${targetBH}. ` +
+        `${base === g.company.homeBase ? 'Crews fly from home.' : `Crews live in ${city(base)} hotels at the client's cost.`}`,
+      pattern: { kind: 'base', base, dests, from, to, targetBH, waves, prefix: clientPrefix(client.name), maintEvery: 7 },
+      req, start: from, end: to,
+      expiresIn: range(g, ...BAL.summerLift.answerDays) * DAY,
+      mghPerMonth: mgh,
+      effects: { reliable: 2 },
+      risk: { disruption: 0.2, politics: 0, permit: client.payReliability < 0.8 ? 0.15 : 0 },
+      hook: hookFor(ctx),
+    };
+  }
   return {
     archetype: 'seasonBase', client,
     title: titleFor(ctx, 'seasonBase', client, { from: base, to: base, n: days, wide, start: from }, wide ? `Long-haul base at ${city(base)}` : days >= 120 ? `Long-term base at ${city(base)}` : `${season} base at ${city(base)}`),
@@ -1542,6 +1573,7 @@ function finalize(g: GameState, d: Draft, aspire: boolean): ContractOffer | null
   // v0.16 pass-throughs: a stretch offer, a far-flung route, the broker and the lead behind it.
   if (d.stretch) o.stretch = true;
   if (d.reach) o.reach = true;
+  if (d.summer) o.summer = { ...d.summer };
   if (d.exotic) o.exotic = true;
   // A broker named on an ordinary offer (data/naming.ts BROKERS) takes its own rate too, not the flat 5 %.
   const bid = d.brokerId ?? brokerIdOf(d.broker);

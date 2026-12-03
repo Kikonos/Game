@@ -2,9 +2,8 @@
 // person's home fleet, and the three lines behind a card's "i". Pure.
 
 import type { RatingFamily } from '../../data/acmiTypes';
-import { BAL } from '../../engine/core/balance';
 import type { Role } from '../../engine/core/types';
-import type { FamilyPlan } from '../../engine/crew';
+import { HOME_FLOOR, UTIL_TYPICAL, type FamilyPlan } from '../../engine/crew';
 
 const SHORT: Record<RatingFamily, string> = {
   A320: 'A320', B737: '737', 'B757/767': '757/767', 'A330/340': 'A330', B777: '777', B787: '787', A350: 'A350', A380: 'A380', B747: '747',
@@ -61,13 +60,12 @@ const familyOfType = (t: string): RatingFamily | null => (t.startsWith('a33') ||
  */
 export function setsWhyLines(p: Pick<FamilyPlan, 'setsPerAircraft' | 'limiting'> & { augmented?: boolean }): [string, string, string, string] {
   const n = p.setsPerAircraft;
-  // v0.18.2 a detachment can need fewer than the 5 at home (its crews on station plus one in five).
-  const why = n !== BAL.crewSetsPerAircraft
-    ? `${n} crews per aircraft: on a detachment, its crews on station plus one in five for leave and change-overs; at home, at least 5, standby included.`
-    : `${n} crews per aircraft at home, even when it flies little: with 8–10 days off a month and 4 weeks’ leave, the other days are flying or standby.`;
-  // v0.25 r3 (FINAL2 F1) Planning short while Utilisation shows crew under 15 h: the home floor is standby cover. A bot
-  // round tried 3–4 sets for an aircraft with little planned: red crew alarms rose on the MLA runs (20 → 38, 17 → 27).
-  const standby = `Charters come at a few days’ notice, so crews stand by at home. Standby flies no hours: in a quiet month Utilisation shows many under 15 h, yet the sets are needed.`;
+  // v0.27 (F1) the home floor by type and season (sets.ts HOME_FLOOR): 5 / 4 for a narrowbody, 4 / 3 for a widebody.
+  const why = n > HOME_FLOOR.narrow.busy
+    ? `${n} crews per aircraft: on a detachment, its crews on station plus one in five for leave and change-overs.`
+    : `At home at least ${HOME_FLOOR.narrow.busy} crews per aircraft Apr–Oct, ${HOME_FLOOR.narrow.quiet} Nov–Mar, when charters are fewer; more when it flies more.`;
+  // v0.25 r3 (FINAL2 F1) standby is why the floor stays when the flying is thin; v0.27 the gauge hatches the idle crew.
+  const standby = `Charters come at a few days’ notice, so crews stand by at home. Standby flies no hours: hatched on the bar, crew under ${UTIL_TYPICAL.idle28} h in 28 days.`;
   const limit = `The role you have fewest of sets how many full crews you have${p.limiting ? `: here, ${ROLE_WORDS[p.limiting][1]}` : ''}.`;
   const seats = `A captain can’t be planned as first officer; spare pursers fill cabin crew seats; dual-rated crew count once, in their home fleet.`;
   return [why, standby, limit, seats];

@@ -40,9 +40,9 @@ describe('v0.14 crew sets in plain words', () => {
   it('explains the sets in three short lines', () => {
     const l = setsWhyLines(plan({ limiting: 'CC' }));
     expect(l).toHaveLength(4);
-    expect(l[0]).toMatch(/^5 crews per aircraft at home, even when it flies little/);
+    expect(l[0]).toMatch(/^At home at least 5 crews per aircraft Apr–Oct, 4 Nov–Mar, when charters are fewer/);
     // v0.25 r3 why Planning can be short while Utilisation shows crew under 15 h: standby.
-    expect(l[1]).toMatch(/stand by at home.*Utilisation shows many under 15 h, yet the sets are needed/);
+    expect(l[1]).toMatch(/stand by at home.*crew under 15 h in 28 days/);
     expect(l[2]).toMatch(/here, cabin crew/);
     expect(l[3]).toMatch(/captain can’t be planned as first officer/);
     expect(l[3]).toMatch(/spare pursers fill cabin crew seats/);

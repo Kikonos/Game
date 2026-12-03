@@ -63,7 +63,7 @@ import { statementTotals } from '../src/engine/core/ledger';
 import { complement, typeOf } from '../src/engine/core/perf';
 import { DAY, dayIndex, fmtDateTime, fmtDay, fmtMonth, fromUTC, monthKey, toDate, yearOf } from '../src/engine/core/time';
 import type { RatingFamily } from '../src/data/acmiTypes';
-import type { Archetype, ContractOffer, CrewFix, GameState, LedgerCat, MonthKey, Role } from '../src/engine/core/types';
+import type { Archetype, ContractOffer, CrewFix, Flight, GameState, LedgerCat, MonthKey, Role } from '../src/engine/core/types';
 import { acceptOffer, askingPrice, counterOffer, feasibility, negProfile, offerCompetition, type FeasibilityReport } from '../src/engine/contracts';
 import { aboveMinimum, applyCrewFix, crewMonth, crewRev, hireQuote, previewCopy, restOf, restPlan, setDutyAugment, classOf, conversionClasses, conversionEarliest, conversionPlan, crewControl, hireCrew, ratedMarket, setCrewExtra, shortFlights, staffing, startConversion, type CrewSolution, type StaffingLine } from '../src/engine/crew';
 import { devAddType, devFleet, devGrantApproval } from '../src/engine/dev';
@@ -74,7 +74,8 @@ import {
   earlyReturnQuote, fixedCosts, groundGaps, leastUsed, ratedPilots, refitQuote, refitSlots, refitStations, resolveDecision, restRefitOptions, returnEarly, saleQuote, sellAircraft, ticketPurpose,
 } from '../src/engine/ops';
 import { cabinAt, cabinFits, refitTip } from '../src/engine/ops/cabin';
-import { requiredEmpty } from '../src/engine/crew/timeline';
+import { crewIx, requiredEmpty } from '../src/engine/crew/timeline';
+import { deadheadFlights } from '../src/engine/core/entities';
 import { deliveryQuote } from '../src/engine/ops/delivery';
 import { devMarketOffer } from '../src/engine/ops/market';
 import { restCards } from '../src/engine/problems/crew';
@@ -130,7 +131,7 @@ import { subleaseTrip } from '../src/engine/ops/sublease';
 import { subcharter, subcharterHit } from '../src/engine/ops/subcharter';
 import { feasibilityWithout } from '../src/engine/contracts/freeUp';
 import { crewPlan, roundTargets, roundUpQuote } from '../src/engine/crew/sets';
-import { crewUtilisation, heldHires } from '../src/engine/crew/utilisation';
+import { crewUtilisation, heldHires, planHoldLine } from '../src/engine/crew/utilisation';
 import { bookClassPlan, classCandidates, classPlanNeed, classProposals } from '../src/engine/crew/classPlan';
 
 
@@ -543,7 +544,7 @@ function offers(g: GameState, t: Tally): void {
       if (o.slip) console.error(`${fmtDateTime(g.now)} WHY slip offer ${o.id} ${o.archetype} seats-fit ${seatsFit(g, o).length} start ${fmtDateTime(o.start)}`);
       for (const id of seatsFit(g, o)) {
         const r = feasibility(g, o.id, id, { paint: paintOn(o), quick: true });
-        console.error(`${fmtDateTime(g.now)} WHY ${o.archetype} ${o.id} ${g.fleet[id].reg} ${r.level} m${Math.round(r.estMargin / 1000)}k ${r.checks.filter((c) => c.level !== 'ok').map((c) => `${c.id}:${c.level}:${c.label}`).join(' | ')}`);
+        console.error(`${fmtDateTime(g.now)} WHY ${o.archetype}${o.summer ? ' (rest of summer)' : ''} ${o.id} ${g.fleet[id].reg} ${r.level} m${Math.round(r.estMargin / 1000)}k ${r.checks.filter((c) => c.level !== 'ok').map((c) => `${c.id}:${c.level}:${c.label}`).join(' | ')}`);
       }
     }
     if (!best) continue;
@@ -1770,7 +1771,38 @@ function auditTasks(g: GameState): void {
   }
 }
 
+/**
+ * v0.27 idle crew by week (F1): the share of crew at work (on the books 28 days or more) who flew under 15 h in 28 days,
+ * and the weeks Planning advised a hire (a card short, the round-up primary) while a quarter or more of that family's crew
+ * at work sat idle. Read only.
+ */
+const idleWeeks: { day: number; share: number; hireIdle: boolean }[] = [];
+function sampleIdle(g: GameState): void {
+  const d = dayIndex(g.now);
+  if (d % 7 !== 0 || idleWeeks.some((x) => x.day === d)) return;
+  const u = crewUtilisation(g);
+  const at = u.people.filter((p) => !p.away && g.now - (g.crew[p.id]?.hired ?? g.now) >= 28 * DAY);
+  const share = at.length ? at.filter((p) => p.idle).length / at.length : 0;
+  let hireIdle = false;
+  for (const p of crewPlan(g)) {
+    if (roundTargets(p).complete === null || planHoldLine(g, p, u)) continue;
+    const xs = at.filter((x) => x.family === p.family);
+    if (xs.length && xs.filter((x) => x.idle).length / xs.length >= 0.25) hireIdle = true;
+  }
+  idleWeeks.push({ day: d, share, hireIdle });
+}
+function idleLine(): string {
+  if (!idleWeeks.length) return 'idle crew: no samples';
+  const xs = idleWeeks.slice(4);
+  const avg = xs.reduce((s, x) => s + x.share, 0) / Math.max(1, xs.length);
+  let run = 0;
+  let longest = 0;
+  for (const x of xs) longest = Math.max(longest, (run = x.share > 0.25 ? run + 1 : 0));
+  return `idle crew (weekly, after week 4): avg ${(100 * avg).toFixed(0)}%, max ${(100 * Math.max(0, ...xs.map((x) => x.share))).toFixed(0)}%, weeks >25% ${xs.filter((x) => x.share > 0.25).length}/${xs.length} (longest ${longest}); hire advised with ≥25% of the family idle: ${xs.filter((x) => x.hireIdle).length} weeks`;
+}
+
 function policy(g: GameState, t: Tally, urgent: boolean, newDay: boolean): void {
+  if (newDay) sampleIdle(g);
   decide(g, t);
   if (!process.env.NOCC) crewControlPolicy(g, t);
   if (newDay) {
@@ -1935,7 +1967,38 @@ function play(g: GameState, t: Tally, end: number, onStep?: () => void): void {
     // Like the UI's store.act: runtime-only change marks are applied now, so a save here plays on identically.
     settle(g);
     watchTours(g);
+    watchSplitTickets(g);
     onStep?.();
+  }
+}
+
+/**
+ * v0.27 crew of one trip or tour set flying home on the same departure on separate bookings (a set member added later
+ * bought their own ticket): each departure counted once. Read only.
+ */
+const splitTickets = new Map<string, string>();
+function watchSplitTickets(g: GameState): void {
+  const by = new Map<string, Flight[]>();
+  for (const f of deadheadFlights(g)) {
+    if (f.status !== 'scheduled' || f.charter || !f.crewIds.length) continue;
+    const k = `${f.from}|${f.to}|${f.std}`;
+    by.set(k, [...(by.get(k) ?? []), f]);
+  }
+  const ix = crewIx(g);
+  for (const [k, fs] of by) {
+    if (fs.length < 2 || splitTickets.has(k)) continue;
+    const owner = (f: Flight) => { const d = g.duties[ix.ticketDuty.get(f.id) ?? '']; const p = d ? g.pairings[d.pairingId] : undefined; return p ? (p.tour && p.deploymentId ? `${p.deploymentId}:${p.tour.set}` : p.id) : '?'; };
+    const os = fs.map(owner);
+    const dup = os.find((o, i) => o !== '?' && os.indexOf(o) !== i);
+    if (dup && process.env.DBG_SPLIT && !splitTickets.has(k)) {
+      console.error(`SPLIT at ${fmtDateTime(g.now)} ${k}`);
+      for (const f of fs) {
+        const d = g.duties[ix.ticketDuty.get(f.id) ?? ''];
+        const p = d ? g.pairings[d.pairingId] : undefined;
+        console.error(`  ${f.id} crew ${f.crewIds.join(',')} duty ${d?.id} pairing ${p?.id} ${p?.status} tour ${JSON.stringify(p?.tour)} dep ${p?.deploymentId} lastDuty ${p ? p.dutyIds[p.dutyIds.length - 1] : ''} slots ${p?.slots.map((x) => `${x.role}:${x.crewId}${x.guest ? 'G' : ''}`).join(' ')} why ${f.why}`);
+      }
+    }
+    if (dup) splitTickets.set(k, `${fmtDateTime(fs[0].std)} ${k.split('|').slice(0, 2).join('-')} ${fs.map((f) => `${f.id}(${f.crewIds.length}${f.why ? ` ${f.why}` : ''})`).join(' + ')} [${dup}]`);
   }
 }
 
@@ -2838,6 +2901,8 @@ for (let w = 0; w < weeks; w++) {
 }
 const totalActions = [...tally.actions.values()].reduce((a, b) => a + b, 0);
 const summerBH = nSummer ? bhSummer / nSummer : 0;
+// v0.27 'rest of summer' leases offered and signed (contracts/summerLift.ts).
+console.log(`v0.27 rest of summer: offered ${g.stats.summerLift?.total ?? 0}, signed ${Object.values(g.contracts).filter((k) => k.summer).length}${Object.values(g.contracts).filter((k) => k.summer).map((k) => ` · ${k.title} ${k.summer!.weeks} wk ${k.status}`).join('')}`);
 const margin = revenueY ? profitY / revenueY : -1;
 /** v0.7: the Ladder's approval fees are an investment (like the bot's own fleet rule): the margin gate leaves them out. */
 const ladderFees = -[...lines].filter(([c]) => c === 'approvals').reduce((a, [, v]) => a + v, 0);
@@ -3003,6 +3068,8 @@ console.log(
     const ps = measure(g, `bot ${seed}`);
     const pc = (x: number) => `${Math.round(x * 100)}%`;
     console.log(`play style: signed ${ps.signed} (${ps.perMonth.toFixed(1)}/month; ${Object.entries(ps.byKind).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ')}), lead ${Object.entries(ps.byLead).map(([k, n]) => `${k} ${n}`).join(', ')}, short ${pc(ps.shortShare)}, urgent ${pc(ps.urgentShare)}; sub-out ${ps.subOut} legs; crew/ac ${ps.crewPerAc.toFixed(1)}, sets/ac ${ps.setsPerAc.toFixed(1)} of ${ps.setsNeededPerAc.toFixed(1)}; hires ${ps.hires} (${ps.hiresAfterSign} ≤7 d after a signing); stacked on base ${ps.stacked}, running/ac ${ps.concurrentPerAc.toFixed(2)}`);
+    console.log(idleLine());
+    console.log(`split tickets (one trip or set, one departure, two bookings): ${splitTickets.size}${[...splitTickets.values()].slice(0, 6).map((x) => `\n    ${x}`).join('')}`);
     if (PLAYER) console.log(`player: hand-overs ${playerTally.subleases} trips (${playerTally.subLegs} legs, cost ${Math.round(playerTally.subCost / 1000)}k, still billed ${Math.round(playerTally.subBill / 1000)}k), signed short-notice ${playerTally.shortSigned}, calls ${playerTally.callsSigned}, crew-short ${playerTally.crewShortSigned}; hires: at signing ${playerTally.signHires}, round-up ${playerTally.roundUps}, busy-month ${playerTally.peakHires}; class plans ${playerTally.classPlans} (${playerTally.classPeople} people)`);
   }
   console.log(`v0.7.2: sub-chartered legs ${s.subchartered ?? 0} (reliability ${s.subHit ?? 0}), C-checks at hubs [${tally.cHubs.join(', ') || '-'}], ferry+ticket cost ${Math.round(tally.hubTravel / 1000)}k, ferry legs ${checkLegs.size}, captains as FO ${s.asFo ?? 0}, multi-type cabin hires ${tally.multiHires}, early returns ${s.earlyReturns ?? 0}, sales ${s.sales ?? 0}`);

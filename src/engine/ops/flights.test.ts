@@ -198,6 +198,27 @@ describe('v0.12.1 settleOverlaps by place (A5)', () => {
     expect(r.std).toBe(p1.sta + turn);
   });
 
+  it("v0.27 a job's leg out of a station follows its own inbound there, past the late cap (MLA routes bot, BM351/BM352)", () => {
+    calm();
+    const g = newGame(3);
+    const ac = owned(g);
+    ac.at = 'LIS';
+    const t0 = Math.floor(g.now / DAY) * DAY + 2 * DAY;
+    const turn = typeOf(ac.typeId).turnMin;
+    // Another job's long leg first: the route's outbound (held long, like a closure's wait) is pushed behind it, then
+    // that job's next leg, and the route's return, left from elsewhere and over the cap, used to keep its time.
+    const x = addFlight(g, { no: 'X1', aircraftId: ac.id, contractId: 'kX', kind: 'revenue', from: 'LIS', to: 'MAD', std: t0 + 60, sta: t0 + 60 + 30 * 60, pax: 150 });
+    const out = addFlight(g, { no: 'R351', aircraftId: ac.id, contractId: 'kR', kind: 'revenue', from: 'LIS', to: 'FAO', std: t0 + 90, sta: t0 + 135, pax: 150 });
+    out.lateOk = 10 * DAY;
+    const y = addFlight(g, { no: 'X2', aircraftId: ac.id, contractId: 'kX', kind: 'revenue', from: 'MAD', to: 'BCN', std: t0 + 120, sta: t0 + 200, pax: 150 });
+    y.lateOk = 10 * DAY;
+    const back = addFlight(g, { no: 'R352', aircraftId: ac.id, contractId: 'kR', kind: 'revenue', from: 'FAO', to: 'LIS', std: t0 + 300, sta: t0 + 345, pax: 150 });
+    settleOverlaps(g, ac);
+    expect(out.std).toBeGreaterThan(x.sta);
+    expect(back.std).toBeGreaterThanOrEqual(out.sta + turn);
+    expect(back.std).toBeGreaterThanOrEqual(y.sta + turn);
+  });
+
   it('the empty leg out of where the aircraft stands is never pushed behind legs that leave from where it is not', () => {
     calm();
     const g = newGame(3);

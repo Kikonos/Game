@@ -20,6 +20,9 @@ import { money } from '../../format';
 import { store } from '../../store';
 import { creditOfferWords } from './bankLogic';
 import { LessorRating } from './LessorRating';
+import { Help } from '../../components/Help';
+import { CovenantMeters, RepayBars } from './FinVisuals';
+import { covenantMeters } from './finVisual';
 
 const F = BAL.v016.finance;
 const STATUS: Record<string, [string, string]> = { open: ['Open', 'good'], breach: ['In breach', 'bad'], frozen: ['Frozen', 'bad'], closing: ['Not renewed', 'warn'] };
@@ -85,11 +88,20 @@ function CreditRow({ g, open, onToggle }: { g: GameState; open: boolean; onToggl
           {line.drawn > 0 && maxRepay > 0 && <button className="btn btn-sm btn-ghost" onClick={() => store.act((gg) => repayCredit(gg, maxRepay))}>All</button>}
         </div>
       </div>
-      <ul className="fb-terms">
-        <li>This month so far: {money(Math.round(v.accrued))} interest and fees.</li>
-        {v.lines.map((l, i) => <li key={i} className={l.endsWith('· broken') ? 'bad' : ''}>{l}.</li>)}
-        {v.repay.map((x) => <li key={x.at} className="warn">Repayment on the bank's schedule: {money(x.amount)} on {fmtDay(x.at)}.</li>)}
-      </ul>
+      {/* v0.27 (visuals over text) the covenants as meters and the bank's repayments as bars; the terms behind '?'. */}
+      <div className="v27-credit">
+        {/* v0.27 the meters read today's figures, the bank tests at month end (the breach card): both said, so they never disagree. */}
+        <div className="row gap-8 tiny v27-cov-when">
+          <span className="dim">Today’s figures. The bank tests at month end.</span>
+          {line.breaches > 0 && <span className="badge bad">Last month end: broken{line.breaches > 1 ? ` ×${line.breaches}` : ''}</span>}
+        </div>
+        <CovenantMeters meters={covenantMeters(v.covenants, !!line.secured, line.drawn)} />
+        <RepayBars repay={v.repay} />
+        <div className="row gap-8 small muted v27-credit-foot">
+          <span>This month <b className="num">{money(Math.round(v.accrued))}</b> interest and fees</span>
+          <Help title="Credit line terms">{v.lines.map((l, i) => <p key={i}>{l.replace(/ · broken$/, ' (broken)')}.</p>)}</Help>
+        </div>
+      </div>
       {line.drawn <= 0 && !line.notRenewed && <div><button className="btn btn-sm btn-ghost" onClick={() => store.openModal({ kind: 'confirm', title: 'Close the credit line?', body: 'Nothing is drawn. Closing it stops the commitment fee; a new line costs an arrangement fee again.', confirm: 'Close the line', onConfirm: () => store.act((gg) => closeCreditLine(gg)) })}>Close the line</button></div>}
     </BankRow>
   );

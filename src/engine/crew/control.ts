@@ -1476,9 +1476,12 @@ export function cancelTrip(g: GameState, flightId: string, quiet = false): Actio
   // v0.12.1 (Goma, designer) a closure keeps crew out of the departure (or bars the leg): force majeure.
   const fm = closureCause(g, x.f);
   const penalty = underClosure(g, x.f, () => cancelLegs(g, legs, 'Crew shortage', rev ? CC().cancelRep : 0), fm);
+  // v0.27 the title names the client's flight cancelled, the body its contract.
+  const lead = legs.find(isRevenue) ?? legs[0] ?? x.f;
+  const k = isRevenue(lead) ? contractOf(g, lead) : undefined;
   if (!quiet) pushMessage(g, {
-    tone: rev ? 'bad' : 'info', cat: 'crew', title: `${x.f.no} cancelled${legs.length > 1 ? ` with ${legs.length - 1} more` : ''}: ${fm ? 'force majeure' : 'crew shortage'}`,
-    body: `${legs.map((l) => `${l.no} ${l.from}–${l.to}`).join(', ')} cancelled for want of a legal crew.${fm ? ` Force majeure (${fm.title}): no compensation and no reliability hit.` : penalty ? ` Compensation ${usd(penalty)}.` : ''}`,
+    tone: rev ? 'bad' : 'info', cat: 'crew', title: `${lead.no} cancelled${legs.length > 1 ? ` with ${legs.length - 1} more` : ''}: ${fm ? 'force majeure' : 'crew shortage'}`,
+    body: `${k ? `${k.title}: ` : ''}${legs.map((l) => `${l.no} ${l.from}–${l.to}`).join(', ')} cancelled for want of a legal crew.${fm ? ` Force majeure (${fm.title}): no compensation and no reliability hit.` : penalty ? ` Compensation ${usd(penalty)}.` : ''}`,
     ref: { kind: 'flight', id: x.f.id }, hurt: { money: penalty, pax: x.pax, delayMin: 0, level: penalty || x.pax ? 'high' : 'none' },
   });
   if (x.ac) rerosterFrom(g, x.ac.id, g.now);
@@ -2666,6 +2669,9 @@ function solutionsFor(g: GameState, x: Ctx, previews: boolean, only?: readonly C
     const s = base('cancel');
     const live = [...feedersOf(g, f.id), ...x.unit].filter((l) => l.status === 'scheduled' && l.purpose !== 'delivery');
     if (!live.length) out.push(no(s, 'Nothing to cancel'));
+    // v0.27 (Chevron CVE830) a delivery ferry is never cancelled: Cancel on its card cancelled the next job's flights
+    // (CVE869 JFK–SPU, 3 days later) and left the ferry as short as before. It waits for its crew instead.
+    else if (!live.includes(f)) out.push(no(s, 'A delivery ferry waits for its crew: delay it or swap crews'));
     else {
       // v0.12.1 (Goma) a closure keeps crew out of the departure (or bars the leg): force majeure, nothing to pay.
       const fm = closureCause(g, f);
@@ -2762,14 +2768,26 @@ export function applyCrewFix(g: GameState, flightId: string, fix: CrewFix, opts:
     const unit = [...feed, ...view.unit.flightIds].map((id) => g.flights[id]).filter((l): l is Flight => !!l && l.status === 'cancelled');
     // v0.12.1 (Goma) a closure's force majeure, as runFix worded it.
     const fm = /: force majeure \((.+)\), no compensation$/.exec(r.changes[0] ?? '')?.[1];
+    // v0.27 the title names the client's flight that was cancelled (an empty leg's card read 'CVE871 cancelled' for
+    // CVE869), the body the contract it belongs to.
+    const lead = unit.find(isRevenue) ?? unit[0];
+    const k = lead ? contractOf(g, lead) : undefined;
     // v0.9 round 4 (§V): 'cancelled' once (the title), the leg count once; the legs, the reason and what it costs.
     pushMessage(g, {
-      tone: view.unit.revenueLegs ? 'bad' : 'info', cat: 'crew', title: `${view.no} cancelled${unit.length > 1 ? ` with ${unit.length - 1} more` : ''}: ${kind === 'hours' ? 'crew out of hours' : 'crew shortage'}`,
-      body: `${unit.map((l) => `${l.no} ${l.from}–${l.to}`).join(', ')}: no legal crew. ${fm ? `Force majeure (${fm}): no compensation and no reliability hit.` : `${r.cost ? `${usd(r.cost)} compensation` : 'No compensation'}${view.unit.revenueLegs ? ', reliability −3' : ''}.`}`,
+      tone: view.unit.revenueLegs ? 'bad' : 'info', cat: 'crew', title: `${lead?.no ?? view.no} cancelled${unit.length > 1 ? ` with ${unit.length - 1} more` : ''}: ${kind === 'hours' ? 'crew out of hours' : 'crew shortage'}`,
+      body: `${k && lead && isRevenue(lead) ? `${k.title}: ` : ''}${unit.map((l) => `${l.no} ${l.from}–${l.to}`).join(', ')}: no legal crew. ${fm ? `Force majeure (${fm}): no compensation and no reliability hit.` : `${r.cost ? `${usd(r.cost)} compensation` : 'No compensation'}${view.unit.revenueLegs ? ', reliability −3' : ''}.`}`,
       ref: { kind: 'flight', id: flightId }, hurt: { money: r.cost, pax: view.unit.pax, delayMin: 0, level: r.cost || view.unit.pax ? 'high' : 'none' },
     });
+  } else if (fix === 'subcharter' && !opts.quiet) {
+    // v0.27 the client's flight a rival flies (an empty leg's card read 'CVE896 sub-chartered' for CVE870) and its contract.
+    const lead = view.unit.flightIds.map((id) => g.flights[id]).find((l): l is Flight => !!l && isRevenue(l));
+    const k = lead ? contractOf(g, lead) : undefined;
+    pushMessage(g, {
+      tone: 'info', cat: 'crew', title: `${lead?.no ?? view.no} sub-chartered`,
+      body: `${k ? `${k.title}: ` : ''}${r.changes.join('. ')}.`, ref: { kind: 'flight', id: lead?.id ?? flightId },
+    });
   } else if (!opts.quiet) pushMessage(g, {
-    tone: 'info', cat: 'crew', title: `${view.no} ${fixed ? (fix === 'subcharter' ? 'sub-chartered' : 'crewed') : 'still short'}: ${FIX_LABEL[fix]}`,
+    tone: 'info', cat: 'crew', title: `${view.no} ${fixed ? 'crewed' : 'still short'}: ${FIX_LABEL[fix]}`,
     body: r.changes.join('. ') + '.', ref: { kind: 'flight', id: flightId },
   });
   // `after` without previews (cheap): the panel re-reads crewControl for the next round anyway.

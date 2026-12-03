@@ -2,7 +2,7 @@
 // the player or the engine applies (a change that throws half-way is undone, never left half-applied).
 
 import { markPreview } from '../core/cues';
-import { flightsReplaced } from '../core/entities';
+import { flightsReplaced, markFlightsChanged, pendingFlightChanges } from '../core/entities';
 import { safetyTrip } from '../core/safety';
 import type { GameState } from '../core/types';
 import { touchCrew, touchCrewState } from './timeline';
@@ -11,6 +11,14 @@ import { touchCrew, touchCrewState } from './timeline';
  * v0.8 speed: a copy of the state for a preview. Duty logs and the inbox only ever grow by new entries, so the copy
  * gets its own arrays holding the same entries (a third cheaper than cloning them).
  */
+/**
+ * v0.27 the flight change marks pending when a copy was taken (runtime only, not in the copy): restoreState puts them
+ * back. A refused crew fix (Crew Control's discretion, tried by the bot) ran the roster sync on the live state, which
+ * took the marks of a trip whose legs a delay had just cancelled, then the state was put back without them: the trip
+ * stayed on the roster, its duty 'released' at Islamabad and the crew flew home from there (AWL641, MLA routes study).
+ */
+const marksAt = new WeakMap<GameState, Map<string, number>>();
+
 export function previewCopy(g: GameState): GameState {
   const { crew, messages, ...rest } = g;
   const h = copyData(rest) as GameState;
@@ -21,6 +29,7 @@ export function previewCopy(g: GameState): GameState {
   }
   h.messages = messages.slice();
   markPreview(h);
+  marksAt.set(h, pendingFlightChanges(g));
   return h;
 }
 
@@ -51,6 +60,7 @@ export function restoreState(g: GameState, snap: GameState): void {
   for (const k of Object.keys(gg)) if (!(k in snap)) delete gg[k];
   Object.assign(g, snap);
   flightsReplaced(g);
+  for (const [aircraftId, t] of marksAt.get(snap) ?? []) markFlightsChanged(g, aircraftId, t);
   touchCrew(g);
   touchCrewState(g);
 }

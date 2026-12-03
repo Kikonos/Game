@@ -235,6 +235,37 @@ function unboard(g: GameState, f: Flight, crewId: string): boolean {
   return !f.riders;
 }
 
+/**
+ * v0.27 one booking per departure: a ticket of a duty that leaves on the same airline departure as another of that
+ * duty's tickets (a set member added later, a ticket re-timed or moved onto the set's last duty) joins that booking,
+ * the older one: its crew and cost are added, nothing is bought or refunded (seed 21: set 4 at Copenhagen home on two
+ * bookings of the same flight, three on each). Returns the booking kept.
+ */
+function joinBooking(g: GameState, d: Duty, f: Flight): Flight {
+  if (f.kind !== 'deadhead' || f.charter || f.status !== 'scheduled' || !d.deadheadIds.includes(f.id)) return f;
+  const x = d.deadheadIds.map((id) => g.flights[id]).find((o) => !!o && o !== f && o.kind === 'deadhead' && !o.charter && o.status === 'scheduled'
+    && o.from === f.from && o.to === f.to && o.std === f.std && o.sta === f.sta && o.leaveTrip === f.leaveTrip && o.contractId === f.contractId
+    && new Set([...o.crewIds, ...f.crewIds]).size <= 20);
+  if (!x) return f;
+  const [keep, gone] = x.id < f.id ? [x, f] : [f, x];
+  for (const id of gone.crewIds) if (!keep.crewIds.includes(id)) keep.crewIds.push(id);
+  keep.cost = (keep.cost ?? 0) + (gone.cost ?? 0);
+  const whys = [...(keep.why ?? '').split('; '), ...(gone.why ?? '').split('; ')].filter(Boolean);
+  if (whys.length) keep.why = [...new Set(whys)].join('; ');
+  d.deadheadIds = d.deadheadIds.filter((id) => id !== gone.id);
+  removeFlights(g, [gone.id]);
+  touchCrew(g);
+  return keep;
+}
+
+/** v0.27 joinBooking for each of a duty's tickets. */
+function joinBookings(g: GameState, d: Duty): void {
+  for (const id of [...d.deadheadIds]) {
+    const f = g.flights[id];
+    if (f && d.deadheadIds.includes(id)) joinBooking(g, d, f);
+  }
+}
+
 /** Takes crew off tickets home their new trip makes unnecessary (CrewPlan.drop; a ticket left empty is cancelled). */
 function dropPlanned(g: GameState, crewId: string, ids: string[]): void {
   const ix = crewIx(g);
@@ -524,6 +555,8 @@ function retimeTickets(g: GameState, p: Pairing, d: Duty, moved: Set<string>): v
     leaveAfterTicket(g, f.crewIds, f);
     for (const id of f.crewIds) moved.add(id);
   }
+  // v0.27 two of its tickets now on one departure: one booking.
+  joinBookings(g, d);
   touchCrew(g);
 }
 
@@ -685,8 +718,10 @@ function moveHome(g: GameState, p: Pairing, c: CrewMember, home: TicketLike, out
         d.deadheadIds = d.deadheadIds.filter((x) => x !== fid);
         target.deadheadIds.push(fid);
       }
-      leaveAfterTicket(g, f.crewIds, f);
-      return f.id;
+      // v0.27 onto the departure another booking of the set's already takes: one booking.
+      const kept = joinBooking(g, target, f);
+      leaveAfterTicket(g, kept.crewIds, kept);
+      return kept.id;
     }
   }
   return null;
@@ -1391,7 +1426,8 @@ export function retimeToTimetable(g: GameState): number {
     }
     if (std === null || std === f.std) continue;
     retimeFlight(g, f, std, std + blk);
-    leaveAfterTicket(g, f.crewIds, f);
+    const kept = d ? joinBooking(g, d, f) : f;
+    leaveAfterTicket(g, kept.crewIds, kept);
     n++;
   }
   if (n) touchCrew(g);
@@ -1791,6 +1827,7 @@ function detachDuty(g: GameState, p: Pairing, d: Duty): void {
     }
     const target = f.sta <= d.report ? rest[0] : rest[rest.length - 1];
     target.deadheadIds.push(fid);
+    joinBooking(g, target, f);
   }
   for (const fid of d.flightIds) {
     const f = g.flights[fid];

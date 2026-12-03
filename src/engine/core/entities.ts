@@ -89,6 +89,14 @@ export function markFlightsChanged(g: GameState, aircraftId: string | null, t: M
   if (prev === undefined || t < prev) ch.set(aircraftId, t);
 }
 
+/**
+ * v0.27 a copy of the change marks not yet settled (crew/atomic.ts: a state put back keeps them, or the roster never
+ * hears of legs cancelled before the copy was taken).
+ */
+export function pendingFlightChanges(g: GameState): Map<string, Minute> {
+  return new Map(index(g).changed);
+}
+
 /** Takes and clears the change marks (crew's settle hook: onFlightsChanged per aircraft). */
 export function takeFlightChanges(g: GameState): Map<string, Minute> {
   const ix = index(g);

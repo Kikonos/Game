@@ -13,6 +13,8 @@ import { extendBaseSchedules, relinkPositioning } from './schedule';
 import { dailyRelations, loadRelations, monthlyRelationDrift } from './relations';
 import { dailyPrestige, loadPrestige } from './prestige';
 import { loadFilter } from './filter';
+import { repairLostLegs } from './lostLegs';
+import { dailySummerLift } from './summerLift';
 import { loadRivals, onRivalBid, refreshRivals } from './rivals';
 import { dailyDryLease, dailyFarRoute, dailyRepeats, dailySubIn, dailyWorldTour } from './missions';
 
@@ -42,6 +44,9 @@ function daily(g: GameState) {
   dailyOffers(g);
   dailyContracts(g);
   extendBaseSchedules(g);
+  // v0.27 jobs flagged with lost legs (an older save): back on the plan once an aircraft is free.
+  const flagged = Object.values(g.contracts).filter((k) => k.lostLegs?.length);
+  if (flagged.length) repairLostLegs(g, flagged);
   // v0.8 client levels (hysteresis) and company standing; rivals asking us, dry-lease requests, repeat business.
   dailyRelations(g);
   // v0.16 the prestige ladder: our level-ups (contracts/prestige.ts).
@@ -50,6 +55,8 @@ function daily(g: GameState) {
     dailySubIn(g);
     dailyDryLease(g);
     dailyRepeats(g);
+    // v0.27 a short-notice 'rest of summer' wet lease now and then, late June to July.
+    dailySummerLift(g);
     // v0.12.1 a round-the-world tour now and then, once we fly a widebody with ETOPS 180.
     dailyWorldTour(g);
     // v0.16 a far route (an overseas rotation with a crew change on the way) now and then, once Established.
@@ -134,6 +141,10 @@ export const contractsModule: SimModule = {
     loadBodies(g);
     loadNarrowAsks(g);
     loadStuckOffers(g);
+  },
+  // v0.27 client legs an older save lost come back on the plan, or are flagged on the job (after every module loaded).
+  loaded(g) {
+    repairLostLegs(g);
   },
   /** Keeps empty legs linking commitments after any flight change (delays, swaps, cancellations by other modules). */
   settle(g, full) {

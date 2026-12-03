@@ -180,6 +180,8 @@ export function acceptOffer(g: GameState, offerId: string, aircraftIds: string[]
   // v0.16.1 the event the job is for, before its flights are planned: the planner reads the contract's event permit
   // (s0429: set after generateFlights, the evacuation's positioning into closed Niamey was planned after the reopening).
   if (o.eventId) c.eventId = o.eventId;
+  // v0.27 a 'rest of summer' lease keeps its sun mark and weeks.
+  if (o.summer) c.summer = { ...o.summer };
   signHook?.(g, c, o, ids[0]);
   g.contracts[c.id] = c;
   signCrewExtra(g, c, ids[0], opts.crewExtra);

@@ -2,10 +2,10 @@
 // the joiners, a clean per-role table and one verdict line; Round up opens the hire flow pre-filled with exactly the
 // crew that complete the sets. The People view keeps a one-line summary per family that links here.
 
-import { CalendarClock, Check, GraduationCap, UserPlus } from 'lucide-react';
+import { CalendarClock, Check, GraduationCap, CirclePause, TriangleAlert, UserPlus } from 'lucide-react';
 import type { RatingFamily } from '../../data/acmiTypes';
 import type { GameState } from '../../engine/core/types';
-import { awayOnDryLease, conversionClasses, crewPeakCard, crewPlan, crewUtilisation, deploymentSets, planHoldLine, familyName, peakForecast, peakGroups, peakId, roundTargets, setWords, type FamilyPlan } from '../../engine/crew';
+import { awayOnDryLease, conversionClasses, crewPeakCard, crewPlan, crewUtilisation, deploymentSets, planGauge, planHoldLine, familyName, peakForecast, peakGroups, peakId, roundTargets, setWords, UTIL_TYPICAL, type FamilyPlan, type PlanGauge } from '../../engine/crew';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { fmtDay } from '../../engine/core/time';
 import { ProblemCardView, runAction } from '../components/ProblemCard';
@@ -18,6 +18,8 @@ import { perAircraftText, planSentence, setsWhyLines } from './crewPlanLogic';
 import { lockOf } from '../../engine/scenario';
 import { LockNote } from '../components/Locked';
 import { useClassPlanWarmup } from '../modals/ClassPlanModal';
+import { roleBar } from './crewPlanVisual';
+import { Users } from 'lucide-react';
 
 const ROLE_WORD: Record<string, string> = { CPT: 'Captains', FO: 'First officers', PUR: 'Pursers', CC: 'Cabin crew' };
 /** v0.22 the '?' on the Have column: where crew rated on two fleets are counted (it used to be a bracket on every line). */
@@ -55,10 +57,49 @@ function bookedLine(g: GameState, family: RatingFamily): string | null {
   return `Classes for this type: ${n} ${n === 1 ? 'person' : 'people'} · last one ends ${baseDay(g, Math.max(...ks.map((k) => k.end)) - 1)}`;
 }
 
-function FamilyCard({ p, lock, trainLock, booked, held }: { p: FamilyPlan; lock?: string | null; trainLock?: string | null; booked?: string | null; held?: string | null }) {
+/**
+ * v0.27 (F1) the sets gauge: one track for the sets needed (the tick), complete now (solid) and with the joiners (light),
+ * and the share of it whose crew sit idle (hatched); short keys under it and one status chip (short, hold or complete),
+ * the why behind '?'. Replaces the verdict and hold sentences.
+ */
+function SetsGauge({ p, x, held }: { p: FamilyPlan; x: PlanGauge; held: string | null }) {
+  // (A little room past the larger of need and have, so the need tick shows at the end too.)
+  const max = Math.max(x.need, x.have, 1) * 1.06;
+  const pct = (n: number) => `${(Math.max(0, Math.min(n, max)) / max) * 100}%`;
+  const short = x.have < x.need;
+  const joining = Math.max(0, x.have - x.now);
+  const gap = p.roles.filter((r) => r.balance < 0).map((r) => `${-r.balance} ${r.role}`).join(' · ');
+  const spare = x.have - x.need;
+  return (
+    <div className="cp-gauge">
+      <div className="cp-g-track" role="img" aria-label={`${x.need} sets needed, ${x.now} complete now${joining ? `, ${x.have} with joiners` : ''}, ${x.idle} of ${x.atWork} crew idle`}>
+        <span className="cp-g-join" style={{ width: pct(x.have) }} />
+        <span className="cp-g-now" style={{ width: pct(x.now) }} />
+        {x.idleSets > 0 && <span className="cp-g-idle" style={{ left: pct(x.now - x.idleSets), width: pct(x.idleSets) }} />}
+        <span className={`cp-g-need ${short ? 'short' : ''}`} style={{ left: `calc(${pct(x.need)} - 1px)` }} />
+      </div>
+      <div className="cp-g-keys">
+        <span className="cp-g-key"><i className="k-need" />Need <b className="num">{x.need}</b><span className="tiny muted">{perAircraftText(p.setsNeeded, p.aircraft, p.setsPerAircraft)}/ac</span></span>
+        <span className="cp-g-key"><i className="k-have" />Have <b className={`num ${x.now < x.need ? 'warn' : ''}`}>{x.now}</b>{joining > 0 && <span className="tiny muted">+{joining} joining</span>}</span>
+        <span className="cp-g-key"><i className="k-idle" />Idle <b className={`num ${x.atWork && x.idle / x.atWork > 0.25 ? 'warn' : ''}`}>{x.idle}</b><span className="tiny muted">of {x.atWork}</span></span>
+        {held ? (
+          <span className="cp-g-chip hold"><CirclePause className="sc-ico-s" /> Hold <Help title="No need to hire yet">
+            <p>{held.replace(/^No need to hire yet: (.)/, (_, x: string) => x.toUpperCase())}</p>
+            <p>Idle: under {UTIL_TYPICAL.idle28} h flown in 28 days. Crew with nothing on the roster for 28 days fill the gap first.</p>
+          </Help></span>
+        ) : short ? (
+          <span className="cp-g-chip short"><TriangleAlert className="sc-ico-s" /> {gap || `Short ${x.need - x.have}`}</span>
+        ) : (
+          <span className="cp-g-chip ok"><Check className="sc-ico-s" /> {spare > 0 ? `+${spare} spare` : 'Complete'}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FamilyCard({ p, lock, trainLock, booked, held, gauge }: { p: FamilyPlan; lock?: string | null; trainLock?: string | null; booked?: string | null; held?: string | null; gauge: PlanGauge }) {
   const t = roundTargets(p);
   const short = p.setsComplete < p.setsNeeded;
-  const pct = (n: number) => `${Math.min(100, (n / Math.max(1, p.setsNeeded)) * 100)}%`;
   return (
     <div className={`card cp-card ${short ? 'short' : ''}`}>
       <div className="row between gap-8 cp-head">
@@ -68,51 +109,50 @@ function FamilyCard({ p, lock, trainLock, booked, held }: { p: FamilyPlan; lock?
         </span>
         <span className="small muted">{p.types.map((x) => `${x.short} ×${x.aircraft}`).join(' · ')}</span>
       </div>
-      <div className="cp-sets">
-        <div className="cp-num"><span className="tiny dim">Sets needed</span><b className="num">{p.setsNeeded}</b><span className="tiny muted">{perAircraftText(p.setsNeeded, p.aircraft, p.setsPerAircraft)} per aircraft</span></div>
-        <div className="cp-num"><span className="tiny dim">Complete now</span><b className={`num ${p.setsNow < p.setsNeeded ? 'warn' : ''}`}>{p.setsNow}</b><span className="tiny muted">working today</span></div>
-        <div className="cp-num"><span className="tiny dim">With joiners</span><b className={`num ${short ? 'warn' : 'good'}`}>{p.setsComplete}</b><span className="tiny muted">{p.limiting ? `limited by ${ROLE_WORD[p.limiting].toLowerCase()}` : 'all roles covered'}</span></div>
-        <div className="cp-bar" aria-hidden>
-          <span className="cp-bar-now" style={{ width: pct(p.setsNow) }} />
-          <span className="cp-bar-join" style={{ width: pct(p.setsComplete) }} />
-        </div>
-      </div>
-      <div className={`small cp-verdict ${short ? 'warn' : 'good'}`}>{p.verdict}</div>
-      {/* v0.25 r2 short on paper while the crew fly little: the crew desk's hold, as Utilisation shows it. */}
-      {held && <div className="tiny muted cp-held">{held}</div>}
+      <SetsGauge p={p} x={gauge} held={held ?? null} />
+      {p.limiting && <div className="tiny muted">Limited by {ROLE_WORD[p.limiting].toLowerCase()}</div>}
       <div className="tiny muted">
         <Term id="crewSet">One set</Term>: {p.types.map((x) => `${p.types.length > 1 ? `${x.short} ` : ''}${setWords(x.set)}`).join(' · ')}{p.augmented ? ' · plus a third pilot (FO) or a second CPT + FO for the long days flown with 3 or 4 pilots' : ''}
       </div>
-      <table className="cp-table">
-        <thead>
-          <tr><th>Role</th><th>Have{(p.alsoRated.length > 0 || p.backupFrom.length > 0) && <> <Help title="Crew rated on two fleets">{DUAL_NOTE}</Help></>}</th><th>Needed</th><th>Joining</th><th>Off now</th><th>Short / over</th></tr>
-        </thead>
-        <tbody>
-          {p.roles.map((r) => (
-            <tr key={r.role}>
-              <td><b>{r.role}</b> <span className="tiny muted">{ROLE_WORD[r.role]}</span></td>
-              <td className="num">{r.have}{r.shared ? <span className="tiny muted cp-shared">{r.shared} shared</span> : null}</td>
-              <td className="num">{r.need}</td>
-              <td className="num">{r.joining || '–'}{r.inClass ? <span className="tiny muted cp-shared">{r.inClass} in class</span> : null}</td>
-              <td className="num">{r.away || '–'}</td>
-              <td className={`num ${r.balance < 0 ? 'warn' : r.balance > 0 ? 'muted' : 'good'}`}>
-                {r.balance < 0 ? `short ${-r.balance}` : r.balance > 0 ? `+${r.balance}` : 'exact'}
-                {r.covered > 0 && <span className="tiny muted cp-covered">{coverWords(r)}</span>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {p.alsoRated.map((b) => b.spill ? (
-        <div key={`as${b.family}`} className="tiny muted cp-backup">{backupWho(b)} hired for the {b.label} also rated here · counted here</div>
-      ) : (
-        <div key={`a${b.family}`} className="tiny muted cp-backup">{backupWho(b)} also rated on the {b.label} · counted here</div>
-      ))}
-      {p.backupFrom.map((b) => b.spill ? (
-        <div key={`fs${b.family}`} className="tiny muted cp-backup">{backupWho(b)} hired here also rated on the {b.label} · counted in the {b.label}</div>
-      ) : (
-        <div key={`f${b.family}`} className="tiny muted cp-backup">{backupWho(b)} from the {b.label} also rated here · counted in the {b.label}</div>
-      ))}
+      {/* v0.27 (visuals over text) one bar a role: working, away (hatched) and joining (light) against the need's tick;
+          the crew shared with other fleets behind one chip's '?'. */}
+      <div className="v27-roles" role="list">
+        {p.roles.map((r) => {
+          const bar = roleBar(r);
+          const why = [`${r.have} on the books, ${r.need} needed`, r.joining ? `${r.joining} joining${r.inClass ? ` (${r.inClass} in class)` : ''}` : '', r.away ? `${r.away} off now` : '', r.shared ? `${r.shared} shared with another fleet` : ''].filter(Boolean).join(', ');
+          return (
+            <div key={r.role} className="v27-role" role="listitem" aria-label={`${ROLE_WORD[r.role]}: ${why}`}>
+              <span className="v27-role-n"><b>{r.role}</b><span className="tiny muted">{ROLE_WORD[r.role]}</span></span>
+              <span className="v27-role-t" title={why}>
+                <span className="v27-role-w" style={{ width: `${bar.work}%` }} />
+                <span className="v27-role-a" style={{ width: `${bar.away}%` }} />
+                <span className="v27-role-j" style={{ width: `${bar.joining}%` }} />
+                <span className="v27-role-need" style={{ left: `${bar.need}%` }} />
+              </span>
+              <span className="v27-role-v num">{r.have}<span className="dim">/{r.need}</span></span>
+              <span className={`v27-role-b num ${r.balance < 0 ? 'short' : r.balance > 0 ? 'over' : 'exact'}`}>
+                {r.balance < 0 ? `−${-r.balance}` : r.balance > 0 ? `+${r.balance}` : '='}
+              </span>
+              {(r.joining > 0 || r.away > 0 || r.covered > 0) && (
+                <span className="v27-role-x tiny muted">
+                  {r.joining > 0 && <span><i className="k-j" />{r.joining} joining{r.inClass ? ` · ${r.inClass} in class` : ''}</span>}
+                  {r.away > 0 && <span><i className="k-a" />{r.away} off</span>}
+                  {r.covered > 0 && <span>{coverWords(r).trim()}</span>}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {(p.alsoRated.length > 0 || p.backupFrom.length > 0) && (
+        <span className="v27-chip v27-shared"><Users aria-hidden />Shared with {[...new Set([...p.alsoRated, ...p.backupFrom].map((b) => b.label))].join(', ')}
+          <Help title="Crew rated on two fleets">
+            {p.alsoRated.map((b) => <p key={`a${b.family}`}>{b.spill ? `${backupWho(b)} hired for the ${b.label} also rated here: counted here.` : `${backupWho(b)} also rated on the ${b.label}: counted here.`}</p>)}
+            {p.backupFrom.map((b) => <p key={`f${b.family}`}>{b.spill ? `${backupWho(b)} hired here also rated on the ${b.label}: counted in the ${b.label}.` : `${backupWho(b)} from the ${b.label} also rated here: counted in the ${b.label}.`}</p>)}
+            <p>{DUAL_NOTE}</p>
+          </Help>
+        </span>
+      )}
       {booked && <div className="tiny muted cp-backup">{booked}</div>}
       {p.clientCabin > 0 && <div className="tiny muted"><Term id="dampLease">Mixed crew</Term>: clients' crew fly about {p.clientCabin} cabin {p.clientCabin === 1 ? 'place' : 'places'}</div>}
       {p.dryLeased > 0 && <div className="tiny muted">Dry lease out: {p.dryLeased} more {p.dryLeased === 1 ? 'aircraft is' : 'aircraft are'} away with the lessee's crews; no sets until {p.dryLeased === 1 ? 'it comes' : 'they come'} back.</div>}
@@ -181,7 +221,8 @@ export function PeakHeadsUp({ g }: { g: GameState }) {
 export function CrewPlanView({ g }: { g: GameState }) {
   const plans = crewPlan(g);
   const idle = idleTypes(g, plans);
-  const u = plans.some((p) => p.setsComplete < p.setsNeeded) ? crewUtilisation(g) : null;
+  // v0.27 every card's gauge reads the idle crew (Utilisation's under-15-h count).
+  const u = crewUtilisation(g);
   // v0.23.1 the planner for the card most likely opened, worked out in idle time (Plan classes then opens at once).
   useClassPlanWarmup(g, plans.map((p) => p.family), !!lockOf(g, 'training'));
   return (
@@ -189,7 +230,7 @@ export function CrewPlanView({ g }: { g: GameState }) {
       <PeakHeadsUp g={g} />
       {!plans.length && <div className="small muted">No aircraft in the fleet yet.</div>}
       <div className="cp-grid">
-        {plans.map((p) => <FamilyCard key={p.family} p={p} lock={lockOf(g, 'hiring')} trainLock={lockOf(g, 'training')} booked={bookedLine(g, p.family)} held={u && p.setsComplete < p.setsNeeded ? planHoldLine(g, p, u) : null} />)}
+        {plans.map((p) => <FamilyCard key={p.family} p={p} lock={lockOf(g, 'hiring')} trainLock={lockOf(g, 'training')} booked={bookedLine(g, p.family)} held={p.setsComplete < p.setsNeeded ? planHoldLine(g, p, u) : null} gauge={planGauge(g, p, u)} />)}
       </div>
       {idle.length > 0 && (
         <div className="small muted cp-idle">

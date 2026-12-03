@@ -940,7 +940,7 @@ export const crewModule: SimModule = {
 // v0.8 mixed-crew contracts (UPDATE-0.8.md §7).
 export { clientCrewOf, clientCrewRows, mixedCrewFlavour, mixedCrewText } from './clientCrew';
 // v0.7.4 crew planning by type family (crew sets) and the round-up hire.
-export { awayOnDryLease, completeSets, crewPlan, familyName, missingFor, roundTargets, roundUpQuote, roundUpRoles, SET_ROLES, SETS_DETACHED, SETS_WHY, setsForStation, setWords, type FamilyPlan, type RoundUpLine, type SetRole, type TypeSet } from './sets';
+export { awayOnDryLease, completeSets, crewPlan, familyName, HOME_FLOOR, homeFloor, missingFor, roundTargets, roundUpQuote, roundUpRoles, SET_ROLES, SETS_DETACHED, SETS_WHY, setsForStation, setWords, type FamilyPlan, type RoundUpLine, type SetRole, type TypeSet } from './sets';
 
-export { crewUtilisation, hireHold, makeRedundant, planHoldLine, offerUnpaidLeave, redundancyQuote, REDUNDANCY, roleWords, severanceMonths, unpaidQuote, UNPAID, UTIL_TYPICAL, type RedundancyQuote, type UnpaidQuote, type UtilGroup, type UtilPerson, type UtilSurplus, type Utilisation } from './utilisation';
+export { crewUtilisation, hireHold, makeRedundant, planGauge, planHoldLine, offerUnpaidLeave, redundancyQuote, REDUNDANCY, roleWords, severanceMonths, unpaidQuote, UNPAID, UTIL_TYPICAL, type PlanGauge, type RedundancyQuote, type UnpaidQuote, type UtilGroup, type UtilPerson, type UtilSurplus, type Utilisation } from './utilisation';
 export { crewMeasures, MEASURE_ROLES, type Measure, type MeasureGroup, type MeasureKind, type MeasurePerson, type Measures } from './measures';

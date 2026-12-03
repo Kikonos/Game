@@ -1,0 +1,24 @@
+/* v0.27 Crew › Planning: the sets gauge (need tick, have now / with joiners, idle share hatched) and its keys. */
+.cp-gauge { display: flex; flex-direction: column; gap: 8px; }
+.cp-g-track { position: relative; height: 14px; border-radius: 7px; background: var(--panel-2); overflow: hidden; }
+.cp-g-track > span { position: absolute; top: 0; bottom: 0; left: 0; transition: width 0.4s ease, left 0.4s ease; }
+.cp-g-join { background: rgba(var(--accent-rgb), 0.25); border-radius: 7px; }
+.cp-g-now { background: rgba(var(--accent-rgb), 0.75); border-radius: 7px; z-index: 1; }
+.cp-g-idle {
+  z-index: 2;
+  background: repeating-linear-gradient(135deg, rgba(var(--warn-rgb), 0.85) 0 3px, rgba(var(--warn-rgb), 0.25) 3px 6px);
+}
+.cp-g-need { z-index: 3; width: 3px; border-radius: 2px; background: var(--text); }
+.cp-g-need.short { background: var(--warn); }
+.cp-g-keys { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; }
+.cp-g-key { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.cp-g-key b { font-size: 18px; line-height: 1; }
+.cp-g-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; align-self: center; }
+.cp-g-key .k-need { width: 3px; border-radius: 2px; background: var(--text); }
+.cp-g-key .k-have { background: rgba(var(--accent-rgb), 0.75); }
+.cp-g-key .k-idle { background: repeating-linear-gradient(135deg, rgba(var(--warn-rgb), 0.85) 0 2px, rgba(var(--warn-rgb), 0.25) 2px 4px); }
+.cp-g-chip { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.cp-g-chip.short { color: var(--warn); background: rgba(var(--warn-rgb), 0.12); }
+.cp-g-chip.hold { color: var(--text-2); background: var(--panel-2); }
+.cp-g-chip.ok { color: var(--good); background: rgba(var(--good-rgb), 0.12); }
+@media (prefers-reduced-motion: reduce) { .cp-g-track > span { transition: none; } }

@@ -367,6 +367,15 @@ export const BAL = {
   // v0.16 balance: tried 10 (seeds 1–5 moved −9…+4 points each way: chaotic divergence, not the floor); kept at 12.
   quietFloor: { days: 12, idleDays: 2, maxOpen: 3 },
   /**
+   * v0.27 'rest of summer' wet leases (contracts/summerLift.ts): airlines short of lift in the peak (a delivery delay,
+   * engine inspections grounding a type, a sold-out programme) wet-lease A320s and 737s for 4–8 weeks at a week or two's
+   * notice (2023–2025: Wizz Air, easyJet, Ryanair, Jet2, TUI, Lufthansa from Avion Express, SmartLynx, Heston, Getjet).
+   * Asked 20 Jun – 31 Jul, starting 7–12 days out, over by 15 Sep; priced as a summer season base (ACMI block-hour rate
+   * with the peak premium). `perYear` at most a summer, one open at a time; `chance` a day with an aircraft idle 4+ weeks
+   * within 2 weeks (a third of it without one).
+   */
+  summerLift: { from: [6, 20] as [number, number], until: [7, 31] as [number, number], endBy: [9, 15] as [number, number], lead: [7, 12] as [number, number], weeks: [4, 8] as [number, number], answerDays: [2, 4] as [number, number], perYear: 3, chance: 0.3 },
+  /**
    * v0.14 market offers (the player: "way less contracts, especially in the beginning"). Ordinary offers a week by
    * standing (Newcomer, Established, Respected) for a fleet of `fleetRef` aircraft; each aircraft more or fewer moves
    * it by `fleetSlope` (clamped to `fleetClamp`). They come only on busy days (director.ts QUIET_MARKET_OFFERS).

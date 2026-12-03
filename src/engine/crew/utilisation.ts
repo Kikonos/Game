@@ -159,7 +159,7 @@ const ROLE_ORDER: Role[] = ['CPT', 'FO', 'PUR', 'CC'];
  * The hold on hiring (the crew desk's round-up and its peak hires): crew of this family and rank at work flew under
  * UTIL_TYPICAL.hold28 hours on average in 28 days, with some idle. Returns why (plain), or null to hire. Pure.
  */
-export function hireHold(g: GameState, family: RatingFamily, role: Role, u = crewUtilisation(g)): { why: string; idle: number; avg: number } | null {
+export function hireHold(g: GameState, family: RatingFamily, role: Role, u = crewUtilisation(g), short?: number): { why: string; idle: number; avg: number } | null {
   const xs = u.people.filter((p) => p.family === family && p.role === role && !p.away);
   if (xs.length < 4) return null;
   const avg = xs.reduce((s, p) => s + p.d28, 0) / xs.length;
@@ -167,7 +167,10 @@ export function hireHold(g: GameState, family: RatingFamily, role: Role, u = cre
   // hours (a station set in winter, days of positioning and standby) are not spare: the player-like bot ran the A320
   // family 51 cabin crew short with red alarms all winter while the hold said "not flying enough to need more".
   const idle = xs.filter((p) => p.idle && p.free).length;
-  if (avg >= UTIL_TYPICAL.hold28 || idle < 2) return null;
+  // v0.27 (F1) ... and a rank short by no more than its idle crew (nothing on the roster for 28 days, under 15 h) is held
+  // too, whatever the rank flies on average: the hire would only add idle crew.
+  const covered = short !== undefined && short > 0 && idle >= short;
+  if (!covered && (avg >= UTIL_TYPICAL.hold28 || idle < 2)) return null;
   return { why: `${familyName(family)} ${ROLE_WORDS[role][1]} flew ${Math.round(avg)} h on average in the last 28 days; ${idle} flew under ${UTIL_TYPICAL.idle28} h`, idle, avg };
 }
 
@@ -278,13 +281,26 @@ export function setRedundantHook(f: typeof redundantHook): void {
 export function planHoldLine(g: GameState, p: Pick<FamilyPlan, 'family' | 'roles'>, u = crewUtilisation(g)): string | null {
   const short = p.roles.filter((r) => r.balance < 0);
   if (!short.length) return null;
-  const holds = short.map((r) => ({ role: r.role, hold: hireHold(g, p.family, r.role, u) }));
+  const holds = short.map((r) => ({ role: r.role, hold: hireHold(g, p.family, r.role, u, -r.balance) }));
   if (holds.some((x) => !x.hold)) return null;
   const avg = Math.round(holds.reduce((a, x) => a + x.hold!.avg, 0) / holds.length);
   const idle = holds.reduce((a, x) => a + x.hold!.idle, 0);
   const who = holds.map((x) => ROLE_WORDS[x.role][1]);
   const names = who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}` : who[0];
   return `No need to hire yet: ${names} flew ${avg} h on average in 28 days, ${idle} under ${UTIL_TYPICAL.idle28} h.`;
+}
+
+/**
+ * v0.27 (F1) the Planning card's gauge: sets needed, complete now and with the joiners, and the crew of the family at
+ * work who sit idle (under UTIL_TYPICAL.idle28 h in 28 days) as people and as sets' worth (their share of the crew at
+ * work times the sets complete now). `held`: the card's hire is held (planHoldLine). Pure.
+ */
+export interface PlanGauge { need: number; have: number; now: number; idle: number; atWork: number; idleSets: number; held: boolean }
+export function planGauge(g: GameState, p: Pick<FamilyPlan, 'family' | 'roles' | 'setsNeeded' | 'setsComplete' | 'setsNow'>, u = crewUtilisation(g)): PlanGauge {
+  const xs = u.people.filter((x) => x.family === p.family && !x.away);
+  const idle = xs.filter((x) => x.idle).length;
+  const idleSets = xs.length ? Math.min(p.setsNow, Math.round((p.setsNow * idle) / xs.length)) : 0;
+  return { need: p.setsNeeded, have: p.setsComplete, now: p.setsNow, idle, atWork: xs.length, idleSets, held: p.setsComplete < p.setsNeeded && !!planHoldLine(g, p, u) };
 }
 
 /** v0.18.2 the hires of a family the crew desk holds (its round-up), per rank: count, and why. Pure. */
@@ -294,7 +310,7 @@ export function heldHires(g: GameState, family: RatingFamily, u = crewUtilisatio
   const out: { role: Role; n: number; why: string; idle: number }[] = [];
   for (const r of p.roles) {
     if (r.balance >= 0) continue;
-    const hold = hireHold(g, family, r.role, u);
+    const hold = hireHold(g, family, r.role, u, -r.balance);
     if (hold) out.push({ role: r.role, n: -r.balance, why: hold.why, idle: hold.idle });
   }
   return out;
