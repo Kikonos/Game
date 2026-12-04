@@ -1,5 +1,6 @@
 // Approvals (progression gates) and policies (B3). DESIGN.md §5.11. v0.7: the Ladder (UPDATE-0.7.md §F8).
 
+import { leavingSoon } from './leaving';
 import { ACMI_TYPES_LIST, type AcmiType, type RatingFamily } from '../../data/acmiTypes';
 import { BAL } from '../core/balance';
 import { post } from '../core/ledger';
@@ -55,7 +56,7 @@ const heldDays = (g: GameState, id: ApprovalId): number | null => {
 
 /** Aircraft counted for a fleet requirement: on the AOC, or also delivering. */
 const fleetOf = (g: GameState, delivering: boolean): Aircraft[] =>
-  Object.values(g.fleet).filter((a) => a.status !== 'stored' && a.status !== 'leasedOut' && !a.returning && (delivering || a.status !== 'delivering'));
+  Object.values(g.fleet).filter((a) => a.status !== 'stored' && a.status !== 'leasedOut' && !(a.returning && leavingSoon(g, a)) && (delivering || a.status !== 'delivering'));
 
 /**
  * CPT and FO not on notice who hold the family (actually rated, joined); `booked` adds pilots in planned or running

@@ -25,7 +25,7 @@ export interface Hurt {
 }
 
 export type ModalKind = 'crewControl' | 'duty' | 'check' | 'subcharter' | 'hire' | 'offer' | 'refit' | 'lease' | 'decision' | 'sheet' | 'market' | 'aircraft' | 'crew' | 'contract' | /** v0.7.2 */ 'sell' | 'cCheck'
-  | /** v0.8 */ 'client' | 'rival' | 'worldEvent' | 'outlook';
+  | /** v0.8 */ 'client' | 'rival' | 'worldEvent' | 'outlook' | /** v0.27.2 id 'FNC' or 'FNC|B757/767' */ 'airportQual';
 export type TabId = 'map' | 'contracts' | 'schedule' | 'crew' | 'fleet' | 'finance' | 'company' | 'inbox';
 
 export interface ProblemAction {

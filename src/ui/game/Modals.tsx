@@ -1,5 +1,6 @@
 // Global dialogs (menu, saves, settings, confirm) and the in-game modal slot (decisions, game over).
 
+import { AirportQualModal } from '../modals/AirportQualModal';
 import { WelcomeModal } from '../modals/WelcomeModal';
 import { TenderModal } from '../modals/TenderModal';
 import { BookOpenText, ClipboardList, Download, FolderOpen, Home, Keyboard, Lightbulb, Play, PlusCircle, RefreshCw, Save, Settings as SettingsIcon, Sparkles, Trash2, Upload, Volume2 } from 'lucide-react';
@@ -412,6 +413,7 @@ export function GlobalModals() {
     case 'convert': return s.game ? <ConvertModal key={m.crewIds.join()} crewIds={m.crewIds} family={m.family} onBooked={m.onBooked} advice={m.advice} /> : null;
     case 'classes': return s.game ? <ClassesModal /> : null;
     case 'classPlan': return s.game ? <ClassPlanModal family={m.family} group={m.group} crewIds={m.crewIds} onBooked={m.onBooked} /> : null;
+    case 'airportQual': return s.game ? <AirportQualModal code={m.code} family={m.family} crewIds={m.crewIds} back={m.back} /> : null;
     case 'removeRating': return s.game ? <RemoveRatingModal key={m.crewIds.join()} crewIds={m.crewIds} family={m.family} back={m.back} onDone={m.onDone} /> : null;
     case 'acquire': return s.game ? <AcquireModal offerId={m.offerId} /> : null;
     // v0.17 the aircraft market (lane market-ui fills them).

@@ -1,5 +1,6 @@
 // Feasibility and aircraft selection (B1). DESIGN.md §5.1.5. Pure: no RNG, no ids, no writes.
 
+import { returnStart } from '../ops/leaving';
 import { ACMI_TYPES, ACMI_TYPES_LIST, type CabinLayout } from '../../data/acmiTypes';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { BAL } from '../core/balance';
@@ -29,6 +30,7 @@ import { possessive } from './flavor';
 import { productValue, tourBizPct, tripTickets } from './pricing';
 import { v08Lines } from './missionChecks';
 import { dryFeasibility } from '../ops/dryLease';
+import { talkClash } from './talks';
 import { closedAirport, closedUntil } from '../ops/world';
 import { netHooks } from '../core/netHooks';
 import { checkAirportOk } from '../ops/maintenance';
@@ -114,13 +116,7 @@ function homeBy(g: GameState, ac: Aircraft): Minute {
 }
 
 /** v0.7: a booked lease return takes the aircraft from its return ferry's departure (else the check's start). */
-function returnFrom(g: GameState, ac: Aircraft): Minute | null {
-  const r = ac.returning;
-  if (!r) return null;
-  const fs = r.ferryIds.map((id) => g.flights[id]).filter((f) => f && f.status === 'scheduled');
-  if (fs.length) return Math.min(...fs.map((f) => f.std));
-  return g.maintenance[r.maintId]?.start ?? null;
-}
+const returnFrom = (g: GameState, ac: Aircraft): Minute | null => returnStart(g, ac);
 
 function describe(g: GameState, a: Anchor): string {
   if (a.kind === 'maint') {
@@ -561,6 +557,12 @@ export function feasibility(g: GameState, offerId: string, aircraftId: string, o
       add('availability', 'no', `Can't be back for ${describe(g, blocked.blockedNext!)}`, `It would have to be at ${blocked.blockedNext!.from} by ${fmtDateTime(blocked.blockedNext!.std - turn)} UTC.`);
     } else if (routeRots.size) add('availability', 'warn', `${routeRots.size === 1 ? 'One of your scheduled rotations is' : `${routeRots.size} of your scheduled rotations are`} on it: swap, sub-charter, move or cancel`, 'Signing applies your choice for each (or the cheapest).');
     else add('availability', 'ok', `Free ${fmtDayRange(firstDep, lastArr)}`);
+  }
+  // v0.27.2 (bmx875499i5t9) held in a live negotiation for another job over these dates.
+  const talk = talkClash(g, ac.id, o, firstDep);
+  if (talk) {
+    availNo = true;
+    add('availability', 'no', `In talks: ${talk.title} (${fmtDayRange(talk.from, talk.to)})`, `${ac.reg} is in our proposal for that job. Decline that offer to free it.`);
   }
 
   // 10. Positioning in and out.

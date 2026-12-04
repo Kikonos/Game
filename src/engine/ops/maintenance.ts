@@ -1,5 +1,6 @@
 // Maintenance planning, checks and AOG (B3). DESIGN.md §5.6.
 
+import { leavesBy } from './leaving';
 import { v09Stats } from '../crew/dayPlan';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { BAL } from '../core/balance';
@@ -234,8 +235,10 @@ export function cDueBeforeReturn(g: GameState, ac: Aircraft): boolean {
  * v0.17.2 `kind` 'C': a lease return whose C-check falls due before the return check takes one (CheckModal weighs it
  * against flying on to the return and parking it).
  */
-export function disposalWhy(g: GameState, ac: Aircraft, kind?: 'C'): string | null {
+export function disposalWhy(g: GameState, ac: Aircraft, kind?: 'C', until?: Minute): string | null {
   if (ac.sale) return `Sold to ${ac.sale.buyer}: hands over ${fmtDay(ac.sale.closes)}`;
+  // v0.27.2 work done well before a lease return booked for later (a refit ending 30 days or more before it).
+  if (ac.returning && until !== undefined && !leavesBy(g, ac, until + 30 * DAY)) return null;
   if (ac.returning) {
     if (kind === 'C' && cDueBeforeReturn(g, ac)) return null;
     const m = g.maintenance[ac.returning.maintId];
@@ -264,14 +267,14 @@ export function scheduleCheck(
   if (kind !== 'A' && kind !== 'C' && !pt) return { ok: false, error: 'Only A- and C-checks can be booked' };
   if (ac.status === 'delivering' || ac.status === 'stored' || ac.status === 'leasedOut') return { ok: false, error: `${ac.reg} is not on the AOC` };
   // v0.7.2 no C-check or refit on an aircraft that is leaving (the sale price already allows for the check).
-  const leaving = (kind === 'C' || kind === 'refit') && !opts.auto && !opts.forced ? disposalWhy(g, ac, kind === 'C' ? 'C' : undefined) : null;
+  const leaving = (kind === 'C' || kind === 'refit') && !opts.auto && !opts.forced ? disposalWhy(g, ac, kind === 'C' ? 'C' : undefined, kind === 'refit' && opts.refit ? Math.max(start, g.now) + opts.refit.days * DAY : undefined) : null;
   if (leaving) return { ok: false, error: leaving };
   // v0.19.2 (player's CS-TCS) no paint shop once the aircraft has gone (a return check started or a sale handed over),
   // and no client strip for one going back to its lessor: its return check strips it and paints it white.
   if (kind === 'paint' && opts.paint && (ac.returning || ac.sale)) {
     const rm = ac.returning ? g.maintenance[ac.returning.maintId] : undefined;
     const exit = rm ? rm.start : ac.sale ? ac.sale.closes : Infinity;
-    if (ac.returning && opts.paint.phase === 'out') return { ok: false, error: `${ac.reg} goes back to the lessor: the return check repaints it` };
+    if (ac.returning && opts.paint.phase === 'out' && leavesBy(g, ac, Math.max(start, g.now) + 60 * DAY)) return { ok: false, error: `${ac.reg} goes back to the lessor: the return check repaints it` };
     if (Math.max(start, g.now) + opts.paint.days * DAY > exit) return { ok: false, error: `${ac.reg} leaves the fleet ${fmtDay(exit)}` };
   }
   if (!AIRPORT_BY_CODE[at]) return { ok: false, error: 'Unknown airport' };

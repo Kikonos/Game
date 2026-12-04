@@ -384,7 +384,9 @@ function planOne(g: GameState, c: CrewMember, p: Pairing, base: Seg[], existing:
       }
       if (f.crewIds.includes(c.id) || aboard(f, c.id)) flew = true;
     }
-    if (next && !flew) {
+    // v0.27.2 (4 Dec 2028 Chevron export, VJ2001/VJ2041/SY2041): never a set's reserve, who stands by at the tour's
+    // station and only joins when called ("At SGN, not KUL" made the whole trip illegal at its second leg).
+    if (next && !flew && !reserveSeat(p, c.id)) {
       const w = locAt(c, base, next.std);
       if (w !== next.from) issues.push({ code: 'location', level: 'illegal', text: `At ${w}, not ${next.from}`, dutyId: first.id });
     }

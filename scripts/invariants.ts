@@ -553,7 +553,7 @@ export function createChecker(opts: CheckerOpts = {}) {
         if (!a && b.from !== h.loc0 && b.atd > h.t0) err('teleport', b.atd, `${h.name}: was at ${h.loc0} ${fmtDateTime(h.t0)}, first leg ${b.no} left ${b.from}`);
         if (a && b.atd < a.ata) err('crew-twice', b.atd, `${h.name}: ${b.no} left ${fmtDateTime(b.atd)} before ${a.no} landed ${fmtDateTime(a.ata)}`);
         // Unavailable windows.
-        for (const bl of h.blocks.values()) if (b.atd >= bl.from && b.atd < bl.to && bl.why !== 'joining' && !(bl.why === 'sick' && b.kind === 'deadhead') && !((bl.why === 'sick' || bl.why === 'leave') && b.to === h.base && (b.kind === 'deadhead' || b.riders.includes(h.id))) && !(bl.why === 'leave' && b.leaveTrip)) err('blocked', b.atd, `${h.name} flew ${b.no} ${fmtDateTime(b.atd)} while ${bl.why} (${fmtDateTime(bl.from)}–${fmtDateTime(bl.to)})`);
+        for (const bl of h.blocks.values()) if (b.atd >= bl.from && b.atd < bl.to && bl.why !== 'joining' && !(bl.why === 'sick' && b.kind === 'deadhead') && !((bl.why === 'sick' || bl.why === 'leave' || bl.why === 'training') && b.to === h.base && (b.kind === 'deadhead' || b.riders.includes(h.id))) && !(bl.why === 'leave' && b.leaveTrip)) err('blocked', b.atd, `${h.name} flew ${b.no} ${fmtDateTime(b.atd)} while ${bl.why} (${fmtDateTime(bl.from)}–${fmtDateTime(bl.to)})`);
         if (b.unqualified?.includes(h.id)) err('rating', b.atd, `${h.name} commanded ${b.no} ${b.from}–${b.to} without the Category C airport qualification`);
         if (b.unrated?.includes(h.id)) {
           const typeId = typeOfAc.get(b.aircraftId ?? '') ?? 'a320ceo';

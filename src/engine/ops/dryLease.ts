@@ -3,6 +3,7 @@
 // rent is invoiced monthly in advance and reserves monthly in arrears on the hours flown (leaseIncome); at the end
 // our pilots fetch it, a return inspection follows (damage risk), the deposit comes back. Views are pure.
 
+import { leavesBy, returnStart } from './leaving';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { BAL } from '../core/balance';
 import { addFlight, nextId, ownFlightNo, removeFlights, retimeFlight, touchStatus } from '../core/entities';
@@ -196,7 +197,8 @@ export function dryFeasibility(g: GameState, o: ContractOffer, ac: Aircraft, rep
     if (ac.ownership.leaseEnd < o.end + 30 * DAY) add('lease', 'no', `Our own lease ends ${fmtDay(ac.ownership.leaseEnd)}, too soon after the return`);
     else add('lease', 'ok', `Leased in: the lessor consents for ${usd(consentFor(ac))}`);
   } else add('lease', 'ok', 'Owned');
-  if (ac.sale || ac.returning) add('lease', 'no', ac.sale ? `Sold to ${ac.sale.buyer}` : 'Going back to its lessor');
+  // v0.27.2 a lease return booked for after this lease (and its 30 days' margin) does not stop it.
+  if (ac.sale || leavesBy(g, ac, o.end + 30 * DAY)) add('lease', 'no', ac.sale ? `Sold to ${ac.sale.buyer}` : `Going back to its lessor from ${fmtDay(returnStart(g, ac)!)}`);
   const pilots = ratedPilots(g, [t.family]);
   if (pilots.CPT < 1 || pilots.FO < 1) add('crew', 'no', `No ${t.short}-rated pilots to ferry it out and back`);
   else add('crew', 'ok', 'Two of our pilots ferry it out and fetch it back; no crew during the lease');

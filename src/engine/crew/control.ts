@@ -23,7 +23,9 @@ import { latePenalty } from '../ops/latePolicy';
 import { rotationOf, subcharter, subcharterQuote } from '../ops/subcharter';
 import { contractOf, isRevenue, stats, turnOf, usd } from '../ops/util';
 import { closedAirport, closedUntil, closureCause, eventsOf, permitOf, setClosureTicketHook } from '../ops/world';
-import { hurtProse, mkHurt, type GaugeSpec, type ProblemCard, type ReachSpec, hm, limitTone } from '../problems/types';
+import { hurtProse, mkHurt, type GaugeSpec, type ProblemAction, type ProblemCard, type ReachSpec, hm, limitTone } from '../problems/types';
+import { AIRPORT_BY_CODE } from '../../data/airports';
+import { isCatC } from '../../data/catC';
 import { atomic, previewCopy } from './atomic';
 import { crewIssuesFor, openDuties, planCrew, readyAt } from './check';
 import { crewWindows } from './ftl';
@@ -952,6 +954,15 @@ export function restWaitHurt(g: GameState, flightId: string, wait: Minute): Prob
 }
 
 /** The crew-shortage card for a flight whose crew is missing or illegal (null when it is fine). Pure. */
+/** v0.27.2 'Train for Funchal' on a crew card whose reason is a Category C airport (opens the bulk airport training). */
+function catCAction(g: GameState, d: Duty | undefined, why: string): ProblemAction[] {
+  if (!d || !why.includes('Category C airport')) return [];
+  const code = d.flightIds.map((id) => g.flights[id]).flatMap((f) => (f ? [f.from, f.to] : [])).find(isCatC);
+  const p = g.pairings[d.pairingId];
+  const ac = p?.aircraftId ? g.fleet[p.aircraftId] : undefined;
+  return code ? [{ id: 'airportQual', label: `Train for ${AIRPORT_BY_CODE[code]?.city ?? code}`, open: { modal: 'airportQual', id: ac ? `${code}|${typeOf(ac.typeId).family}` : code } }] : [];
+}
+
 export function crewShortCard(g: GameState, flightId: string): ProblemCard | null {
   const x = ctxOf(g, flightId);
   if (!x || (x.cs.level !== 'missing' && x.cs.level !== 'illegal')) return null;
@@ -1164,6 +1175,8 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
       { id: 'crewControl', label: step?.label ?? 'Crew Control', open: { modal: 'crewControl', id: f.id, ...(step ? { fix: step.fix } : {}) }, primary: true },
       ...(hire ? [{ id: 'hire', label: 'Hire', open: { modal: 'hire' as const, id: hire } }] : []),
       ...(d ? [{ id: 'adjustCrew', label: 'Adjust crew', open: { modal: 'duty' as const, id: d.id } }] : []),
+      // v0.27.2 (4 Dec 2028 Chevron export: 7 Funchal alarms) captains short of a Category C airport: train them all.
+      ...catCAction(g, d, why),
       // v0.23.1 a short rest or a day over its limit by at most an hour: the roster may show a later report.
       ...logLaterAction(g, f.id),
       { id: 'schedule', label: 'Schedule', open: { tab: 'schedule', sel: { kind: 'flight', id: f.id } } },

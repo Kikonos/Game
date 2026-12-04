@@ -2,6 +2,7 @@
 // that at a slot-coordinated hub) through the ledger's airport fees, from its second day there. A night stop on a job,
 // and any wait between two legs of the same job, is in the price; a client's base (a deployment) is the client's.
 
+import { leavingSoon } from './leaving';
 import { BAL } from '../core/balance';
 import { flightsOf } from '../core/entities';
 import { post } from '../core/ledger';
@@ -39,7 +40,7 @@ function groundStand(g: GameState, ac: Aircraft): { since: Minute; inJob: boolea
 
 /** The aircraft pays parking where it stands today (on the ground away from home and from a client's base a day or more). */
 export function parksAt(g: GameState, ac: Aircraft): boolean {
-  if (ac.status !== 'available' || ac.flightId || ac.at === g.company.homeBase || ac.returning || ac.sale) return false;
+  if (ac.status !== 'available' || ac.flightId || ac.at === g.company.homeBase || leavingSoon(g, ac)) return false;
   // A delivery waiting for its pilots pays its own parking (delivery.ts).
   if (ac.delivery && !ac.delivery.arrived) return false;
   if (Object.values(g.deployments ?? {}).some((d) => d.base === ac.at && d.start <= g.now && g.now < d.end)) return false;

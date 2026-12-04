@@ -274,6 +274,62 @@ export function qualifyCaptainsFor(g: GameState, code: string, family: RatingFam
   return names.length;
 }
 
+/** v0.27.2 one captain in a bulk airport booking: their simulator day, or why they can't take one now. */
+export interface AirportQualRow {
+  crewId: string;
+  day: Minute | null;
+  why?: string;
+}
+
+/** How far ahead a bulk booking looks for each captain's free simulator day. */
+const BULK_DAYS = 14;
+
+/**
+ * v0.27.2 the player (bmx88nc3j55xw): "An easier way to bulk train captains in category C airports." The captains
+ * rated on `family` (or any type) not yet qualified or booked for `code`, each with the simulator day they would take
+ * (a free day in the next two weeks, catCDay), or why not: away (the simulator is at home), joining, no free day. Pure.
+ */
+export function airportQualPlan(g: GameState, code: string, family?: RatingFamily): AirportQualRow[] {
+  if (!isCatC(code)) return [];
+  const booked = (c: CrewMember) => g.training.some((t) => t.crewId === c.id && t.kind === 'airport' && t.airport === code);
+  return Object.values(g.crew)
+    .filter((c) => c.role === 'CPT' && !c.notice && (!family || c.ratings.includes(family)) && !airportQualified(c, code) && !booked(c))
+    .sort((a, b) => a.last.localeCompare(b.last) || (a.id < b.id ? -1 : 1))
+    .map((c): AirportQualRow => {
+      if (c.status === 'joining') return { crewId: c.id, day: null, why: 'still joining' };
+      if (c.loc !== c.base) return { crewId: c.id, day: null, why: `away in ${AIRPORT_BY_CODE[c.loc]?.city ?? c.loc}: book once home` };
+      const day = catCDay(g, c, dayStart(g.now) + (BULK_DAYS + 1) * DAY);
+      return day === null ? { crewId: c.id, day: null, why: 'no free day in the next two weeks' } : { crewId: c.id, day };
+    });
+}
+
+/** v0.27.2 books the airport qualification for these captains, each on their day (airportQualPlan); one Inbox note. */
+export function bookAirportQuals(g: GameState, code: string, crewIds: string[]): ActionResult {
+  const lk = lockOf(g, 'training');
+  if (lk) return { ok: false, error: lk };
+  const want = new Set(crewIds);
+  const rows = airportQualPlan(g, code).filter((r) => want.has(r.crewId) && r.day !== null);
+  if (!rows.length) return { ok: false, error: 'Nobody to book' };
+  if (g.company.cash < rows.length * CAT_C_QUAL.cost) return { ok: false, error: `Not enough cash: ${usd(rows.length * CAT_C_QUAL.cost)} needed` };
+  const names: string[] = [];
+  const days: Minute[] = [];
+  for (const r of rows) {
+    const c = g.crew[r.crewId];
+    if (!trainCrew(g, c.id, 'airport', c.ratings[0] ?? 'A320', code, r.day!).ok) continue;
+    names.push(crewName(c));
+    days.push(g.training[g.training.length - 1].start);
+  }
+  if (!names.length) return { ok: false, error: 'Nobody could be booked' };
+  const when = days.every((d) => d === days[0]) ? `on ${fmtDate(days[0])}` : `between ${fmtDate(Math.min(...days))} and ${fmtDate(Math.max(...days))}`;
+  const cost = names.length * CAT_C_QUAL.cost;
+  pushMessage(g, {
+    tone: 'info', cat: 'crew', title: `${catCCity(code)} qualification booked: ${names.length} captain${names.length > 1 ? 's' : ''}`,
+    body: `A briefing and a simulator day each, ${when}: ${names.join(', ')}. ${usd(cost)} charged.`,
+    ref: { kind: 'crew', id: rows[0].crewId },
+  });
+  return { ok: true, msg: `${names.length} captain${names.length > 1 ? 's' : ''} booked for ${catCCity(code)}, ${usd(cost)}` };
+}
+
 export interface RoleCapacity {
   /** Crew-days the programme needs vs free crew-days left after existing pairings, in the window. */
   need: number;

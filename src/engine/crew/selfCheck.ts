@@ -27,6 +27,8 @@ const H = 60;
 const MARGIN = 15;
 /** Where crew are is judged only this close to the report (tickets are bought nearer the day). */
 const PLACE_H = 12 * H;
+/** Below this a gap between two pieces of work is no rest (ORO.FTL.235: 10 h away from base, 12 h at home). */
+const MIN_REST = 10 * H;
 
 export type AlarmKind = 'short' | 'hours' | 'early' | 'takenOff' | 'rest';
 
@@ -186,7 +188,14 @@ export function judgePerson(g: GameState, c: CrewMember, d: Duty, p: Pairing): P
   if (prev && prevAny === prev) {
     const atHome = me.dep === c.base;
     const tz = Math.abs(offsetAt(c.base, me.start) - offsetAt(me.dep, me.start)) / 60;
-    values.rest = [first - prev.end, restNeed(prev.end - prev.start, atHome, prev.aug, tz, prev.ext)];
+    // v0.27.2 (4 Dec 2028 Chevron export, V73042): the duty before runs back over any work less than a rest apart (a
+    // positioning ticket at 10:00, then sectors from 16:43: one 13:38 duty, not 5:55), as the planner reads it.
+    let start0 = prev.start;
+    for (const x of work.filter((w) => w.end <= prev.start + 1 && w.kind !== 'standby' && w.kind !== 'leave' && !w.own).sort((a, b) => b.end - a.end)) {
+      if (start0 - x.end >= MIN_REST) break;
+      start0 = Math.min(start0, x.start);
+    }
+    values.rest = [first - prev.end, restNeed(prev.end - start0, atHome, prev.aug, tz, prev.ext)];
   }
   // The day's length against Table 2 at the departure's local report time (augmented: the cap of the class 1 table).
   // The stricter of the departure's and the home base's clock (a crew not yet acclimatised reads the home clock); a

@@ -256,6 +256,10 @@ export function actionTarget(g: GameState, a: ProblemAction): ActionTarget {
     // v0.7.2: 'Plan at Sofia' (a C-check card) opens the hub list.
     case 'check': return { modal: /^Plan at /.test(a.label) ? { kind: 'check', aircraftId: id, checkKind: 'C' } : { kind: 'check', aircraftId: id } };
     case 'cCheck': return { modal: { kind: 'check', aircraftId: id, checkKind: 'C' } };
+    case 'airportQual': {
+      const [code, family] = id.split('|');
+      return { modal: { kind: 'airportQual', code, ...(family ? { family: family as RatingFamily } : {}) } };
+    }
     case 'sell': return { modal: { kind: 'sell', aircraftId: id } };
     case 'subcharter': {
       const f = g.flights[id];

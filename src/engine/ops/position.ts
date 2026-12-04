@@ -11,6 +11,7 @@
 //
 // Not re-exported from ops/index: it settles the copy through sim.ts, which imports the ops module.
 
+import { leavingSoon } from './leaving';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { addFlight, flightsOf, flightsRev, liveFlightsOf, ownFlightNo, removeFlights, touchFlights } from '../core/entities';
 import { distanceNm } from '../core/geo';
@@ -136,7 +137,8 @@ function planOf(g: GameState, aircraftId: string, to: string, opts: PositionOpts
   if (!AIRPORT_BY_CODE[to]) return 'Unknown airport';
   if (ac.status === 'delivering') return `${ac.reg} is not delivered yet`;
   if (ac.status === 'stored' || ac.status === 'leasedOut') return `${ac.reg} is not flying for us now`;
-  if (ac.returning || ac.sale) return `${ac.reg} is leaving the fleet`;
+  // v0.27.2 a lease return booked for later does not stop a positioning flight now.
+  if (ac.sale || leavingSoon(g, ac)) return `${ac.reg} is leaving the fleet`;
   if (ac.delivery && ac.delivery.arrived === undefined) return `${ac.reg} is still on its delivery`;
   if (isGrounded(g, ac)) return `${ac.reg} is grounded: a check is overdue`;
   const idle = idleAt(g, ac, opts.from);

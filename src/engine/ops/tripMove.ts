@@ -7,6 +7,7 @@
 //
 // Not re-exported from ops/index: it settles the copy through sim.ts, which imports the ops module.
 
+import { returnStart } from './leaving';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { BAL } from '../core/balance';
 import { flightsOf, flightsRev, reassignFlights, retimeFlight, touchFlights } from '../core/entities';
@@ -260,7 +261,9 @@ function planMove(g: GameState, flightId: string, targetId: string): Plan | { er
   if (tgt.status === 'stored') reasons.push(`${tgt.reg} is in storage`);
   if (tgt.status === 'leasedOut') reasons.push(`${tgt.reg} is leased out to another operator`);
   if (tgt.sale) reasons.push(`${tgt.reg} is sold: it goes to ${tgt.sale.buyer} on ${fmtDay(tgt.sale.closes)}`);
-  if (tgt.returning) reasons.push(`${tgt.reg} is going back to its lessor`);
+  // v0.27.2 (bmx87gq95dtji) only when the return starts before the trip is over (CS-TTA's was a year away).
+  const back = returnStart(g, tgt);
+  if (back !== null && back < trip.end + DAY) reasons.push(`${tgt.reg} goes back to its lessor from ${fmtDay(back)}`);
   if (tgt.status === 'delivering' && tgt.deliveredAt > trip.start) reasons.push(`${tgt.reg} isn't delivered until ${fmtDay(tgt.deliveredAt)}`);
   if (tgt.ownership.kind === 'dryLeaseIn' && tgt.ownership.leaseEnd < trip.end + DAY) reasons.push(`${tgt.reg}'s lease ends ${fmtDay(tgt.ownership.leaseEnd)}`);
   if (isGrounded(g, tgt)) reasons.push(`${tgt.reg} is grounded: a check is overdue`);

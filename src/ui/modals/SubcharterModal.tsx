@@ -21,8 +21,6 @@ import { lockOf } from '../../engine/scenario';
 import { LockNote } from '../components/Locked';
 import { freeUpVerdict } from '../../engine/contracts/freeUp';
 
-const MAX_DAYS = 14;
-
 /** Legs grouped by UTC day of departure. */
 function legsByDay(legs: Flight[]): { day: number; legs: Flight[] }[] {
   const m = new Map<number, Flight[]>();
@@ -31,6 +29,23 @@ function legsByDay(legs: Flight[]): { day: number; legs: Flight[] }[] {
     m.set(d, [...(m.get(d) ?? []), f]);
   }
   return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([day, l]) => ({ day, legs: l }));
+}
+
+/**
+ * v0.27.2 the player (bmx87mbgslacs): "The pick days option to sublease is not showing the later days which
+ * coincidently is the ones I want to sublease" (the list stopped at 14 days; Jeddah had 28 left). Every day, by week
+ * (Monday first), so a whole week is one switch. Pure.
+ */
+export function daysByWeek<T extends { day: number }>(days: T[]): { week: number; days: T[] }[] {
+  const out: { week: number; days: T[] }[] = [];
+  for (const d of days) {
+    // Day 0 (the game's EPOCH, 1 Jan 2000) was a Saturday: Monday is 2 days on.
+    const week = d.day - ((d.day + 5) % 7);
+    const last = out[out.length - 1];
+    if (last && last.week === week) last.days.push(d);
+    else out.push({ week, days: [d] });
+  }
+  return out;
 }
 
 /** v0.8 quality 0–1 as three dots (a Prestige operator embarrasses us least with the client). */
@@ -47,7 +62,7 @@ function Quotes({ quotes, pick, onPick }: { quotes: SubcharterQuote[]; pick: str
         <button key={q.rivalId} className={`v8-quote ${pick === q.rivalId ? 'on' : ''}`} disabled={!q.available} onClick={() => onPick(q.rivalId)} aria-pressed={pick === q.rivalId}>
           <span className="col grow" style={{ minWidth: 0 }}>
             <span className="row gap-8"><b className="ellipsis">{q.rivalName}</b><Quality q={q.quality} /></span>
-            <span className="small muted ellipsis">{q.available ? `${STYLE_NAME[q.style]} · ${q.hit.text}` : q.why ?? 'No aircraft free'}</span>
+            <span className="small muted ellipsis">{q.available ? (q.hit.text ? `${STYLE_NAME[q.style]} · ${q.hit.text}` : STYLE_NAME[q.style]) : q.why ?? 'No aircraft free'}</span>
           </span>
           <b className="num nowrap">{q.available ? money(q.cost) : '—'}</b>
         </button>
@@ -65,7 +80,7 @@ export function SubcharterModal({ contractId, flightId, rivalId, flightIds, back
   const rev = flightsRev(g);
   const all = useMemo(() => subcharterable(g, contractId), [g, contractId, rev, g.now]); // eslint-disable-line react-hooks/exhaustive-deps
   const base = c?.pattern.kind === 'base';
-  const days = useMemo(() => legsByDay(all).filter((d) => d.legs.some((x) => x.kind === 'revenue' || x.kind === 'techstop')).slice(0, MAX_DAYS), [all]);
+  const days = useMemo(() => legsByDay(all).filter((d) => d.legs.some((x) => x.kind === 'revenue' || x.kind === 'techstop')), [all]);
   const f = flightId ? g.flights[flightId] : undefined;
   const rot = useMemo(() => (f && f.status === 'scheduled' ? rotationOf(g, f.id) : []), [g, f, rev]); // eslint-disable-line react-hooks/exhaustive-deps
   // v0.12 the given trips' legs that can still be handed over (6 h or more before departure).
@@ -90,10 +105,12 @@ export function SubcharterModal({ contractId, flightId, rivalId, flightIds, back
     const r = store.act((gg) => subcharter(gg, q.flightIds, q.cost, q.rivalId));
     if (r.ok) close();
   };
-  const toggle = (d: number, on: boolean) => {
+  const toggle = (ds: number[], on: boolean) => {
     const s = new Set(picked);
-    if (on) s.add(d);
-    else s.delete(d);
+    for (const d of ds) {
+      if (on) s.add(d);
+      else s.delete(d);
+    }
     setPicked(s);
   };
   return (
@@ -131,12 +148,24 @@ export function SubcharterModal({ contractId, flightId, rivalId, flightIds, back
         {mode === 'days' && (
           <div className="col sc-subdays">
             {!days.length && <div className="small muted">No legs left that can still be handed over (at least 6 h before departure).</div>}
-            {days.map((d) => (
-              <div key={d.day} className="set-row sc-policy">
-                <div><b>{fmtDay(d.day * DAY)}</b><div className="small muted">{d.legs.length} leg{d.legs.length > 1 ? 's' : ''} · {d.legs.map((x) => x.to).filter((x, i, a) => a.indexOf(x) === i).slice(0, 4).join(', ')}</div></div>
-                <Toggle on={picked.has(d.day)} onChange={(v) => toggle(d.day, v)} label={fmtDay(d.day * DAY)} />
-              </div>
-            ))}
+            {daysByWeek(days).map((w) => {
+              const ids = w.days.map((d) => d.day);
+              const on = ids.filter((d) => picked.has(d)).length;
+              return (
+                <div key={w.week} className="col sc-subweek">
+                  <div className="set-row sc-policy sc-weekhead">
+                    <div><b>Week of {fmtDay(w.week * DAY)}</b><div className="small muted">{on ? `${on} of ${ids.length} days` : `${ids.length} day${ids.length > 1 ? 's' : ''}`}</div></div>
+                    <Toggle on={on === ids.length} onChange={(v) => toggle(ids, v)} label={`Week of ${fmtDay(w.week * DAY)}`} />
+                  </div>
+                  {w.days.map((d) => (
+                    <div key={d.day} className="set-row sc-policy">
+                      <div><b>{fmtDay(d.day * DAY)}</b><div className="small muted">{d.legs.length} leg{d.legs.length > 1 ? 's' : ''} · {d.legs.map((x) => x.to).filter((x, i, a) => a.indexOf(x) === i).slice(0, 4).join(', ')}</div></div>
+                      <Toggle on={picked.has(d.day)} onChange={(v) => toggle([d.day], v)} label={fmtDay(d.day * DAY)} />
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
           </div>
         )}
         {fit && !fit.fits && <div className="small warn sl-nofit">This alone won't make room for {g.offers[offerId!]?.title ?? 'the new job'}: {fit.still}.</div>}
@@ -148,7 +177,8 @@ export function SubcharterModal({ contractId, flightId, rivalId, flightIds, back
             ['Legs', `${q.revenueLegs} revenue leg${q.revenueLegs > 1 ? 's' : ''} · ${q.bh.toFixed(1)} BH`],
             ['Still billed to the client', money(q.revenue)],
             ['Their price', money(q.cost)],
-            ['The client notices', <span className={`chip sc-chip ${hurtTone(`Hurts: ${q.hit.text}`) ?? 'warn'}`}>Hurts: {q.hit.text}</span>],
+            // v0.27.2 our own scheduled flights carry no hit (subHit): say so instead of an empty 'Hurts:'.
+            ['The client notices', q.hit.text ? <span className={`chip sc-chip ${hurtTone(`Hurts: ${q.hit.text}`) ?? 'warn'}`}>Hurts: {q.hit.text}</span> : <span className="chip sc-chip good">No hit: our own flights</span>],
             ['Cancelling instead', q.cancel ? `${money(q.cancel)} compensation, reliability falls` : 'no compensation, reliability falls'],
           ]} />
         ) : (

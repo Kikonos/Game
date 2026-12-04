@@ -307,7 +307,7 @@ describe('v0.12.1 no repeat business from one-off rescue work', () => {
   it('a repatriation, a medical flight, an event job and a scenario one-off never roll; ordinary work does', () => {
     const g = newGame(12);
     const c = signed(g);
-    for (const a of ['repatriation', 'medical'] as const) {
+    for (const a of ['repatriation', 'medical', 'aogCover'] as const) { // v0.27.2 AOG cover too (report bmx505vltgk37)
       c.archetype = a;
       expect(rollRepeat(g, c.id)).toBeNull();
       expect(c.repeatRolled).toBeFalsy();

@@ -10,6 +10,7 @@ import { crewRev, dutyLegality, flightCrewStatus, rosterHorizon } from '../../en
 import { flightType, type FlightType } from '../../engine/ops/flightType';
 import { dryLeaseView } from '../../engine/ops/dryLease';
 import { tourSight } from '../../engine/contracts/missions';
+import { talkHolds } from '../../engine/contracts/talks';
 
 export type ZoomDays = 3 | 7 | 28;
 /** Pixels per hour at each zoom preset when the view width is unknown (the screen fits the preset to the width). */
@@ -24,7 +25,9 @@ export const TAP_SLOP = 44;
 /** v0.7 'band': a delivering aircraft before its handover (grey, not tappable). */
 export type BlockKind = 'flight' | 'pos' | 'maint' | 'idle' | 'pill' | 'sub' | 'band'
   /** v0.8 a dry lease out at the lessee (tappable: its sheet); a base programme that continues past its generated days. */
-  | 'lease' | 'cont';
+  | 'lease' | 'cont'
+  /** v0.27.2 held for a job we are negotiating (our counter names this aircraft): tappable, opens the offer. */
+  | 'talks';
 
 export interface GanttBlock {
   key: string;
@@ -285,6 +288,12 @@ export function rowBlocks(g: GameState, aircraftId: string, from: Minute, to: Mi
     busy.push([s, e, v.site]);
     if (e < from || s > to) continue;
     out.push({ key: `lease-${c.id}`, kind: 'lease', start: s, end: e, color: c.color, label: `Dry lease · ${v.lessee} at ${v.site}`, short: 'LEASE', refs: [{ kind: 'contract', id: c.id }], done: v.phase === 'done', at: v.site });
+  }
+  // v0.27.2 (bmx875499i5t9) a live negotiation holds the aircraft for its job's dates.
+  for (const h of talkHolds(g, aircraftId)) {
+    busy.push([h.from, h.to, h.at]);
+    if (h.to < from || h.from > to) continue;
+    out.push({ key: `talks-${h.offerId}-${h.from}`, kind: 'talks', start: h.from, end: h.to, color: null, label: `In talks · ${h.title}`, short: 'TALKS', refs: [{ kind: 'offer', id: h.offerId }], ...(h.at ? { at: h.at } : {}) });
   }
   const ac = g.fleet[aircraftId];
   // Gaps run from now to the timeline end (`until`), so the label shows the whole gap, not the visible slice.

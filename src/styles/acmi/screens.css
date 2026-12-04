@@ -301,6 +301,9 @@
 .sc-sheet-actions { padding-top: 4px; border-top: 1px solid var(--border); }
 .sc-sheet-actions .stepper .val { min-width: 84px; text-align: center; }
 .sc-subdays { gap: 0; }
+/* v0.27.2 sub-lease days by week: the week's switch heads its days */
+.sc-subweek + .sc-subweek { margin-top: 6px; }
+.sc-weekhead { background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 8px; padding-inline: 8px; }
 
 /* ---------- New Game: home bases ---------- */
 .ng-bases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

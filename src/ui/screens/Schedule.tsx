@@ -3,6 +3,7 @@
 // (±12 h, snapped to 6 h so scrolling rarely re-renders), a today line moved by rAF, and tap-to-nearest-block.
 // DESIGN.md §6.3.
 
+import { talkHolds } from '../../engine/contracts/talks';
 import { CalendarRange, Crosshair } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { KEY_EVENT } from '../keymap';
@@ -139,7 +140,14 @@ function Row({ g, ac, from, until, win, zoom, ppm, sel }: { g: GameState; ac: Ai
     if (performance.now() - dragEndedAt < 450) return;
     const r = e.currentTarget.getBoundingClientRect();
     const t = from + toCss(e.clientX - r.left) / ppm;
-    const picked = chooseHits(pickBlocks(blocks, t, ppm));
+    const hits = chooseHits(pickBlocks(blocks, t, ppm));
+    // v0.27.2 a negotiation hold opens its offer (the sheet lists flights and checks only).
+    const picked = hits.filter((b) => b.kind !== 'talks');
+    const talk = hits.find((b) => b.kind === 'talks');
+    if (talk && !picked.length) {
+      store.openModal({ kind: 'offer', offerId: talk.refs[0].id });
+      return;
+    }
     if (picked.length) {
       store.openModal({ kind: 'sheet', refs: picked.flatMap((b) => b.refs) });
       return;
@@ -184,6 +192,8 @@ function AcBadge({ g, ac }: { g: GameState; ac: Aircraft }) {
 
 /** Contracts with flights in the visible window (by first flight), so every block colour on screen has a key. */
 function Legend({ g, win }: { g: GameState; win: [number, number] }) {
+  // v0.27.2 an aircraft held in a negotiation on screen.
+  const talks = talkHolds(g).some((h) => h.from < win[1] && h.to > win[0]);
   const first = new Map<string, number>();
   for (const f of Object.values(g.flights)) {
     if (!f.contractId || !f.aircraftId || f.std >= win[1] || f.sta <= win[0]) continue;
@@ -209,6 +219,7 @@ function Legend({ g, win }: { g: GameState; win: [number, number] }) {
       <span className="gl-item"><span className="gl-sw gl-sub" />sub-chartered</span>
       <span className="gl-item"><span className="gl-sw gl-maint" />maintenance</span>
       {paint && <span className="gl-item"><span className="gl-sw gl-paint" style={{ ['--pc' as string]: paint }} />paint shop</span>}
+      {talks && <span className="gl-item"><span className="gl-sw gl-talks" />in talks</span>}
       <span className="gl-item"><span className="gl-sw gl-idle" />idle 12 h+</span>
       <span className="gl-item"><span className="gl-sw gl-crew" />crew problem</span>
     </div>

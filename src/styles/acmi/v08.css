@@ -188,6 +188,16 @@
 }
 .gb-cont > span { padding-left: 10px; }
 
+/* ---------- v0.27.2 schedule: held for a job in negotiation (dashed, faint hatch) ---------- */
+.gb-talks {
+  /* v0.27.2 an offer in talks holds the aircraft: amber dashes, not the grey of maintenance. */
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--warn) 22%, transparent) 0 6px, transparent 6px 12px);
+  outline: 1.5px dashed color-mix(in srgb, var(--warn) 80%, transparent); outline-offset: -1.5px;
+  color: var(--warn); font-weight: 600; top: 14px; height: 28px; border-radius: 6px; cursor: pointer;
+}
+.gb-talks > span { padding-left: 8px; }
+.gl-talks { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--warn) 45%, transparent) 0 3px, transparent 3px 6px); outline: 1.5px dashed var(--warn); outline-offset: -1.5px; }
+
 /* ---------- roster board: client cabin crew (grey, not draggable) ---------- */
 .v8-cc-group { color: var(--text-3); }
 

@@ -1,5 +1,6 @@
 // Pattern → flights, positioning legs and rolling base schedules (B1). DESIGN.md §5.1.6–5.1.8.
 
+import { leavingSoon } from '../ops/leaving';
 import { BAL } from '../core/balance';
 import { curfewOk } from '../core/curfew';
 import { addFlight, flightsOf, liveFlightsOf, ownFlightNo, removeFlights, retimeFlight, touchFlights } from '../core/entities';
@@ -660,7 +661,7 @@ export function relinkPositioning(g: GameState, aircraftId: string): Flight[] {
       // always has a way home (or a card says why not: problems/fleet.ts awayIdleCard). Not one being handed back or
       // over abroad (a lease return, a sale), nor one waiting at the seller for its delivery ferry.
       // v0.23.3 nor one the player positioned here: it waits where it was put.
-      const idle = a.kind === 'start' && ac.status === 'available' && !ac.returning && !ac.sale && !(ac.delivery && !ac.delivery.arrived) && !parkedAt(g, aircraftId, a, X);
+      const idle = a.kind === 'start' && ac.status === 'available' && !leavingSoon(g, ac) && !(ac.delivery && !ac.delivery.arrived) && !parkedAt(g, aircraftId, a, X);
       const wantHome = (live(g, a.contractId) || (a.kind === 'start' && stranded(g, aircraftId, X)) || idle) && X !== home && a.kind !== 'maint';
       if (legs.length ? chainOk(legs, X, null, earliest) && chainSane(typeId, legs, X, null, home, false, cap, day) : !wantHome) continue;
       const nh = nudged(legs, X, null, earliest, Infinity);
@@ -945,7 +946,7 @@ export function hopCosts(g: GameState, aircraftId: string, X: string, gapMin: nu
 export function awayIdle(g: GameState, aircraftId: string): { why: 'route' | 'closed' | 'none'; since: Minute; to: string } | null {
   const ac = g.fleet[aircraftId];
   const home = g.company.homeBase;
-  if (!ac || ac.at === home || ac.status !== 'available' || ac.flightId || ac.returning || ac.sale || (ac.delivery && !ac.delivery.arrived)) return null;
+  if (!ac || ac.at === home || ac.status !== 'available' || ac.flightId || leavingSoon(g, ac) || (ac.delivery && !ac.delivery.arrived)) return null;
   // v0.23.3 positioned here by the player: it waits where it was put.
   if (ac.parked === ac.at) return null;
   if (liveFlightsOf(g, aircraftId).some((f) => f.status === 'scheduled' || f.status === 'enroute') || onwardPending(g, aircraftId)) return null;

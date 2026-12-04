@@ -27,6 +27,7 @@ import { isolatePauses } from '../core/pause';
 import { DAY, fmtDateTime } from '../core/time';
 import type { CrewMember, Duty, Flight, GameState, Minute, Role } from '../core/types';
 import { fullDeparture, nextDeparture, prevDeparture, ticketBlock } from '../ops/commercial';
+import { closedAirport } from '../ops/world';
 import { heldDuties } from './avail';
 import { planCrew } from './check';
 import { dayIndex, firstDayOf, midnight, monthOfDay, publishedTo } from './dayPlan';
@@ -99,24 +100,30 @@ function workAhead(g: GameState, c: CrewMember, but: string): Work[] {
 interface Ride { from: string; to: string; std: Minute; sta: Minute }
 const rideText = (r: Ride) => `${r.from}–${r.to} ${fmtDateTime(r.std)}, lands ${fmtDateTime(r.sta)}`;
 
+/**
+ * v0.27.2 an airline seat that cannot fly: either end closed at its time (the 4 Dec 2028 Chevron export: the check put
+ * crew on airline seats into Bamako and Marrakesh while both were shut, so 3 right "no crew" alarms read WRONG).
+ */
+const shut = (g: GameState, from: string, to: string, std: Minute, blk: number) => !!closedAirport(g, from, std) || !!closedAirport(g, to, std + blk);
+
 /** The last airline departure from → to that lands by `by` and can still be checked in for from `ready` (null: none). */
-function rideBy(from: string, to: string, by: Minute, ready: Minute): Ride | null {
+function rideBy(g: GameState, from: string, to: string, by: Minute, ready: Minute): Ride | null {
   const blk = ticketBlock(from, to);
   let t = prevDeparture(from, to, by - blk);
   for (let n = 0; t !== null && n < 6; n++) {
     if (t - CHECKIN() < ready) return null;
-    if (!fullDeparture(from, to, t)) return { from, to, std: t, sta: t + blk };
+    if (!fullDeparture(from, to, t) && !shut(g, from, to, t, blk)) return { from, to, std: t, sta: t + blk };
     t = prevDeparture(from, to, t - 1);
   }
   return null;
 }
 
 /** The first airline departure from → to that can be checked in for from `ready` (null: none in ten days). */
-function rideAfter(from: string, to: string, ready: Minute): Ride | null {
+function rideAfter(g: GameState, from: string, to: string, ready: Minute): Ride | null {
   const blk = ticketBlock(from, to);
   let t = nextDeparture(from, to, Math.ceil((ready + CHECKIN()) / 5) * 5);
   for (let n = 0; t !== null && n < 6; n++) {
-    if (!fullDeparture(from, to, t)) return { from, to, std: t, sta: t + blk };
+    if (!fullDeparture(from, to, t) && !shut(g, from, to, t, blk)) return { from, to, std: t, sta: t + blk };
     t = nextDeparture(from, to, t + 1);
   }
   return null;
@@ -340,9 +347,9 @@ export function crossCheck(g: GameState, flightId: string, kind?: AlarmKind): Cr
         const tz = Math.abs(offsetAt(c.base, myStart) - offsetAt(dep, myStart)) / 60;
         const blk = ticketBlock(at, dep);
         // The day before, with the rest after the ride (as long as the ride with its check-in, 10 h away, 14 h across 4+ zones).
-        const rested = rideBy(at, dep, myStart - restNeed(blk + CHECKIN(), dep === c.base, false, tz, false), ready);
+        const rested = rideBy(h, at, dep, myStart - restNeed(blk + CHECKIN(), dep === c.base, false, tz, false), ready);
         // Else the same day: the ride counts in the day's length, read against Table 2 at its check-in.
-        const same = rested ? null : rideBy(at, dep, myStart - CONNECT, ready);
+        const same = rested ? null : rideBy(h, at, dep, myStart - CONNECT, ready);
         if (rested) out = rested;
         else if (same) {
           const fdp = end - rm.post - (same.std - CHECKIN());
@@ -386,8 +393,8 @@ export function crossCheck(g: GameState, flightId: string, kind?: AlarmKind): Cr
           } else {
             // Straight after the duty (the ride is duty, the rest after both), else after a rest at the hotel.
             const blkB = ticketBlock(arr, next.from);
-            const direct = rideAfter(arr, next.from, end);
-            const rested = rideAfter(arr, next.from, end + restNeed(dayLen, false, d.augment > 0, tzN, !!d.ext));
+            const direct = rideAfter(h, arr, next.from, end);
+            const rested = rideAfter(h, arr, next.from, end + restNeed(dayLen, false, d.augment > 0, tzN, !!d.ext));
             const okDirect = direct && direct.sta - (out && sameDay ? out.std - CHECKIN() : myStart) <= 18 * H && next.start - direct.sta >= restNeed(direct.sta - myStart, atHome, d.augment > 0, tzN, !!d.ext);
             const okRested = rested && next.start - rested.sta >= restNeed(blkB + CHECKIN(), atHome, false, tzN, false);
             const ride = okDirect ? direct : okRested ? rested : null;

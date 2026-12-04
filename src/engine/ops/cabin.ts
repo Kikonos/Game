@@ -2,6 +2,7 @@
 // like a check at a real MRO station that takes the body (a ferry when the aircraft is elsewhere), paid when the
 // work starts; at the end the cabin changes and future duties are re-rostered for the new complement.
 
+import { leavesBy, returnStart } from './leaving';
 import type { CabinLayout, CabinPreset } from '../../data/acmiTypes';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { cabinPresets } from '../../data/cabins';
@@ -213,7 +214,9 @@ function refitWindow(g: GameState, ac: Aircraft, q: RefitQuote, station: string)
   const why = (w: string) => ({ ...q, why: w });
   // v0.7.2 cabin work at home base only (an older booking elsewhere still completes as booked).
   if (station !== g.company.homeBase || !AIRPORT_BY_CODE[station]) return why('Cabin work is done in our own hangar at home base');
-  if (ac.status === 'delivering' || ac.status === 'stored' || ac.status === 'leasedOut' || ac.returning || ac.sale) return why(`${ac.reg} is not on the AOC for a refit`);
+  if (ac.status === 'delivering' || ac.status === 'stored' || ac.status === 'leasedOut' || ac.sale) return why(`${ac.reg} is not on the AOC for a refit`);
+  // v0.27.2 a lease return booked for later: the refit must be done before it.
+  if (leavesBy(g, ac, end + 30 * DAY)) return why(`${ac.reg} goes back to its lessor from ${fmtDay(returnStart(g, ac)!)}`);
   if (start < g.now + BAL.refit.leadDays * DAY - 60) return why(`Hangar slots from ${fmtDay(g.now + BAL.refit.leadDays * DAY)}`);
   if (Object.values(g.maintenance).some((m) => m.aircraftId === ac.id && m.kind === 'refit' && (m.status === 'planned' || m.status === 'inWork'))) return why(`${ac.reg} already has a refit booked`);
   // The ferry in (when it is elsewhere), timed to land a turn before the slot.

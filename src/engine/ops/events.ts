@@ -1,6 +1,7 @@
 // Random operational events and the decision resolvers (B3). DESIGN.md §5.8.
 // Every resolver is keyed by decision.kind; it applies its effects and the decision is removed.
 
+import { leavesBy } from './leaving';
 import { hash, hashUnit } from '../core/util';
 import { RETIME_REASONS } from '../../data/flavor';
 import { possessive } from '../contracts/flavor';
@@ -13,7 +14,7 @@ import { addFlight, flightsOf, reassignFlights } from '../core/entities';
 import { cashOnly, invoice, post } from '../core/ledger';
 import { pushDecision, pushMessage, setPaceHook } from '../core/messages';
 import { dropPause, isolatePauses } from '../core/pause';
-import { blockMinutes, canFill, complement, reportMinutes, typeOf } from '../core/perf';
+import { blockMinutes, canFill, complement, reportMinutes, runwayFit, typeOf, usableRangeNm } from '../core/perf';
 import { schedule } from '../core/queue';
 import { chance, int, pick, range } from '../core/rng';
 import { DAY, fmtDateTime, fmtDay, fmtDuration, fmtTime, localMinuteOfDay, monthKey, toDate } from '../core/time';
@@ -26,7 +27,7 @@ import { planCrew } from '../crew/check';
 import { calledNow } from '../crew/standby';
 import { type IssueCode } from '../crew/rules';
 import { dhBlock, OUT_CONNECT, outTicket, segsOf } from '../crew/timeline';
-import { distance } from '../core/geo';
+import { distance, distanceNm } from '../core/geo';
 import { applyHold, cancelCost, cancelLegs, clientMoved, crewBlocked, delayChain, delayOf, liveDay, liveOver, moveFlight, noticeText, pickRival, planHold, planRecovery, rivalFactor, settleOverlaps, stationOf, subcharterCost, subcharterLateChip, subcharterLegs, subcharterTimes, subHit, underClosure, unitOf, windowLegs, type SubHit } from './flights';
 import { excusedLate, latePenalty } from './latePolicy';
 import { setAogEnd } from './maintenance';
@@ -154,34 +155,90 @@ interface Swap {
   from: string;
   arrive: Minute;
   moves: { f: Flight; std: Minute }[];
+  /** v0.27.2 a part swap: the repaired aircraft ferries from the AOG station to `to` for the legs it keeps (from `by`). */
+  back?: { to: string; by: Minute };
 }
 
-/** Another aircraft of the family that can reach `at` and fly the window legs without touching its own work. Pure. */
-function findSwap(g: GameState, ac: Aircraft, legs: Flight[], at: string): Swap | null {
+/**
+ * v0.27.2 (the player: "CS-TSM is AOG and CS-TTB is available but not shown as an option to swap aircraft") another
+ * type takes over when the work allows it: every leg's client takes it (seats, body, family, no special cabin,
+ * approvals or ETOPS), it reaches every sector and lands on every runway, and we have pilots rated on it. A 757 for a
+ * 737 on a Praia charter of 135 passengers, as airlines do. Same-family aircraft stay first. Pure.
+ */
+function otherTypeFits(g: GameState, b: Aircraft, legs: Flight[], at: string): boolean {
+  const t = typeOf(b.typeId);
+  if (!Object.values(g.crew).some((c) => c.role === 'CPT' && c.ratings.includes(t.family))) return false;
+  for (const f of legs) {
+    if (distanceNm(f.from, f.to) > usableRangeNm(b.typeId)) return false;
+    if (runwayFit(b.typeId, f.from) === 'no' || runwayFit(b.typeId, f.to) === 'no') return false;
+    const k = contractOf(g, f);
+    if (!k) continue;
+    const r = k.requirements;
+    if (r.body && r.body !== t.body) return false;
+    if (r.families?.length && !r.families.includes(t.family)) return false;
+    if (b.cabin.total < Math.max(r.minSeats, f.pax ?? 0) || (r.maxSeats && b.cabin.total > r.maxSeats)) return false;
+    if (r.etops || r.approvals.length || r.layout || r.layouts?.length || r.minPremium || r.clientCabin || k.cabin) return false;
+  }
+  return runwayFit(b.typeId, at) !== 'no';
+}
+
+/**
+ * Another aircraft that can reach `at` and fly the window legs without touching its own work: the family first, then
+ * another type the work allows (otherTypeFits). v0.27.2 with `readyAt` (the repaired aircraft's time back) it may fly
+ * only the first legs, up to its own next job, when the repaired aircraft can still reach the rest on time (CS-TTB
+ * flies the Praia rotation home to Lisbon before its Casablanca day; CS-TSM ferries to Lisbon after the part). Pure.
+ */
+function findSwap(g: GameState, ac: Aircraft, legs: Flight[], at: string, readyAt?: Minute): Swap | null {
   if (!revCount(legs)) return null;
   const fam = typeOf(ac.typeId).family;
   let best: Swap | null = null;
+  let rank = Infinity;
   for (const b of Object.values(g.fleet)) {
-    if (b.id === ac.id || typeOf(b.typeId).family !== fam || b.cabin.total < ac.cabin.total * 0.9) continue;
+    if (b.id === ac.id) continue;
+    const other = typeOf(b.typeId).family !== fam;
     if (b.status !== 'available' && b.status !== 'flying') continue;
     // v0.7.2 a sold or returning aircraft takes no new work.
-    if (b.sale || b.returning) continue;
+    if (b.sale) continue;
     const cur = b.flightId ? g.flights[b.flightId] : undefined;
     const from = cur ? cur.to : b.at;
     const ready = cur ? (cur.eta ?? cur.sta) + turnOf(b) : g.now;
     const arrive = from === at ? ready : Math.max(ready, g.now + 60) + blockMinutes(b.typeId, from, at);
     const turn = turnOf(b);
+    // v0.27.2 a booked lease return only counts once it starts (leaving.ts).
+    const busy = (to: Minute) =>
+      leavesBy(g, b, to) ||
+      flightsOf(g, b.id).some((f) => f.status === 'scheduled' && f.kind !== 'positioning' && f.std < to && f.sta > g.now) ||
+      Object.values(g.maintenance).some((m) => m.aircraftId === b.id && (m.status === 'planned' || m.status === 'inWork') && m.start < to && m.end > g.now);
     let t = arrive + (from === at ? 30 : turn);
-    const moves = legs.map((f) => {
+    const all = legs.map((f) => {
       const std = Math.max(f.std, t);
       t = std + f.block + turn;
       return { f, std };
     });
-    const busyTo = t + 3 * 60;
-    const clash = flightsOf(g, b.id).some((f) => f.status === 'scheduled' && f.kind !== 'positioning' && f.std < busyTo && f.sta > g.now);
-    const mclash = Object.values(g.maintenance).some((m) => m.aircraftId === b.id && (m.status === 'planned' || m.status === 'inWork') && m.start < busyTo && m.end > g.now);
-    if (clash || mclash) continue;
-    if (!best || arrive < best.arrive) best = { ac: b, from, arrive, moves };
+    // The most legs it can fly: all of them, or (a part swap) the first n, the rest left to the repaired aircraft.
+    let n = all.length;
+    let back: Swap['back'];
+    while (n > 0) {
+      const last = all[n - 1];
+      const fits = !busy(last.std + last.f.block + turn + 3 * 60) && revCount(legs.slice(0, n)) > 0 && (other ? otherTypeFits(g, b, legs.slice(0, n), at) : b.cabin.total >= ac.cabin.total * 0.9);
+      if (fits && n === all.length) break;
+      if (fits && readyAt !== undefined) {
+        const next = legs[n];
+        const reach = next.from === at ? readyAt : readyAt + blockMinutes(ac.typeId, at, next.from) + turnOf(ac);
+        if (reach <= next.std) {
+          if (next.from !== at) back = { to: next.from, by: next.std };
+          break;
+        }
+      }
+      n--;
+    }
+    if (!n) continue;
+    // Rank: more legs flown first, then the family, then the earliest there.
+    const r = (legs.length - n) * 1e7 + (other ? 1e6 : 0) + (arrive - g.now);
+    if (r < rank) {
+      rank = r;
+      best = { ac: b, from, arrive, moves: all.slice(0, n), ...(back ? { back } : {}) };
+    }
   }
   return best;
 }
@@ -206,7 +263,9 @@ export function aogDecision(g: GameState, ac: Aircraft, f: Flight, m: Maintenanc
   const win = windowLegs(g, ac, m.at, fixC);
   const sub = subcharterCost(g, win, factor);
   const pen = cancelCost(g, win);
-  const swap = findSwap(g, ac, win, m.at);
+  const swap = findSwap(g, ac, win, m.at, fixC);
+  const swapLegs = swap ? swap.moves.map((x) => x.f) : [];
+  const kept = swap?.back ? ` ${ac.reg} flies the rest after the part, from ${city(swap.back.to)}.` : swap && swapLegs.length < win.length ? ` ${ac.reg} flies the rest after the part.` : '';
   // v0.25.1 (ops-aog-rescue) the spare's ferry to the AOG station: fuel and fees at today's price.
   const swapBlock = swap && swap.from !== m.at ? blockMinutes(swap.ac.typeId, swap.from, m.at) : 0;
   const swapCost = swap && swapBlock ? Object.values(ferryCost(swap.ac.typeId, [{ block: swapBlock }], g.market.fuelPrice)).reduce((a, b) => a + b, 0) : 0;
@@ -216,8 +275,8 @@ export function aogDecision(g: GameState, ac: Aircraft, f: Flight, m: Maintenanc
     { id: 'courier', label: 'Wait for the part', desc: `A spare comes by courier. Legs wait; base legs held over ${BAL.holdMax / 60} h are cancelled.`, tone: 'warn', chips: [hrs(m.end), ...holdChips(g, holdC), ...longWaitChip(holdC)] },
     { id: 'team', label: 'Fly in an AOG team', desc: 'Engineers and the part on the next flight: faster, dearer.', tone: 'warn', chips: [hrs(teamEnd), `Team ${usd(-teamCost)}`, ...holdChips(g, holdT), ...longWaitChip(holdT)] },
     swap
-      ? { id: 'swap', label: `Swap in ${swap.ac.reg}`, desc: swap.from === m.at ? `${swap.ac.reg} is here and free: it takes over the legs.` : `${swap.ac.reg} ferries ${swap.from}–${m.at} and takes over the legs.`, tone: 'good', chips: [swap.from === m.at ? 'No ferry' : `Ferry ${fmtDuration(swapBlock)}`, ...(swapCost ? [usd(-swapCost)] : []), `First leg ${fmtTime(swap.moves[0]?.std ?? swap.arrive)} UTC`, legsChip(win)] }
-      : { id: 'swap', label: 'Swap aircraft', desc: 'No other aircraft of this type is free to take over now.', tone: 'bad', chips: ['Unavailable'] },
+      ? { id: 'swap', label: `Swap in ${swap.ac.reg}`, desc: `${swap.from === m.at ? `${swap.ac.reg} is here and free: it takes over the legs.` : `${swap.ac.reg} ferries ${swap.from}–${m.at} and takes over the legs.`}${typeOf(swap.ac.typeId).family !== typeOf(ac.typeId).family ? ` A ${typeOf(swap.ac.typeId).short} with its own crew.` : ''}${kept}`, tone: 'good', chips: [swap.from === m.at ? 'No ferry' : `Ferry ${fmtDuration(swapBlock)}`, ...(swapCost ? [usd(-swapCost)] : []), `First leg ${fmtTime(swap.moves[0]?.std ?? swap.arrive)} UTC`, legsChip(swapLegs)] }
+      : { id: 'swap', label: 'Swap aircraft', desc: 'No other aircraft that suits these legs is free to take over now.', tone: 'bad', chips: ['Unavailable'] },
     { id: 'subcharter', label: `Sub-charter to ${rivalName(g, rivalId)}`, desc: `A rival flies the legs; we still bill the client. Hurts: ${subHit(g, win.filter(isRevenue)).text || 'nothing'}.`, tone: 'warn', chips: [usd(-sub), ...subcharterLateChip(g, win, rivalId), `Hurts: ${subHit(g, win.filter(isRevenue)).text || 'nothing'}`, legsChip(win)] },
     { id: 'cancel', label: 'Cancel the legs', desc: 'Compensation to the client and a reliability hit.', tone: 'bad', chips: [usd(-pen), 'Reliability −3', legsChip(win)] },
   ];
@@ -244,7 +303,7 @@ export function aogDecision(g: GameState, ac: Aircraft, f: Flight, m: Maintenanc
   if (long.length) {
     const ids = new Set(longLegs.map((x) => x.id));
     const within = (late: number) => late <= BAL.aogRescueMin;
-    const swapOk = !!swap && longLegs.every((x) => win.includes(x)) && swap.moves.every(({ f: x, std }) => !ids.has(x.id) || within(std - (x.schedStd ?? x.std)));
+    const swapOk = !!swap && longLegs.every((x) => swapLegs.includes(x)) && swap.moves.every(({ f: x, std }) => !ids.has(x.id) || within(std - (x.schedStd ?? x.std)));
     const lateBy = (legs: Flight[]) => (rivalId ? subcharterTimes(g, legs, rivalId) : null);
     const winT = lateBy(win);
     const subOk = !!winT && longLegs.every((x) => win.includes(x) && within((winT.get(x.id) ?? x.std) - (x.schedStd ?? x.std)));
@@ -316,13 +375,18 @@ function resolveAog(g: GameState, d: Decision, opt: string): ActionResult {
     }
     case 'swap': {
       const win = windowLegs(g, ac, m.at, fix());
-      const sw = findSwap(g, ac, win, m.at);
+      const sw = findSwap(g, ac, win, m.at, fix());
       if (!sw) return { ok: false, error: 'No aircraft can take over now' };
       if (sw.from !== m.at && !planPositioning(g, sw.ac.id, m.at, sw.moves[0].std, 'ferry', null)) return { ok: false, error: `${sw.ac.reg} can't reach ${m.at} in time` };
+      m.fix = 'courier';
       for (const { f, std } of sw.moves) if (f.status === 'scheduled' && std !== f.std) moveFlight(g, f, std, 'AOG: aircraft swap');
       for (const { f } of sw.moves) f.delay = 0;
-      reassignFlights(g, sw.moves.map((x) => x.f.id), sw.ac.id);
-      return { ok: true, msg: `${sw.ac.reg} takes over ${plural(revCount(win), 'leg')} from ${ac.reg}` };
+      const moved = sw.moves.map((x) => x.f);
+      reassignFlights(g, moved.map((x) => x.id), sw.ac.id);
+      // v0.27.2 a part swap: the repaired aircraft ferries to the legs it keeps.
+      const back = sw.back && planPositioning(g, ac.id, sw.back.to, sw.back.by, 'ferry', null);
+      const rest = moved.length < win.length ? `, ${ac.reg} flies the rest after the part${sw.back ? (back ? ` (ferry to ${city(sw.back.to)})` : `: plan its ferry to ${city(sw.back.to)}`) : ''}` : '';
+      return { ok: true, msg: `${sw.ac.reg} takes over ${plural(revCount(moved), 'leg')} from ${ac.reg}${rest}` };
     }
     case 'subcharter': {
       const win = windowLegs(g, ac, m.at, fix());

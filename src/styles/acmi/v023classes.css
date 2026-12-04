@@ -83,3 +83,16 @@
 }
 /* The Select bar on a narrow screen (a phone on its side too): Remove rating and Plan classes as icons only. */
 @media (max-width: 900px) { .sc-sel-long { display: none; } }
+
+/* ---------- v0.27.2 airport training (Category C) for many captains ---------- */
+.aq-meter { position: relative; display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.aq-meter > span { height: 100%; }
+.aq-have { background: var(--good); }
+.aq-booked { background: color-mix(in srgb, var(--good) 45%, transparent); }
+.aq-pick { background: repeating-linear-gradient(135deg, var(--accent) 0 4px, color-mix(in srgb, var(--accent) 50%, transparent) 4px 8px); }
+.aq-k { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.aq-person { cursor: pointer; color: inherit; font: inherit; text-align: left; }
+.aq-person.on { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.aq-box { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--border); }
+.aq-box.on { background: var(--accent); border-color: var(--accent); color: var(--bg, #0b1020); }
+.aq-box svg { width: 14px; height: 14px; }

@@ -3,6 +3,7 @@
 // capacity leases (the exclusive reward), rivals hiring us (sub-charter in) and dry leases out. Builders return a
 // Draft for offers.ts finalize; dry leases build their own offer (no flying of ours but the ferries).
 
+import { leavesBy } from '../ops/leaving';
 import { ACMI_TYPES, floorRent, rentForAge } from '../../data/acmiTypes';
 import { AIRPORT_BY_CODE, AIRPORTS, type Airport } from '../../data/airports';
 import { fliesFamily } from '../../data/naming';
@@ -1140,8 +1141,12 @@ export function repeatHit(g: GameState, contractId: string): boolean {
   return p > 0 && chance(sideRng(g, `repeat:${contractId}`), p);
 }
 
-/** Work that never comes back as repeat business (v0.12.1 repatriation and medical flights too). */
-const ONE_OFF: ReadonlySet<Archetype> = new Set<Archetype>(['subcharterIn', 'dryLeaseOut', 'evacuation', 'humanitarian', 'hajj', 'repatriation', 'medical']);
+/**
+ * Work that never comes back as repeat business (v0.12.1 repatriation and medical flights too). v0.27.2 nor AOG cover
+ * (the player: "AOG cover in 38 days? that doesn't seem right": a repeat starts 20 to 120 days out, and nobody knows
+ * a month ahead which aircraft will break).
+ */
+const ONE_OFF: ReadonlySet<Archetype> = new Set<Archetype>(['subcharterIn', 'dryLeaseOut', 'evacuation', 'humanitarian', 'hajj', 'repatriation', 'medical', 'aogCover']);
 
 /** At completion (or 45 days before a base programme ends): the client's level's chance of the same work again. */
 
@@ -1196,7 +1201,7 @@ export function makeDryLeaseOffer(g: GameState, w?: IdleWindow, clientId?: strin
   const r = sideRng(g, `dry:${g.seq}:${g.now}`);
   const ws = w ? [w] : idleWindows(g, 60, 330).filter((x) => {
     const ac = g.fleet[x.aircraftId];
-    return !!ac && !ac.sale && !ac.returning && ac.status !== 'delivering' && Math.max(x.from, g.now + 14 * DAY) <= g.now + 60 * DAY;
+    return !!ac && !ac.sale && !leavesBy(g, ac, x.to + 30 * DAY) && ac.status !== 'delivering' && Math.max(x.from, g.now + 14 * DAY) <= g.now + 60 * DAY;
   });
   if (!ws.length) return null;
   const win = w ?? pick(r, ws);

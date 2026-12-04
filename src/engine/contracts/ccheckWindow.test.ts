@@ -19,4 +19,17 @@ describe('maintenance window is the job, not the free time after it', () => {
     expect(m.every((c) => c.level !== 'no')).toBe(true);
     expect(m.some((c) => /inside the job/.test(c.label))).toBe(false);
   });
+
+  // v0.27.2 the two reports of that day (bmx50jutsduck, bmx50lphd7rhm): Jetstar's lease read "can't be back for lease
+  // return check at LIS 21–28 Feb 2031" and Africa World's Christmas lease "C-check due 17 Sep 2030, inside the job".
+  it('CS-TSM can take either job: no lease return or C-check in the way', () => {
+    const s = g();
+    const ac = Object.values(s.fleet).find((a) => a.reg === 'CS-TSM')!;
+    for (const id of ['o2yel', 'o2ye9']) {
+      if (!s.offers[id]) continue;
+      const r = feasibility(s, id, ac.id);
+      expect(r.level, `${id}: ${r.checks.filter((c) => c.level === 'no').map((c) => c.label).join(' | ')}`).not.toBe('no');
+      expect(r.checks.some((c) => /lease return|inside the job/.test(c.label))).toBe(false);
+    }
+  });
 });

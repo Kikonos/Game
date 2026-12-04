@@ -1,6 +1,7 @@
 // Liveries and client paint (v0.5.1, LIVERY.md §1, §4). Resolving and normalising liveries is pure; the player's
 // livery choices are free and instant; client paint-in and strip are 'paint' maintenance events at a paint shop.
 
+import { leavesBy } from './leaving';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { countryName } from '../../data/countries';
 import { CLIENT_LIVERIES, recipeLogo, type ClientLiveryRecipe } from '../../data/clientLiveries';
@@ -576,7 +577,8 @@ export function dailyPaint(g: GameState): void {
       if (done) {
         if (ac.paintedFor !== c.id || liveMx(g, t.outMx?.[acId])) continue;
         // v0.19.2 (player's CS-TCS) going back to its lessor: the return check strips it (no paint shop after the return).
-        if (ac.returning) continue;
+        // v0.27.2 only when the return is near (60 days): a return a year ahead leaves a year in a client's colours.
+        if (leavesBy(g, ac, g.now + 60 * DAY)) continue;
         // A new client's paint-in already booked paints over it.
         if (Object.values(g.maintenance).some((m) => m.aircraftId === acId && m.paint?.phase === 'in' && m.status === 'planned')) continue;
         const after = Math.max(lastArrivalFor(g, c, acId), g.now + BAL.ferryLeadMin);

@@ -2,6 +2,7 @@
 // Fleet · Market switch (the scarce aircraft market, Market.tsx); cards add the delivery, the lease end
 // (extend or return) and the cabin with refits. DESIGN.md §6.3, UPDATE-0.7.md §F6.7, §F7.5.
 
+import { leavingSoon } from '../../engine/ops/leaving';
 import { BookedPill } from '../components/Booked';
 import { BadgeDollarSign, BedDouble, CalendarRange, FileBadge, HelpCircle, Lock, Palette, Pencil, Plane, Sofa, TimerOff, Undo2, Wrench, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -319,7 +320,8 @@ function CabinRow({ g, ac, out }: { g: GameState; ac: Aircraft; out?: boolean })
     body: `${ac.reg} stays ${ac.cabin.label}. Free before the work starts; its ferry to ${m.at} is removed.`,
     onConfirm: () => store.act((gg) => cancelCheck(gg, m.id)),
   });
-  const busy = ac.status === 'delivering' || !!ac.returning;
+  // v0.27.2 a lease return booked for later leaves time for a refit (cabin.ts says when it would clash).
+  const busy = ac.status === 'delivering' || leavingSoon(g, ac);
   const rest = restRefitOptions(g, ac.id).length > 0;
   // v0.15 a scenario without refits.
   const lock = lockOf(g, 'refits');

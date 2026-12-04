@@ -24,7 +24,7 @@ export type CheckRank = BlockTier | 3 | 4;
 export const TIER_WORD: Record<BlockTier, string> = { 0: 'Not possible', 1: 'Needs work first', 2: 'Flights in the way' };
 
 /** Lines that only say the aircraft is busy (a consequence of flights in the way). */
-const BUSY_RE = /^(Busy: |Can't be back for |Already leased out|Not planned: the aircraft is busy|Paint not planned: the aircraft is busy|Cabin change not planned: the aircraft is busy)/;
+const BUSY_RE = /^(Busy: |In talks: |Can't be back for |Already leased out|Not planned: the aircraft is busy|Paint not planned: the aircraft is busy|Cabin change not planned: the aircraft is busy)/;
 
 /**
  * The blocking tier of a 'no' check (see the header). With its report: an aircraft booked by a programme that has no
