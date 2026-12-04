@@ -26,6 +26,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     improvements: [
       'A crew member who joins a set later now flies home on the set\'s own booking, not a ticket of their own.',
       'Cancel and sub-charter cards name the client\'s flight and the job.',
+      'Bug reports export as one zip file, a fraction of the size, so a big export can still be sent.',
       'A finished market study pauses the game at once and pops up with Review, which opens the study and its business case.',
       'Edit route is now the one place to change a route. It adds a series and sets the start date and the week of a monthly flight. A route winding down or suspended opens it for fares and fuel.',
       'The route page tabs show every setting and number as before, read only. Moving, swapping or cancelling one departure stays on the Timetable tab.',
@@ -38,6 +39,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A route\'s return flight no longer stays before its outbound lands when other work pushes the outbound late.',
       'An offer no longer says a C-check falls inside the job when it is due long after the job ends.',
       'The offer\'s aircraft checks are plain lines again, each with its red, amber or green dot, and the cancellation terms are a plain line.',
+      'Six fixed bug reports from November were never cleared. They are now deleted when the game opens, like every fixed report.',
     ],
   },
   {

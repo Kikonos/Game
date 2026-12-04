@@ -56,7 +56,12 @@ function start(data: { save?: string } = {}) {
   // v0.23.1 the player: "auto-delete fixed bugs when I open the game". Reports this version fixed, and the records the
   // game filed itself under an older version, go; one short toast says how many were fixed (Bug reports › Cleared).
   window.setTimeout(() => {
-    cleanReportsOnOpen().then(({ fixed }) => {
+    // v0.27.2 once: reports marked Sent by exports too big to send become New again (bugReports.ts).
+    const RESEND = 'blockhours:bugs:resend-v0272';
+    let resend = false;
+    try { resend = localStorage.getItem(RESEND) === null; } catch { /* no storage: nothing to do */ }
+    cleanReportsOnOpen(undefined, undefined, undefined, resend).then(({ fixed }) => {
+      if (resend) { try { localStorage.setItem(RESEND, '1'); } catch { /* tried again next time */ } }
       noteCleared(fixed);
       if (fixed.length) whenPlaying(() => store.toast('good', clearedTitle(fixed.length), 'Menu › Bug reports › Cleared says what each fix was.'));
     }, (e) => console.warn('[bug reports] clean-up skipped', e));

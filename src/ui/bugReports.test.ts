@@ -85,8 +85,8 @@ describe('v0.16.1 bug reports', () => {
     expect(deserialize(file.currentSave!).now).toBe(g.now);
     expect(loadSnapshot(file.reports[0].snapshot).now).toBe(g.now);
     expect(() => parseBugsFile(JSON.stringify({ format: 'blockhours-save' }))).toThrow(/not a BLOCK HOURS bug report export/);
-    expect(exportFileName('Blue Airlines', new Date('2026-11-05T10:00:00Z'))).toBe('blue-airlines-bugreports-2026-11-05.blockhours-bugs.json');
-    expect(exportFileName(null, new Date('2026-11-05T10:00:00Z'))).toBe('blockhours-bugreports-2026-11-05.blockhours-bugs.json');
+    expect(exportFileName('Blue Airlines', new Date('2026-11-05T10:00:00Z'))).toBe('blue-airlines-bugreports-2026-11-05-1000.blockhours-bugs.json');
+    expect(exportFileName(null, new Date('2026-11-05T10:00:00Z'))).toBe('blockhours-bugreports-2026-11-05-1000.blockhours-bugs.json');
     // Without a game running the file still carries the reports.
     expect(parseBugsFile(exportFile([a], null)).currentSave).toBeNull();
     const txt = summaryText([a, b]);

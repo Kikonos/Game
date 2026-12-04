@@ -20,3 +20,4 @@ A realistic browser ACMI / wet-lease / charter airline sim. Vite 6, React 19, st
 - Bots: `npx tsx scripts/acmi-bot.ts <seed> 365 --wide --inv` (seeds 1, 2), `1 365 --routes --inv --base=MLA`, `2 365 --det` (identical).
 - `npx tsx scripts/invariants.ts save <file> 30` on a copy of a real save.
 - `npx vite build`, then copy dist/ to play/.
+- Every player bug report fixed in the release: add its id to src/data/fixedReports.ts (the game deletes fixed reports when it opens).

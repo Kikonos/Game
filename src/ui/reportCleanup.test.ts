@@ -92,10 +92,10 @@ describe('v0.23.1 the clean-up when the game opens', () => {
     expect(id1).toBe(stableReportId({ createdAt: 1, title: 'First', what: 'a', context: ctx(CURRENT.version) }));
     expect(id1).not.toBe(stableReportId(rows[1]));
     const out = await cleanReportsOnOpen(store, CURRENT.version);
-    expect(out).toEqual({ fixed: [], old: 1 });
+    expect(out).toEqual({ fixed: [], old: 1, resent: 0 });
     expect(rows.map((r) => r.id)).toEqual([id1]);
     // Run again: nothing changes (the id is stable).
-    expect(await cleanReportsOnOpen(store, CURRENT.version)).toEqual({ fixed: [], old: 0 });
+    expect(await cleanReportsOnOpen(store, CURRENT.version)).toEqual({ fixed: [], old: 0, resent: 0 });
     expect(rows.map((r) => r.id)).toEqual([id1]);
   });
 });

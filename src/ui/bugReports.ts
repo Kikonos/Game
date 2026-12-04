@@ -28,6 +28,10 @@ export const BUGS_VERSION = 1;
 const LZ_MARK = 'lz1:';
 /** v0.23.1 a snapshot kept as the changes since another report's (snapDelta.ts): 'lzd1:' + the compressed changes. */
 const LZD_MARK = 'lzd1:';
+/** v0.27.2 the changes since the record before, as plain text (an export: the zip packs it far better than LZ). */
+const PD_MARK = 'pd1:';
+const isDelta = (s: string): boolean => s.startsWith(LZD_MARK) || s.startsWith(PD_MARK);
+const deltaOf = (s: string): string => (s.startsWith(PD_MARK) ? s.slice(PD_MARK.length) : LZString.decompressFromUTF16(s.slice(LZD_MARK.length)) ?? 'null');
 /** Storage is bounded by a warning, not a wall: from this many reports (or this many bytes) the dialogs say so. */
 export const WARN_REPORTS = 30;
 export const WARN_BYTES = 60 * 1024 * 1024;
@@ -250,10 +254,10 @@ export function snapshotTextFor(r: BugReport, all: readonly BugReport[], memo: M
   const hit = memo.get(r.id);
   if (hit !== undefined) return hit;
   let text = '';
-  if (r.snapshot.startsWith(LZD_MARK)) {
+  if (isDelta(r.snapshot)) {
     const base = r.snapBase ? all.find((x) => x.id === r.snapBase) : undefined;
     const bt = base ? snapshotTextFor(base, all, memo) : '';
-    if (bt) text = applyDeltaText(bt, LZString.decompressFromUTF16(r.snapshot.slice(LZD_MARK.length)) ?? 'null');
+    if (bt) text = applyDeltaText(bt, deltaOf(r.snapshot));
   } else if (r.snapshot) text = snapshotText(r.snapshot);
   else if (r.snapOf) {
     const h = all.find((x) => x.id === r.snapOf);
@@ -265,7 +269,7 @@ export function snapshotTextFor(r: BugReport, all: readonly BugReport[], memo: M
 
 /** The snapshot a report can be replayed from, compressed (its own whole one, else rebuilt: snapshotTextFor); '' when none. Pure. */
 export function snapshotFor(r: BugReport, all: readonly BugReport[]): string {
-  if (r.snapshot && !r.snapshot.startsWith(LZD_MARK)) return r.snapshot;
+  if (r.snapshot && !isDelta(r.snapshot)) return r.snapshot.startsWith(LZ_MARK) ? r.snapshot : packSnapshot(r.snapshot);
   const t = snapshotTextFor(r, all);
   return t ? packSnapshot(t) : '';
 }
@@ -417,7 +421,22 @@ export function openCleanup(list: readonly BugReportMeta[], installed: string = 
  * v0.23.1 the clean-up when the game opens (openCleanup), on the store: records get their stable id, then the fixed
  * and the old ones go (dropReports keeps every snapshot another record needs). Returns what was cleared.
  */
-export async function cleanReportsOnOpen(store: ReportStore = reportStore(), installed: string = CURRENT.version, now = Date.now()): Promise<{ fixed: ClearedReport[]; old: number }> {
+export async function cleanReportsOnOpen(store: ReportStore = reportStore(), installed: string = CURRENT.version, now = Date.now(), resend = false): Promise<{ fixed: ClearedReport[]; old: number; resent: number }> {
+  // v0.27.2 (once) the big exports never arrived (over the 30 MB upload limit) but marked every report Sent, so the
+  // next export left them all out: Sent goes back to New, and the next export (a small zip) carries them.
+  let resent = 0;
+  if (resend) {
+    for (const m of await store.list()) {
+      if (m.status !== 'sent' && m.sentAt === undefined) continue;
+      try {
+        const r = await store.get(m.id);
+        if (!r) continue;
+        const { status: _s, sentAt: _t, ...rest } = r;
+        await store.put(rest);
+        resent++;
+      } catch { /* left as it was */ }
+    }
+  }
   const list = await store.list();
   const plan = openCleanup(list, installed, now);
   for (const k of plan.rekey) {
@@ -429,7 +448,7 @@ export async function cleanReportsOnOpen(store: ReportStore = reportStore(), ins
     } catch { /* a record the store cannot address by its old key stays as it was */ }
   }
   await dropReports(plan.remove, [], store);
-  return { fixed: plan.fixed, old: plan.old };
+  return { fixed: plan.fixed, old: plan.old, resent };
 }
 
 // ---------- status (v0.17.2) ----------
@@ -806,6 +825,19 @@ export interface BugsFile {
   skipped?: { id: string; status: ReportStatus }[];
 }
 
+/**
+ * v0.27.2 the reports as the zip export carries them: every snapshot unpacked to plain text (a whole game as its save
+ * text, the changes since the record before after 'pd1:'). Deflate packs plain JSON about ten times; LZ text in UTF-8
+ * hardly packs at all (the 30 Nov file: 20 MB, 13.6 MB zipped as it was). Readers take both (snapshotTextFor). Pure.
+ */
+export function unpackForExport(reports: readonly BugReport[]): BugReport[] {
+  return reports.map((r) => {
+    if (!r.snapshot) return r;
+    const snapshot = isDelta(r.snapshot) ? PD_MARK + deltaOf(r.snapshot) : snapshotText(r.snapshot);
+    return { ...r, snapshot, size: snapshot.length };
+  });
+}
+
 /** The export file: the reports given with their snapshots and screenshots (`shot`, a data URL), the current save, and (v0.17.2) the ids of those left out. Pure. */
 export function exportFile(reports: readonly BugReport[], g: GameState | null, now = new Date(), skipped: { id: string; status: ReportStatus }[] = []): string {
   const file: BugsFile = {
@@ -823,11 +855,16 @@ export function parseBugsFile(text: string): BugsFile {
   return data as BugsFile;
 }
 
-/** 'blue-airlines-bugreports-2026-11-05.blockhours-bugs.json'. Pure. */
+/** 'blue-airlines-bugreports-2026-11-05-1000.blockhours-bugs.json'. Pure. */
 export function exportFileName(company: string | null | undefined, now = new Date()): string {
   const slug = (company ?? 'blockhours').replace(/\W+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'blockhours';
-  return `${slug}-bugreports-${now.toISOString().slice(0, 10)}.blockhours-bugs.json`;
+  // v0.27.2 with the time (UTC): a second export the same day no longer asks to replace the first file.
+  const iso = now.toISOString();
+  return `${slug}-bugreports-${iso.slice(0, 10)}-${iso.slice(11, 13)}${iso.slice(14, 16)}.blockhours-bugs.json`;
 }
+
+/** v0.27.2 the zip Export all saves: 'blue-airlines-bugreports-2026-11-05-1000.blockhours-bugs.zip' (the .json inside). Pure. */
+export const exportZipName = (company: string | null | undefined, now = new Date()): string => exportFileName(company, now).replace(/\.json$/, '.zip');
 
 /** A short text of every report (the copy button): title, when, where, the words, the entity lines. Pure. */
 export function summaryText(reports: readonly BugReportMeta[]): string {

@@ -5,7 +5,8 @@
 //
 //   npx tsx scripts/alarmjudge.ts <file.blockhours-bugs.json> [--json=out.json] [--only=NN,NN]
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
+import { readBugsText } from './bugFile';
 import { fmtDateTime } from '../src/engine/core/time';
 import type { GameState } from '../src/engine/core/types';
 import { flightCrewStatus } from '../src/engine/crew';
@@ -92,7 +93,7 @@ function main(): void {
   const [file] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
   const jsonOut = process.argv.find((a) => a.startsWith('--json='))?.slice(7);
   const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',').map(Number);
-  const data = parseBugsFile(readFileSync(file, 'utf8'));
+  const data = parseBugsFile(readBugsText(file));
   const texts = new Map<string, string>();
   const rows: Row[] = [];
   data.reports.forEach((r, n) => {

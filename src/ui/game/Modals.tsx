@@ -4,6 +4,7 @@ import { WelcomeModal } from '../modals/WelcomeModal';
 import { TenderModal } from '../modals/TenderModal';
 import { BookOpenText, ClipboardList, Download, FolderOpen, Home, Keyboard, Lightbulb, Play, PlusCircle, RefreshCw, Save, Settings as SettingsIcon, Sparkles, Trash2, Upload, Volume2 } from 'lucide-react';
 import { BugReportsModal } from '../modals/BugReportModals';
+import { IMPORT_ACCEPT, saveTextOf } from '../importFile';
 import { sound, SOUND_MEANING } from '../sound';
 import { TERMINAL, TRACKS } from '../music';
 import { HeadUnlockedModal } from '../modals/HeadUnlockedModal';
@@ -150,7 +151,7 @@ function MenuModal() {
         {offline.updateReady && <button className="menu-item" onClick={() => { store.saveAuto(true); location.reload(); }}><RefreshCw /> Save & restart to update</button>}
         <button className="menu-item danger" onClick={() => store.quitToTitle()}><Home /> Save & quit to title</button>
       </div>
-      <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => importFile(e.target.files?.[0])} />
+      <input ref={fileRef} type="file" accept={IMPORT_ACCEPT} hidden onChange={(e) => importFile(e.target.files?.[0])} />
       {!store.settings.autosave && <div className="tiny warn mt-12">Autosave is off: the game saves only when you save it or quit to the title.</div>}
     </Modal>
   );
@@ -158,7 +159,8 @@ function MenuModal() {
 
 function importFile(file?: File) {
   if (!file) return;
-  file.text().then((text) => {
+  // v0.27.2 a save, a zipped save or a bug report export (its current save): importFile.ts.
+  file.arrayBuffer().then((buf) => saveTextOf(new Uint8Array(buf))).then((text) => {
     try {
       const g = deserialize(text);
       confirmReplace('Import this save?', 'Import', () => {
@@ -168,7 +170,7 @@ function importFile(file?: File) {
     } catch (e) {
       store.toast('bad', 'Import failed', (e as Error).message);
     }
-  });
+  }, (e) => store.toast('bad', 'Import failed', (e as Error).message));
 }
 
 /** 'Autosave', 'Scenario autosave', 'Slot 2'. */
@@ -236,7 +238,7 @@ function SavesModal({ mode }: { mode: 'save' | 'load' }) {
           );
         })}
       </div>
-      <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => importFile(e.target.files?.[0])} />
+      <input ref={fileRef} type="file" accept={IMPORT_ACCEPT} hidden onChange={(e) => importFile(e.target.files?.[0])} />
     </Modal>
   );
 }

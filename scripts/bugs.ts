@@ -9,7 +9,8 @@
 // Writes <outDir>/<n>-<id>.blockhours.json per report, its screenshot beside it as <n>-<id>.jpg (or .webp/.png; v0.17.1)
 // and <outDir>/current.blockhours.json (outDir: ./bugs-out). A report made without a game has no snapshot file.
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { readBugsText } from './bugFile';
 import { join } from 'node:path';
 import { FIXED_REPORTS } from '../src/data/fixedReports';
 import { isCrewAlarm, parseBugsFile, shotExt, snapshotText, snapshotTextFor } from '../src/ui/bugReports';
@@ -22,7 +23,7 @@ function main(): void {
     console.log('usage: bugs.ts <file.blockhours-bugs.json> [outDir]');
     process.exit(1);
   }
-  const data = parseBugsFile(readFileSync(file, 'utf8'));
+  const data = parseBugsFile(readBugsText(file));
   mkdirSync(outDir, { recursive: true });
   console.log(`${data.app} · exported ${data.exportedAt} · ${data.company ?? '(no game)'} · ${data.reports.length} report(s)`);
   if (data.skipped?.length) console.log(`left out of this export: ${data.skipped.map((x) => `${x.id} (${x.status}${FIXED_REPORTS[x.id] ? `, fixed in ${FIXED_REPORTS[x.id].version}` : ''})`).join(', ')}`);

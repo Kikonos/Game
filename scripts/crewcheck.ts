@@ -12,7 +12,8 @@
 // re-roster or refund are switched off for the judging); the last column says what this version's planner does with
 // the same game on load ("crewed now" / "still short").
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
+import { readBugsText } from './bugFile';
 import { fmtDateTime } from '../src/engine/core/time';
 import type { GameState } from '../src/engine/core/types';
 import { flightCrewStatus } from '../src/engine/crew';
@@ -92,10 +93,10 @@ function main(): void {
   const jsonOut = process.argv.find((a) => a.startsWith('--json='))?.slice(7);
   const [file] = args;
   if (!file) {
-    console.log('usage: crewcheck.ts <file.blockhours-bugs.json | save.json> [--plans] [--json=out.json]');
+    console.log('usage: crewcheck.ts <file.blockhours-bugs.zip/.json | save.json> [--plans] [--json=out.json]');
     process.exit(1);
   }
-  const text = readFileSync(file, 'utf8');
+  const text = readBugsText(file);
   const rows: Row[] = [];
   let head = '';
   if (text.slice(0, 200).includes(`"${BUGS_FORMAT}"`)) {

@@ -54,6 +54,13 @@ export const FIXED_REPORTS: Record<string, FixedReport> = {
   bmwdnxjlp5jo6: { version: 'v0.23.1', what: 'a running route\'s cabin can be changed in Sales › Cabin (business and economy, or economy only), with seats, passengers, revenue and profit compared first.' },
   bmwdnzq5ab7lk: { version: 'v0.23.1', what: 'the times were checked: Lisbon–Bissau takes about 4 h 20 gate to gate in the game, close to the real timetables, so they stay.' },
   bmwdp7pj1ebdw: { version: 'v0.23.1', what: 'checked, and it is realistic: in ACMI the operator pays for maintenance. With older 757s, maintenance and its reserves are your biggest cost, about 30 % of spending; newer aircraft cost less.' },
+  // v0.27.2 the six reports of the 30 Nov export: fixed in v0.24 and v0.26 but never listed here, so they were not cleared.
+  bmwfaqym763ac: { version: 'v0.26', what: 'Funchal, Innsbruck, Kathmandu, La Paz and Cusco need a qualified captain: a simulator day (about $4,000) is booked when you sign.' },
+  bmwfcoyq86eiv: { version: 'v0.24', what: 'an overflow job only asks for the aircraft the airline really flies, so Virgin Atlantic work is widebody on long sectors.' },
+  bmx0qtc99j5b6: { version: 'v0.26', what: 'on iPad the page no longer zooms in on a double tap or a pinch outside the map.' },
+  bmx3oeqdq4853: { version: 'v0.26', what: 'positioning further than two fuel stops flies as ferry days (Lisbon to Honiara on a 737), and a job that cannot be reached says why.' },
+  bmx3ohcwu5cft: { version: 'v0.26', what: 'far fewer late payers: about 9 in 10 airline invoices are paid on time, and offers show the client\'s pay record.' },
+  bmx3or06e96pn: { version: 'v0.26', what: 'planning classes no longer brings the same pop-up and chime again and again.' },
 };
 
 /** 'v0.17.2' → [0, 17, 2]. Pure. */

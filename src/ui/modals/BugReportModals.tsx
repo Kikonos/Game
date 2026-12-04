@@ -6,7 +6,8 @@ import { Bug, Check, ChevronDown, ChevronRight, ClipboardCopy, Download, ImageOf
 import { useEffect, useState } from 'react';
 import { fmtDateTime } from '../../engine/core/time';
 import type { GameState, Ref } from '../../engine/core/types';
-import { addReport, captureContext, dropReports, exportFile, exportFileName, exportReady, exportSelection, fixedHousekeeping, fixedLine, hasDurableStore, isCrewAlarm, makeReport, markSent, readCleared, reportStatus, reportStore, storageBytes, storageNote, summaryText, type BugContext, type BugPrefill, type BugReport, type BugReportMeta, type BugShot, type ClearedReport, type ReportStatus } from '../bugReports';
+import { zipText } from '../zip';
+import { addReport, captureContext, dropReports, exportFile, exportFileName, exportZipName, exportReady, exportSelection, unpackForExport, fixedHousekeeping, fixedLine, hasDurableStore, isCrewAlarm, makeReport, markSent, readCleared, reportStatus, reportStore, storageBytes, storageNote, summaryText, type BugContext, type BugPrefill, type BugReport, type BugReportMeta, type BugShot, type ClearedReport, type ReportStatus } from '../bugReports';
 import { deviceNow } from '../device';
 import { Modal } from '../components/ui';
 import { Help } from '../components/Help';
@@ -68,9 +69,9 @@ function safeTheme(): string | undefined {
   }
 }
 
-/** Downloads a text file the way the save export does (works in the iPad home-screen app). */
-function download(text: string, name: string, type = 'application/json') {
-  const blob = new Blob([text], { type });
+/** Downloads a file the way the save export does (works in the iPad home-screen app). */
+function download(body: string | Uint8Array, name: string, type = 'application/json') {
+  const blob = new Blob([body as BlobPart], { type });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
@@ -78,6 +79,7 @@ function download(text: string, name: string, type = 'application/json') {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+const mb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** The report form: the screenshot the corner button took, a title, what happened and what was expected. */
@@ -195,12 +197,15 @@ export function BugReportsModal() {
         if (r) full.push(r);
       }
       // v0.23.1 a crew alarm whose snapshot is built on one sent before gets the game itself in the file.
-      download(exportFile(await exportReady(full), g, new Date(), sel.skipped), exportFileName(g?.company.name));
+      // v0.27.2 one .zip (about a tenth of the size): the plain file passed 30 MB, too big to send.
+      const at = new Date();
+      const zip = await zipText(exportFileName(g?.company.name, at), exportFile(unpackForExport(await exportReady(full)), g, at, sel.skipped), at);
+      download(zip, exportZipName(g?.company.name, at), 'application/zip');
       // v0.17.2 what went out is Sent from now on (Export all leaves it out unless Include sent is on).
       const now = Date.now();
       for (const r of full) if (reportStatus(r) === 'new') await reportStore().put(markSent(r, now));
       await refresh();
-      store.toast('good', 'Bug reports exported', `${full.length} report${full.length === 1 ? '' : 's'}${g ? ' and the current save' : ''} in one file.${sel.skipped.length ? ` ${sel.skipped.length} already sent or fixed left out.` : ''}`);
+      store.toast('good', 'Bug reports exported', `${full.length} report${full.length === 1 ? '' : 's'}${g ? ' and the current save' : ''} in one zip file, ${mb(zip.length)}.${sel.skipped.length ? ` ${sel.skipped.length} already sent or fixed left out.` : ''}`);
     } catch (e) {
       store.toast('bad', 'Export failed', (e as Error).message);
     } finally {
@@ -264,7 +269,7 @@ export function BugReportsModal() {
   return (
     <Modal title={<>Bug reports <Help title="Bug reports">
       <p>Each report keeps a screenshot and the game at that moment.</p>
-      <p>Export writes one file with your new reports and your current save; what you export is marked Sent.</p>
+      <p>Export writes one small zip file with your new reports and your current save. What you export is marked Sent.</p>
       <p>When the game opens after an update, the reports it fixed are deleted. Cleared shows what each fix was.</p>
       <p>Crew alarms: the game files every crew alarm here by itself, with the game at that minute, so it can be checked later whether the alarm was right. They go out with Export. After an update the old ones are deleted; the new version files again whatever is still wrong.</p>
     </Help></>} icon={<Bug className="accent" />} onClose={close} footer={
