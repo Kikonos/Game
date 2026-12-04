@@ -1,3 +1,11 @@
+# LATEST (2026-12-04 ~02:45Z): v0.27.2 RELEASED (commit 87ef697e on main / claude/contrail-airline-game / v026-release; bundle index-BXMq1-0m.js; branch v0272 = ed9b7c6c, worktree /home/user/wt/v0272)
+- The 9 player reports of the 4 Dec export fixed (AOG other-type swap, AOG cover one-off, lease return blocking, in-talks hold, trip move lessor text, sub-charter week grouping on the 2000 epoch, old Crew Planning cards, bulk airport training).
+- New AirportQualModal (bulk Cat C captain training): from Crew Planning, the Crew select bar, and a "Train for <city>" button on Category C crew-short cards (control.ts catCAction).
+- Crew alarm review: reserve purser falsely "wrong place" was a real bug (check.ts reserveSeat); crossCheck skips closed airports; selfCheck counts a ride-in under 10 h rest as one duty. All 49 export ids in fixedReports.ts.
+- invariants.ts: a ride home to base on a training day is excused like sick or leave (airport sim day is at home; a captain away is flown home on it).
+- Checks: vitest 3244 pass, det identical, seed 1 wide inv 0 errors 1 warn (replan-loop), seed 2 0 errors 20 warns (CS-TWQ ac-plan-overlap from the Niger closure airspace:wait slip in world.ts, untouched, worth a look), save inv 0 errors.
+- Open: the seed 2 CS-TWQ overlap warnings; training dept may pick a sim day right after a trip ends away (rides home 04:20 that morning).
+
 # LATEST (2026-12-03 ~13:45Z): v0.27.1 RELEASED (commit 8566ff1a on main / claude/contrail-airline-game / v026-release; bundle index-X_i47QIR.js; branch v0271 = 8cca03e3, worktree /home/user/wt/v0271)
 - Offer C-check false positive fixed (feasibility.ts §11: the window is the job; positionOut counts only within 3 days of the job end). Fixture save-v027-chevron-ccheck.lz.txt + ccheckWindow.test.ts.
 - Offer dialog: plain check lines with dots, plain "If we cancel" line (player asked; CancelSteps/PassChips remain unused in offer/OfferVisuals.tsx).
