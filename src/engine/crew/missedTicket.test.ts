@@ -87,6 +87,8 @@ describe('v0.10.1 a ticket out the crew member never boards', () => {
     f0.heldAt = g.now - 60;
     f0.crewDecided = true;
     f0.crewTries = 7;
+    // (A save from before the repair ran: v0.27.4 runs it once per save, crew/index.ts.)
+    delete g.stats.missedOnLoad;
     const h = deserialize(serialize(g));
     const t2 = h.flights[ticket.id];
     const f = h.flights[f0.id];

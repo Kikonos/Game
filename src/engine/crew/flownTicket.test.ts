@@ -47,6 +47,8 @@ describe('a flown ticket out held by a later duty', () => {
 
   it('still takes off crew who never got there (v0.10.1 repair)', () => {
     const { g, ticket } = trip(false);
+    // (A save from before the repair ran: v0.27.4 runs it once per save, crew/index.ts.)
+    delete g.stats.missedOnLoad;
     const h = deserialize(serialize(g));
     expect(h.flights[ticket].crewIds).toEqual([]);
   });
