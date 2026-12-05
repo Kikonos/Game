@@ -270,6 +270,7 @@
 .nv-advice-row { display: flex; align-items: center; gap: 10px; padding-top: 8px; border-top: 1px solid rgba(var(--line-rgb), 0.1); }
 .nv-advice-row .btn { flex-shrink: 0; }
 .nv-advice-row .col { min-width: 0; gap: 2px; line-height: 1.35; }
+.nv-advice-all { border-top: none; padding: 8px 10px; border-radius: 10px; background: rgba(var(--accent-rgb), 0.08); }
 
 /* Fuel stop or stopover */
 .nv-stop { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); }

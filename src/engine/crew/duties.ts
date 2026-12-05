@@ -1154,7 +1154,7 @@ function ownTrailOk(g: GameState, p: Pairing, c: CrewMember, upto: Duty): boolea
     if (f && f.status !== 'cancelled' && aboard(f, c.id) && f.sta <= first.report) out = f;
   }
   const homeAt = homeOf(g, c, p);
-  const home = last.restAt !== homeAt ? planHome(last, homeAt, cabinEarly(g, p) + outExtra(out, duties)) : null;
+  const home = last.restAt !== homeAt ? planHome(last, homeAt, cabinEarly(g, p) + outExtra(out, duties), 0, c.base) : null;
   const own: Seg[] = [];
   for (const d of duties) own.push(...dutySegs(g, c, p, d, d === first ? out : null, d === last ? home : null, true));
   const before = segsOf(g, c, p.id).filter((s) => s.end <= first.report);
@@ -1709,8 +1709,22 @@ function chainDeployment(g: GameState, c: Contract, acId: string, duties: Duty[]
   // trips from Lisbon, every base started at 2 sets) is sized again on the programme's own duties when they come, while
   // no tour is planned yet and before the programme starts (an older save's deployment under way keeps its sizing).
   const work = duties.some((d) => !emptyDuty(g, d));
-  if (!dep || (!dep.work && work && !dep.pairingIds.length && g.now < c.start)) {
-    const start = dep?.start ?? dayStart(duties[0].report);
+  // v0.27.3 the player ("I keep getting crew alarms for this Jetstar contract"): a base signed long ahead whose first
+  // duty planned was the aircraft's leg home at the end (the leg out was a trip) made its deployment start that day,
+  // 3 Jul 2029 for a lease from 30 Nov 2028. Every duty of the programme fell before it, so none joined a tour: each
+  // flew as a trip from Lisbon, crews ran out of rest at Melbourne, and flights were sub-chartered or paid penalties.
+  // A deployment with no tour on record yet starts again at its first duty with work (today at the earliest).
+  const firstWork = duties.find((d) => !emptyDuty(g, d) && d.report >= g.now);
+  const late = !!dep && !!firstWork && firstWork.report < dep.start && !dep.pairingIds.some((id) => !!g.pairings[id]);
+  if (!dep || late || (!dep.work && work && !dep.pairingIds.length && g.now < c.start)) {
+    // (Root cause, v0.27.3: signed on 3 Oct, the programme's own flights roll in 28 days ahead, the ferry out from
+    // Minneapolis flew as a trip, so the one duty here was the ferry home in July. A base made before any work duty starts
+    // on the contract's first day, not on whatever empty duty it saw first.)
+    const start = late ? dayStart(Math.max(g.now, firstWork!.report)) : dep?.start ?? dayStart(work ? duties[0].report : Math.max(g.now, Math.min(c.start, duties[0].report)));
+    if (dep && late) {
+      dep.start = start;
+      delete dep.setEnd;
+    }
     dep ??= { id: nextId(g, 'dp'), contractId: c.id, aircraftId: acId, base, start, end: Math.max(c.end, duties[duties.length - 1].release), setsOnStation: 0, pairingIds: [] };
     // ... and until they come, on its pattern (crew/farBase.ts patternSets), so the crew are hired in time.
     const sets = Math.max(sizeSets(g, dep, duties, start, R), patternSets(c.pattern, g.fleet[acId]?.typeId));

@@ -20,6 +20,7 @@ import { crewName, dutyLegality, flightCrewStatus, outOfHours } from '../engine/
 import { problemAt } from '../engine/problems';
 import { deserialize, serialize } from '../engine/save';
 import { applyDeltaText, deltaText } from './snapDelta';
+import { compressAsync } from './asyncSave';
 
 /** The export file's format tag and version. */
 export const BUGS_FORMAT = 'blockhours-bugs';
@@ -203,22 +204,39 @@ let tip: { id: string; text: string; keyChars: number; since: number; depth: num
 /** Tests: forget the chain. */
 export const resetSnapChain = (): void => { tip = null; };
 
+/**
+ * lz-string of `text`, or of its changes from `base`: in the save worker when there is one (v0.27.3 perf: a whole big
+ * game took over a second on the main thread, every reload and every SNAP_CHAIN_MAX alarms), else here.
+ */
+async function packText(text: string, base?: string): Promise<string> {
+  const job = compressAsync(text, base);
+  if (job) {
+    try {
+      return await job;
+    } catch { /* done here below */ }
+  }
+  return LZString.compressToUTF16(base !== undefined ? deltaText(base, text) : text);
+}
+
 /** A report's snapshot for the save text `text`: the changes from the last one filed when they are small, else the whole game. Updates the chain. */
-function chainSnapshot(id: string, text: string, list: readonly BugReportMeta[]): { snapshot: string; snapBase?: string } {
+async function chainSnapshot(id: string, text: string, list: readonly BugReportMeta[]): Promise<{ snapshot: string; snapBase?: string }> {
   const t = tip;
   if (t && t.depth < SNAP_CHAIN_MAX && list.some((r) => r.id === t.id && r.size > 0)) {
     try {
-      const d = LZD_MARK + LZString.compressToUTF16(deltaText(t.text, text));
+      const d = LZD_MARK + (await packText(text, t.text));
       if (d.length <= t.keyChars / 2 && t.since + d.length <= t.keyChars) {
         tip = { id, text, keyChars: t.keyChars, since: t.since + d.length, depth: t.depth + 1 };
         return { snapshot: d, snapBase: t.id };
       }
     } catch { /* the whole game below */ }
   }
-  const whole = packSnapshot(text);
+  const whole = LZ_MARK + (await packText(text));
   tip = { id, text, keyChars: whole.length, since: 0, depth: 0 };
   return { snapshot: whole };
 }
+
+/** v0.27.3 crew alarm batches filed one after another (the snapshot chain reads the last one filed). */
+let filing: Promise<unknown> = Promise.resolve();
 
 /**
  * Files a batch of crew alarms (the same game minute): the new ones only (newCrewAlarms), one snapshot between them
@@ -226,19 +244,26 @@ function chainSnapshot(id: string, text: string, list: readonly BugReportMeta[])
  * housekeeping. Returns the reports written. `saveText`: the game at that minute as save text (serialize); v0.23.1 it
  * is kept as the changes since the record before when they are small (chainSnapshot).
  */
-export async function addCrewAlarms(batch: readonly CrewAlarmEntry[], context: (a: CrewAlarmEntry) => BugContext, saveText: () => string, gameTime: (t: Minute) => string, store: ReportStore = reportStore(), now = Date.now()): Promise<BugReport[]> {
+export function addCrewAlarms(batch: readonly CrewAlarmEntry[], context: (a: CrewAlarmEntry) => BugContext, saveText: () => string, gameTime: (t: Minute) => string, store: ReportStore = reportStore(), now = Date.now()): Promise<BugReport[]> {
+  const run = filing.then(() => addCrewAlarms0(batch, context, saveText, gameTime, store, now));
+  filing = run.catch(() => undefined);
+  return run;
+}
+
+async function addCrewAlarms0(batch: readonly CrewAlarmEntry[], context: (a: CrewAlarmEntry) => BugContext, saveText: () => string, gameTime: (t: Minute) => string, store: ReportStore, now: number): Promise<BugReport[]> {
   const list = await store.list();
   const fresh = newCrewAlarms(list, batch);
   if (!fresh.length) return [];
   const out: BugReport[] = [];
   let holder = list.find((r) => isCrewAlarm(r) && r.size > 0 && r.alarm?.t === fresh[0].t)?.id;
-  fresh.forEach((a, i) => {
+  for (let i = 0; i < fresh.length; i++) {
+    const a = fresh[i];
     const id = newId();
-    const snap = holder ? { snapshot: '' } : chainSnapshot(id, saveText(), list);
+    const snap = holder ? { snapshot: '' } : await chainSnapshot(id, saveText(), list);
     const r: BugReport = { id, createdAt: now + i, ...crewAlarmWords(a, gameTime(a.t)), context: context(a), size: snap.snapshot.length, ...snap, auto: 'crew-alarm', alarm: a, ...(holder ? { snapOf: holder } : {}) };
     holder ??= r.id;
     out.push(r);
-  });
+  }
   for (const r of out) await store.put(r);
   const hk = crewAlarmHousekeeping(await store.list());
   if (hk.remove.length || hk.strip.length) await dropReports(hk.remove, hk.strip, store);

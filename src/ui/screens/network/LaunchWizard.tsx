@@ -361,7 +361,7 @@ export function StopCompareCard({ cmp, mode, onPick, from, to, studied }: { cmp:
 }
 
 /** v0.21 the analyst's and the planner's suggestions, each applied with one tap. */
-function AdviceCard({ g, r, draft, apply }: { g: GameState; r: Route; draft: CaseDraft; apply: (a: Advice) => void }) {
+function AdviceCard({ g, r, draft, apply, applyAll }: { g: GameState; r: Route; draft: CaseDraft; apply: (a: Advice) => void; applyAll: (d: CaseDraft) => void }) {
   const a = useMemo(() => caseAdvice(g, r.id, { ...draft }), [g.network?.rev, g.heads, r.id, draft]); // eslint-disable-line react-hooks/exhaustive-deps
   const who = (x: Advice) => (x.who === 'analyst' ? a.analyst.name : a.planner.name)?.split(' ')[0] ?? (x.who === 'analyst' ? 'Analyst' : 'Planner');
   const missing = [!a.analyst.hired ? 'a commercial analyst' : '', !a.planner.hired ? 'a network planner' : ''].filter(Boolean);
@@ -371,6 +371,12 @@ function AdviceCard({ g, r, draft, apply }: { g: GameState; r: Route; draft: Cas
         <span className="row gap-6"><LineChart className="sc-ico-s accent" aria-hidden /><b className="small">Advice from your team</b></span>
         {missing.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => { store.closeModal(); store.navigate('company', { view: 'team', sel: { kind: 'head', id: a.analyst.hired ? 'netPlanner' : 'analyst' } }); }}>Hire {missing.join(' and ')}</button>}
       </div>
+      {a.all && (
+        <div className="nv-advice-row nv-advice-all">
+          <span className="col grow"><span className="small"><b>Best plan: {moneyDelta(a.all.gain)} a year</b> <span className="tiny muted">· {a.analyst.name?.split(' ')[0] ?? 'Analyst'}, analyst</span></span><span className="tiny muted">{a.all.steps.join(' · ')}</span></span>
+          <button className="btn btn-sm btn-primary" onClick={() => applyAll({ ...a.all!.plan } as CaseDraft)}>Apply all</button>
+        </div>
+      )}
       {a.list.map((x) => (
         <div key={x.key} className="nv-advice-row">
           <span className="col grow"><span className="small"><b>{x.title}</b> <span className="tiny muted">· {who(x)}, {x.who === 'analyst' ? 'analyst' : 'planner'}</span></span><span className="tiny muted">{x.why}</span></span>
@@ -383,6 +389,10 @@ function AdviceCard({ g, r, draft, apply }: { g: GameState; r: Route; draft: Cas
   );
 }
 
+/** The draft of each business case being edited, kept while the game is open (by route and its opening minute: ids repeat between games). */
+const drafts = new Map<string, CaseDraft>();
+const draftKey = (r: Route) => `${r.id}:${r.marketId}:${r.opened}`;
+
 /** Stage 2: the business case, the recommendation and the player's plan, with Go / Shelve. */
 function CaseCard({ g, r }: { g: GameState; r: Route }) {
   const m = marketOf(r);
@@ -390,7 +400,9 @@ function CaseCard({ g, r }: { g: GameState; r: Route }) {
   const first = (): CaseDraft | null => net.defaultDraft(g, r.id) ?? (rec ? {
     model: rec.model, days: rec.days, every: rec.every ?? 1, monthly: rec.monthly, out: rec.out, back: rec.back ?? 0, nights: rec.nights ?? m?.timetable.nights ?? 0, typeId: rec.typeId, layout: rec.layout, fares: 'market', marketing: 'normal',
   } : m ? { model: r.model, days: 1 << m.timetable.day, every: 1, monthly: m.timetable.pattern === 'monthly' ? { nth: 1, weekday: m.timetable.day } : undefined, out: m.timetable.out, back: m.timetable.back, nights: m.timetable.nights, typeId: 'b763', fares: 'market', marketing: 'normal' } : null);
-  const [draft, setDraft] = useState<CaseDraft | null>(first);
+  // v0.27.3 the plan survives closing the case: advice applied is not lost when it opens again.
+  const [draft, setDraft0] = useState<CaseDraft | null>(() => drafts.get(draftKey(r)) ?? first());
+  const setDraft: typeof setDraft0 = (v) => setDraft0((d) => { const n = typeof v === 'function' ? v(d) : v; if (n) drafts.set(draftKey(r), n); else drafts.delete(draftKey(r)); return n; });
   const c = useMemo(() => (draft ? (net.businessCase(g, r.id, draft) as EngineCase | null) : null), [g.network?.rev, r.id, draft]); // eslint-disable-line react-hooks/exhaustive-deps
   const at = m ? sharedStop(m) : null;
   const cmp = useMemo(() => {
@@ -436,7 +448,7 @@ function CaseCard({ g, r }: { g: GameState; r: Route }) {
       {rec && <RecommendationCard rec={rec} />}
       {draft && m && <RouteMap from={m.from} to={m.to} via={m.via} viaBack={m.viaBack} typeId={draft.typeId} rivals={m.competitors} height={200} className="nw-case-map" />}
       {draft && <DraftEditor g={g} m={m} d={draft} set={setDraft} />}
-      {draft && <AdviceCard g={g} r={r} draft={draft} apply={apply} />}
+      {draft && <AdviceCard g={g} r={r} draft={draft} apply={apply} applyAll={setDraft} />}
       {cmp && m && <StopCompareCard cmp={cmp} mode={stopChosen(cmp, !!m.stopover)} from={m.from} to={m.to} studied onPick={(k) => switchStop(k === 'stopover' ? 'stopover' : k === 'fuel' ? 'fuel' : cmp.plain.mode)} />}
       {c ? (
         <div className="col gap-10">

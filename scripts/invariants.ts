@@ -38,6 +38,7 @@ import { isCatC } from '../src/data/catC';
 import { DAY, fmtDateTime } from '../src/engine/core/time';
 import { cabinMinimum, crewInPaxSeats, etopsNeeded, reportMinutes, typeOf } from '../src/engine/core/perf';
 import type { GameState, Minute, Role } from '../src/engine/core/types';
+import { lateDeployments } from '../src/engine/crew/depRefund';
 import { offsetAt } from '../src/engine/crew/rules';
 import { inCurfew } from '../src/engine/core/curfew';
 import { openAfter } from '../src/engine/contracts/schedule';
@@ -145,6 +146,8 @@ const tzDiffH = (a: string, b: string, t: Minute) => Math.abs(offsetAt(a, t) - o
 
 export function createChecker(opts: CheckerOpts = {}) {
   const errors: Issue[] = [];
+  let depDay = -1;
+  const depLateSeen = new Map<string, number>();
   const warns: Issue[] = [];
   const seenKey = new Set<string>();
   const err = (code: string, t: Minute, text: string, key = `${code}|${text}`) => {
@@ -385,6 +388,21 @@ export function createChecker(opts: CheckerOpts = {}) {
         else if (!d.flightIds.includes(f.id)) warn('orphan', g.now, `${f.no} points to duty ${f.dutyId}, which does not list it`, `odl|${f.id}`);
       }
       if (f.kind === 'deadhead' && f.status === 'scheduled' && !f.crewIds.length && f.std > g.now) warn('orphan-ticket', g.now, `ticket ${f.no} ${f.from}–${f.to} ${fmtDateTime(f.std)} with nobody on it`, `ot|${f.id}`);
+    }
+    // ---- base deployments (v0.27.3): a crew base that starts after its own programme's flights (Jetstar at Melbourne
+    // started at the ferry home in July: every flight before it flew as a trip from Lisbon). Once a game day, on the
+    // flights still ahead (an older save is repaired at its next roster run).
+    if (Math.floor(g.now / DAY) !== depDay) {
+      depDay = Math.floor(g.now / DAY);
+      for (const { dep, c } of lateDeployments(g)) {
+        const ahead = Object.values(g.flights).filter((f) => f.contractId === c.id && f.status === 'scheduled' && f.aircraftId === dep.aircraftId && f.std > g.now + 14 * DAY && f.std < dep.start && f.kind !== 'positioning' && f.kind !== 'ferry').sort((a, b) => a.std - b.std);
+        // (Flights in the next two weeks may already fly as trips, by design. An older save carries the error in and its next
+        // roster run repairs it, so a day's grace before it counts.)
+        if (!ahead.length) continue;
+        const seen = depLateSeen.get(dep.id) ?? depDay;
+        depLateSeen.set(dep.id, seen);
+        if (depDay - seen >= 1) err('dep-late', g.now, `"${c.title}": crew base at ${dep.base} starts ${fmtDateTime(dep.start)}, after ${ahead.length} of its flights (first ${ahead[0].no} ${fmtDateTime(ahead[0].std)})`, `dl|${dep.id}`);
+      }
     }
     // ---- duties / pairings ----
     for (const d of Object.values(g.duties)) {

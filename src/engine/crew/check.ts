@@ -365,7 +365,7 @@ function planOne(g: GameState, c: CrewMember, p: Pairing, base: Seg[], existing:
       if (back.length && nextFrom(stay, last.release) === last.restAt) {
         base = stay;
         dropped.push(...back);
-      } else home = tour && !leaveNext ? tourHomePlan(g, p, last, c.base, cabinEarly(g, p)) : planHome(last, homeAt, cabinEarly(g, p) + outExtra(out, duties));
+      } else home = tour && !leaveNext ? tourHomePlan(g, p, last, c.base, cabinEarly(g, p)) : planHome(last, homeAt, cabinEarly(g, p) + outExtra(out, duties), 0, c.base);
     }
   }
   // Player bot round: a duty already under way (its first leg gone) is joined where its next leg leaves, by someone
@@ -418,7 +418,7 @@ function planOne(g: GameState, c: CrewMember, p: Pairing, base: Seg[], existing:
   if ((!existing || loose) && home && ftl.some((i) => i.code === 'recovery' && i.level === 'illegal' && i.dutyId === last.id)) {
     const plain = home;
     for (const wait of loose ? [-1, LIMITS.recovery, LIMITS.recovery + 12 * 60, LIMITS.recoveryLong] : [LIMITS.recovery, LIMITS.recovery + 12 * 60, LIMITS.recoveryLong]) {
-      home = wait < 0 ? planHome(last, homeAt, cabinEarly(g, p)) : planHomeAfter(last, homeAt, wait);
+      home = wait < 0 ? planHome(last, homeAt, cabinEarly(g, p), 0, c.base) : planHomeAfter(last, homeAt, wait);
       const s2 = buildSegs(g, c, p, duties, out, home);
       const f2 = evalSegs(ctx, merge(base, s2));
       if (!f2.some((i) => i.code === 'recovery' && i.level === 'illegal')) {
@@ -433,7 +433,7 @@ function planOne(g: GameState, c: CrewMember, p: Pairing, base: Seg[], existing:
   // than the minimum before the extended duty, the +2 h before / +2 h after option (ORO.FTL.205(d)) brings them home
   // 2 h sooner. evalSegs decides whether that option holds; the earlier ticket is kept only when nothing gets worse.
   if (!existing && home && last.ext && home.std > last.release + 60) {
-    const alt = planHome(last, homeAt, cabinEarly(g, p), EXT_REST.after - EXT_REST.split);
+    const alt = planHome(last, homeAt, cabinEarly(g, p), EXT_REST.after - EXT_REST.split, c.base);
     if (alt.std < home.std) {
       const s2 = buildSegs(g, c, p, duties, out, alt);
       const f2 = evalSegs(ctx, merge(base, s2));

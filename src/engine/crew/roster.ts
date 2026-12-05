@@ -2136,7 +2136,7 @@ function earlyHome(g: GameState, d: Duty, bad: { crewId: string; issue: Legality
     const t = d.deadheadIds.map((id) => g.flights[id]).find((f) => !!f && f.kind === 'deadhead' && f.status === 'scheduled' && !f.charter && f.from === d.restAt && f.std >= d.release && f.std - BAL.deadheadCheckIn > g.now && aboard(f, c.id));
     if (!t) continue;
     const out = duties[0].deadheadIds.map((id) => g.flights[id]).find((f) => !!f && f.status !== 'cancelled' && aboard(f, c.id) && f.sta <= duties[0].report) ?? null;
-    if (planHome(d, t.to, cabinEarly(g, p) + outExtra(out, duties)).std > t.std) ids.add(c.id);
+    if (planHome(d, t.to, cabinEarly(g, p) + outExtra(out, duties), 0, c.base).std > t.std) ids.add(c.id);
   }
   if (!ids.size) return false;
   rehome(g, p, ids);
@@ -3494,7 +3494,7 @@ setCrewTrailOkHook((g, p, c) => {
     if (f && f.status !== 'cancelled' && aboard(f, c.id) && f.sta <= duties[0].report) out = f;
   }
   const homeAt = homeOf(g, c, p);
-  const home = last.restAt !== homeAt ? planHome(last, homeAt, cabinEarly(g, p) + outExtra(out, duties)) : null;
+  const home = last.restAt !== homeAt ? planHome(last, homeAt, cabinEarly(g, p) + outExtra(out, duties), 0, c.base) : null;
   const own: Seg[] = [];
   for (const d of duties) own.push(...dutySegs(g, c, p, d, d === duties[0] ? out : null, d === last ? home : null, true));
   return !evalSegs({ ...ctxOf(g, c), slack: BAL.rosterSlack }, mergeSegs(segsOf(g, c, p.id), own)).some((i) => i.level === 'illegal' && i.code !== 'fdp');
@@ -3512,7 +3512,7 @@ function rehome(g: GameState, p: Pairing, only?: Set<string>): void {
     const homeAt = homeOf(g, c, p);
     // Player bot round: a one-day trip's ticket out that joins the day counts in the rest before the ticket home.
     const out = duties[0].deadheadIds.map((id) => g.flights[id]).find((f) => !!f && f.status !== 'cancelled' && aboard(f, c.id) && f.sta <= duties[0].report) ?? null;
-    const home = last.restAt !== homeAt ? (p.tour && !s.guest ? tourHomePlan(g, p, last, c.base, cabinEarly(g, p)) : planHome(last, homeAt, cabinEarly(g, p) + outExtra(out, duties))) : null;
+    const home = last.restAt !== homeAt ? (p.tour && !s.guest ? tourHomePlan(g, p, last, c.base, cabinEarly(g, p)) : planHome(last, homeAt, cabinEarly(g, p) + outExtra(out, duties), 0, c.base)) : null;
     // Rotations round: the ticket home that only moves is re-timed (moveHome), not bought again.
     if (home && moveHome(g, p, c, home)) continue;
     for (const d of duties) {

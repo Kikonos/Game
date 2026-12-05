@@ -29,6 +29,7 @@ import { DAY, fmtDateTime, fmtDay } from '../core/time';
 import type { ActionResult, Aircraft, GameState, MaintenanceEvent, Minute, ReregJob, ReregLine } from '../core/types';
 import { lockOf } from '../scenario/rules';
 import { cancelCheck, checkAirportOk, scheduleCheck } from './maintenance';
+import { returnStart } from './leaving';
 import { checkRegistration, cleanRegInput, regCountry, regFormat, suggestRegistration } from './registration';
 import { usd } from './util';
 
@@ -92,7 +93,12 @@ export function reregBlocked(g: GameState, aircraftId: string): string | null {
   if (ac.status === 'leasedOut') return 'Leased out: it flies on the lessee’s operations';
   if (ac.status === 'stored') return 'Stored: bring it back into service first';
   if (ac.sale) return `Sold to ${ac.sale.buyer}: hands over ${fmtDay(ac.sale.closes)}`;
-  if (ac.returning) return 'Going back to the lessor';
+  // v0.27.3 the player (bmx9j4h1thma6, CS-TSM): "It says I can't re-register because it's going back to the lessor ...
+  // in two years." A booked return blocks new marks only when it starts within the lessor's consent window.
+  if (ac.returning) {
+    const back = returnStart(g, ac);
+    if (back !== null && back < g.now + CONSENT_MIN_DAYS * DAY) return `Going back to the lessor ${fmtDay(back)}`;
+  }
   if (!ac.reg.startsWith(g.company.regPrefix)) return `On another state’s register: only ${g.company.regPrefix} marks can be changed here`;
   const o = ac.ownership;
   if (o.kind === 'dryLeaseIn') {

@@ -80,6 +80,7 @@ export {
 } from './control';
 import { closureTicketsOnLoad, escalateShortages, redoShortOnLoad } from './control';
 import { refundPlanLosses } from './planRefund';
+import { refundLateDeployments } from './depRefund';
 import { repairStuckFerries } from '../ops/ferryRepair';
 import { migrateRanks, migrateRelief } from './migrate';
 import { payBuyBack } from './buyBack';
@@ -669,6 +670,8 @@ function dailyCrew(g: GameState) {
   dailyLeave(g);
   // v0.18.2 deployments sized again on the programme ahead (fewer sets on station when fewer fly it all).
   resizeDeployments(g);
+  // v0.27.3 losses of a deployment that started late given back as they come (crew/depRefund.ts).
+  refundLateDeployments(g);
   dayPlanBefore(g);
   // Keep the published roster horizon filled (auto-roster policy), then bring home anyone left without work away.
   if (g.company.policies.autoRoster) recheckSoon(g);
@@ -881,6 +884,8 @@ export const crewModule: SimModule = {
     redoShortOnLoad(g);
     // v0.22.1 once: the money, reliability and relation that planning error cost are given back (crew/planRefund.ts).
     refundPlanLosses(g);
+    // v0.27.3 the losses of a deployment set to start at its contract's end (crew/depRefund.ts; also each midnight).
+    refundLateDeployments(g);
     // v0.23.2 once: a ferry stuck away while its job's flights were cancelled is planned again, and the compensation given back.
     // (Its flights changed: the roster follows at once, so the loaded game holds no duty of a leg that is gone.)
     if (repairStuckFerries(g)) crewModule.settle?.(g, true);

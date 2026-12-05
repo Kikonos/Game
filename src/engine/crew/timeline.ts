@@ -628,14 +628,18 @@ export function rideHomeFrom(g: GameState, from: string, to: string, std: Minute
  * Ticket home after the last duty: same day when the whole duty stays within 13 h, else after minimum rest (after a
  * planned extension +4 h, or +2 h with `extCut` 2 h when the crew member took the +2 h before option: ORO.FTL.205(d)).
  */
-export function planHome(d: Duty, to: string, early = 0, extCut = 0): TicketPlan {
+export function planHome(d: Duty, to: string, early = 0, extCut = 0, base?: string): TicketPlan {
   // v0.7.2 `early`: the cabin crew's earlier report (one ticket for the whole crew: the longest day sets the rest).
   const from = d.restAt;
   const blk = dhBlock(from, to);
   // Rotations round: on the route's timetable (the next departure).
   const std = snapDeparture(from, to, hour(d.release + 60, true));
   if (std + blk - d.report + early <= 13 * 60) return { from, to, std, sta: std + blk };
-  const rest = minRest({ dutyMin: d.release - d.report + early, atHome: false, augmented: d.augment > 0, tzShift: tzDeltaH(to, from, d.release), extended: !!d.ext }) - (d.ext ? extCut : 0);
+  // v0.27.3 the rest is the one the crew member's timeline asks (its time zones read from their home base): a first
+  // officer based in Lisbon on a Minneapolis tour got a ticket home after 10 h at Iqaluit where 14 h are due, and the
+  // plan read illegal (CVE1063, 25 Nov 2028).
+  const tz = Math.max(tzDeltaH(to, from, d.release), base ? tzDeltaH(base, from, d.release) : 0);
+  const rest = minRest({ dutyMin: d.release - d.report + early, atHome: false, augmented: d.augment > 0, tzShift: tz, extended: !!d.ext }) - (d.ext ? extCut : 0);
   const std2 = snapDeparture(from, to, hour(d.release + rest + CHECKIN(), true));
   return { from, to, std: std2, sta: std2 + blk };
 }

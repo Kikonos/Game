@@ -1950,6 +1950,8 @@ export interface Stats {
   planRefund?: number;
   /** v0.23.2 the one-off repair and refund for ferries stuck away while their job's flights were cancelled (ops/ferryRepair.ts): the amount given back (0: nothing); absent on an older save until it loads. */
   ferryRefund?: number;
+  /** v0.27.3 money given back for a deployment that started at its contract's end (crew/depRefund.ts): the messages paid back and the total; absent on an older save until it loads. */
+  depRefund?: { paid: string[]; money: number };
   /** v0.16.4 aircraft told stuck away from base (awayIdle card), with when that stay began (told once a stay). */
   awayTold?: Record<string, Minute>;
   /** Peak-staffing round: busy-month gaps already told in the Inbox ('<month key>|<family>|<role>'; past months pruned). */

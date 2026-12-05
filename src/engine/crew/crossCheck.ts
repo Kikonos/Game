@@ -395,7 +395,9 @@ export function crossCheck(g: GameState, flightId: string, kind?: AlarmKind): Cr
             const blkB = ticketBlock(arr, next.from);
             const direct = rideAfter(h, arr, next.from, end);
             const rested = rideAfter(h, arr, next.from, end + restNeed(dayLen, false, d.augment > 0, tzN, !!d.ext));
-            const okDirect = direct && direct.sta - (out && sameDay ? out.std - CHECKIN() : myStart) <= 18 * H && next.start - direct.sta >= restNeed(direct.sta - myStart, atHome, d.augment > 0, tzN, !!d.ext);
+            // (v0.27.3 home the same day within 13 h of the report, the planner's rule: crew/timeline.ts planHome. At 18 h
+            // a captain flown home at 17:40 after a 04:00 report read as a crew the planner missed: TB4080, 20 Nov 2028.)
+            const okDirect = direct && direct.sta - (out && sameDay ? out.std - CHECKIN() : myStart) <= 13 * H && next.start - direct.sta >= restNeed(direct.sta - myStart, atHome, d.augment > 0, tzN, !!d.ext);
             const okRested = rested && next.start - rested.sta >= restNeed(blkB + CHECKIN(), atHome, false, tzN, false);
             const ride = okDirect ? direct : okRested ? rested : null;
             if (!ride) return no('cannot be back for their next duty in time');

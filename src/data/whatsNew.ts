@@ -16,6 +16,23 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.27.3',
+    name: 'Jetstar refund, smoother play, route advice',
+    features: [
+      'Route advice has a Best plan with Apply all: your team tries every change in turn and gives you the full plan in one tap.',
+    ],
+    improvements: [
+      'The game runs smoother. Crew alarms are saved in the background, and a crew base no longer churns the roster every hour.',
+      'A business case keeps the plan you changed when you close it and open it again.',
+      'Fixed bug reports now clear themselves when the game opens.',
+    ],
+    fixes: [
+      'The Jetstar crew base at Melbourne now starts with the lease, not at its end. Crews stay there on tours. The sub-charters and days off it cost are refunded.',
+      'A lease return more than 6 months away no longer blocks re-registering the aircraft (CS-TSM).',
+      'A crew member\'s flight home now waits for their full rest. A first officer at Iqaluit could not be crewed before.',
+    ],
+  },
+  {
     version: 'v0.27.2',
     name: 'Airport training, route editing, player fixes',
     features: [

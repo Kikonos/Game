@@ -208,6 +208,8 @@ export interface CaseAdvice {
   list: Advice[];
   /** Nothing to change: the plan is the best the advisers found. */
   fine: boolean;
+  /** v0.27.3 every change the analyst would make, one after another, with the year's total gain. */
+  all?: { plan: RoutePlan; steps: string[]; gain: number };
 }
 
 const activeHead = (g: GameState, id: 'analyst' | 'netPlanner') => {
@@ -229,75 +231,79 @@ export function caseAdvice(g: GameState, routeId: string, draft: RoutePlan): Cas
   const est = r?.study?.est;
   const m = r ? marketOfRoute(r) : undefined;
   if (!r || !est || !m || !typeOf(draft.typeId) || (!an && !pl)) return out;
-  const start = firstFlightOf(g, r, draft);
   const base = studyBase(g, r);
   const x = base ? est.p50 / base : 1;
   const view = { ...r, model: draft.model };
-  const cur = project(g, view, draft, start, x);
-  const floor = Math.max(15_000, Math.abs(cur.rev) * 0.01);
-  const list: Advice[] = [];
-  if (an) {
-    const best = (key: Advice['key'], opts: { title: string; patch: Partial<RoutePlan>; extra?: number; why?: (gain: number, p: Projection) => string }[]) => {
-      let top: Advice | null = null;
-      for (const o of opts) {
-        const plan = { ...draft, ...o.patch };
-        if ('monthly' in o.patch && !o.patch.monthly) delete plan.monthly;
-        if ('season' in o.patch && !o.patch.season) delete plan.season;
-        if (chainProblem(m, plan.typeId)) continue;
-        const p = project(g, view, plan, start, x);
-        const gain = Math.round(p.result - cur.result - (o.extra ?? 0));
-        if (gain > floor && (!top || gain > top.gain)) top = { key, who: 'analyst', title: o.title, why: o.why ? o.why(gain, p) : `About ${k$(gain)} more a year.`, gain, patch: o.patch };
-      }
-      if (top) list.push(top);
-    };
-    const lfWhy = (gain: number, p: Projection) => `About ${k$(gain)} more a year; flights ${Math.round((p.seatSec ? p.paxSec / p.seatSec : 0) * 100)} % full.`;
-    // v0.23.2 a market with a dead season: fly the season only, or all year where the quiet months still pay.
-    const season = seasonMonths(m);
-    if (season && draft.model !== 'partner') {
-      best('season', [draft.season
-        ? { title: 'Fly all year', patch: { season: undefined }, why: (gain: number) => `About ${k$(gain)} more a year: the quiet months still cover their costs.` }
-        : { title: `Fly ${monthsWords(season)} only`, patch: { season: true }, why: (gain: number) => `About ${k$(gain)} more a year: out of season the flights go half empty.` }]);
-    }
-    // How often (a partner sets its own timetable).
-    if (draft.model !== 'partner') {
-      const f: { title: string; patch: Partial<RoutePlan>; why: typeof lfWhy }[] = [];
-      if (draft.monthly) {
-        f.push({ title: 'Fly every week', patch: { monthly: undefined, every: 1, days: 1 << draft.monthly.weekday }, why: lfWhy });
-        f.push({ title: 'Fly every two weeks', patch: { monthly: undefined, every: 2, days: 1 << draft.monthly.weekday }, why: lfWhy });
-      } else if (draft.every > 1) {
-        f.push({ title: 'Fly every week', patch: { every: 1 }, why: lfWhy });
-      } else {
-        const n = bits(draft.days);
-        for (let i = 0; i < 7; i++) {
-          if (draft.days & (1 << i)) {
-            if (n > 1) f.push({ title: `Drop the ${DAY_NAME[i]} flight`, patch: { days: draft.days & ~(1 << i) }, why: lfWhy });
-          } else if (n < 7) f.push({ title: `Add a ${DAY_NAME[i]} flight (${n + 1} a week)`, patch: { days: draft.days | (1 << i) }, why: lfWhy });
+  const levers = (draft: RoutePlan) => {
+    const start = firstFlightOf(g, r, draft);
+    const cur = project(g, view, draft, start, x);
+    const floor = Math.max(15_000, Math.abs(cur.rev) * 0.01);
+    const list: Advice[] = [];
+    if (an) {
+      const best = (key: Advice['key'], opts: { title: string; patch: Partial<RoutePlan>; extra?: number; why?: (gain: number, p: Projection) => string }[]) => {
+        let top: Advice | null = null;
+        for (const o of opts) {
+          const plan = { ...draft, ...o.patch };
+          if ('monthly' in o.patch && !o.patch.monthly) delete plan.monthly;
+          if ('season' in o.patch && !o.patch.season) delete plan.season;
+          if (chainProblem(m, plan.typeId)) continue;
+          const p = project(g, view, plan, start, x);
+          const gain = Math.round(p.result - cur.result - (o.extra ?? 0));
+          if (gain > floor && (!top || gain > top.gain)) top = { key, who: 'analyst', title: o.title, why: o.why ? o.why(gain, p) : `About ${k$(gain)} more a year.`, gain, patch: o.patch };
         }
-        if (n === 1) f.push({ title: 'Fly every two weeks', patch: { every: 2 }, why: lfWhy });
+        if (top) list.push(top);
+      };
+      const lfWhy = (gain: number, p: Projection) => `About ${k$(gain)} more a year; flights ${Math.round((p.seatSec ? p.paxSec / p.seatSec : 0) * 100)} % full.`;
+      // v0.23.2 a market with a dead season: fly the season only, or all year where the quiet months still pay.
+      const season = seasonMonths(m);
+      if (season && draft.model !== 'partner') {
+        best('season', [draft.season
+          ? { title: 'Fly all year', patch: { season: undefined }, why: (gain: number) => `About ${k$(gain)} more a year: the quiet months still cover their costs.` }
+          : { title: `Fly ${monthsWords(season)} only`, patch: { season: true }, why: (gain: number) => `About ${k$(gain)} more a year: out of season the flights go half empty.` }]);
       }
-      best('freq', f);
-      best('fares', (['low', 'market', 'high'] as const).filter((v) => v !== draft.fares).map((v) => ({
-        title: `${v === 'low' ? 'Low' : v === 'high' ? 'High' : 'Market'} fares`, patch: { fares: v },
-        why: (gain: number, p: Projection) => `About ${k$(gain)} more a year: ${v === 'high' ? 'the flights fill anyway' : v === 'low' ? 'more seats filled' : 'a better balance'} (${Math.round((p.seatSec ? p.paxSec / p.seatSec : 0) * 100)} % full).`,
-      })));
-      const C = BAL.v019.launch.campaign.cost;
-      best('campaign', (['low', 'normal', 'high'] as const).filter((v) => v !== draft.marketing).map((v) => ({
-        title: `${v === 'low' ? 'Low' : v === 'high' ? 'High' : 'Normal'} campaign`, patch: { marketing: v }, extra: (C[v] ?? 0) - (C[draft.marketing] ?? 0),
-        why: (gain: number) => `About ${k$(gain)} more in the first year after the campaign's own cost.`,
-      })));
+      // How often (a partner sets its own timetable).
+      if (draft.model !== 'partner') {
+        const f: { title: string; patch: Partial<RoutePlan>; why: typeof lfWhy }[] = [];
+        if (draft.monthly) {
+          f.push({ title: 'Fly every week', patch: { monthly: undefined, every: 1, days: 1 << draft.monthly.weekday }, why: lfWhy });
+          f.push({ title: 'Fly every two weeks', patch: { monthly: undefined, every: 2, days: 1 << draft.monthly.weekday }, why: lfWhy });
+        } else if (draft.every > 1) {
+          f.push({ title: 'Fly every week', patch: { every: 1 }, why: lfWhy });
+        } else {
+          const n = bits(draft.days);
+          for (let i = 0; i < 7; i++) {
+            if (draft.days & (1 << i)) {
+              if (n > 1) f.push({ title: `Drop the ${DAY_NAME[i]} flight`, patch: { days: draft.days & ~(1 << i) }, why: lfWhy });
+            } else if (n < 7) f.push({ title: `Add a ${DAY_NAME[i]} flight (${n + 1} a week)`, patch: { days: draft.days | (1 << i) }, why: lfWhy });
+          }
+          if (n === 1) f.push({ title: 'Fly every two weeks', patch: { every: 2 }, why: lfWhy });
+        }
+        best('freq', f);
+        best('fares', (['low', 'market', 'high'] as const).filter((v) => v !== draft.fares).map((v) => ({
+          title: `${v === 'low' ? 'Low' : v === 'high' ? 'High' : 'Market'} fares`, patch: { fares: v },
+          why: (gain: number, p: Projection) => `About ${k$(gain)} more a year: ${v === 'high' ? 'the flights fill anyway' : v === 'low' ? 'more seats filled' : 'a better balance'} (${Math.round((p.seatSec ? p.paxSec / p.seatSec : 0) * 100)} % full).`,
+        })));
+        const C = BAL.v019.launch.campaign.cost;
+        best('campaign', (['low', 'normal', 'high'] as const).filter((v) => v !== draft.marketing).map((v) => ({
+          title: `${v === 'low' ? 'Low' : v === 'high' ? 'High' : 'Normal'} campaign`, patch: { marketing: v }, extra: (C[v] ?? 0) - (C[draft.marketing] ?? 0),
+          why: (gain: number) => `About ${k$(gain)} more in the first year after the campaign's own cost.`,
+        })));
+      }
+      // Aircraft from our fleet, the cabin, a night there.
+      const types = [...new Set(Object.values(g.fleet).filter((a) => a.status !== 'leasedOut').map((a) => a.typeId))].filter((t) => t !== draft.typeId);
+      best('aircraft', types.map((t) => ({ title: `Use the ${typeOf(t)?.short ?? t}`, patch: { typeId: t }, why: lfWhy })));
+      const lay = draft.layout === 'all-economy' ? 'two-class' : 'all-economy';
+      if (cabinFor(draft.typeId, lay).label !== cabinFor(draft.typeId, draft.layout ?? 'two-class').label) {
+        best('cabin', [{ title: lay === 'all-economy' ? 'All-economy cabin' : 'Business + economy cabin', patch: { layout: lay }, why: lfWhy }]);
+      }
+      const cab = cabinFor(draft.typeId, draft.layout ?? 'two-class');
+      const away = crewAwayCost(g, m, draft.typeId, cab.total, draft.nights);
+      if (draft.nights > 0 && !crewAwayCost(g, m, draft.typeId, cab.total, 0).longDay) best('nights', [{ title: 'Back the same day', patch: { nights: 0 }, why: (gain) => `About ${k$(gain)} more a year: no hotel nights for the crew.` }]);
+      else if (draft.nights === 0 && away.longDay) best('nights', [{ title: 'One night there', patch: { nights: 1 }, why: (gain) => `About ${k$(gain)} more a year: no third pilot for a ${away.dutyH} h day.` }]);
     }
-    // Aircraft from our fleet, the cabin, a night there.
-    const types = [...new Set(Object.values(g.fleet).filter((a) => a.status !== 'leasedOut').map((a) => a.typeId))].filter((t) => t !== draft.typeId);
-    best('aircraft', types.map((t) => ({ title: `Use the ${typeOf(t)?.short ?? t}`, patch: { typeId: t }, why: lfWhy })));
-    const lay = draft.layout === 'all-economy' ? 'two-class' : 'all-economy';
-    if (cabinFor(draft.typeId, lay).label !== cabinFor(draft.typeId, draft.layout ?? 'two-class').label) {
-      best('cabin', [{ title: lay === 'all-economy' ? 'All-economy cabin' : 'Business + economy cabin', patch: { layout: lay }, why: lfWhy }]);
-    }
-    const cab = cabinFor(draft.typeId, draft.layout ?? 'two-class');
-    const away = crewAwayCost(g, m, draft.typeId, cab.total, draft.nights);
-    if (draft.nights > 0 && !crewAwayCost(g, m, draft.typeId, cab.total, 0).longDay) best('nights', [{ title: 'Back the same day', patch: { nights: 0 }, why: (gain) => `About ${k$(gain)} more a year: no hotel nights for the crew.` }]);
-    else if (draft.nights === 0 && away.longDay) best('nights', [{ title: 'One night there', patch: { nights: 1 }, why: (gain) => `About ${k$(gain)} more a year: no third pilot for a ${away.dutyH} h day.` }]);
-  }
+    return { start, cur, floor, list };
+  };
+  const { cur, floor, list } = levers(draft);
   // The stop: the planner's call; without one, the analyst still weighs a stop the route already has.
   if (draft.model !== 'partner') {
     const who: Advice['who'] = pl ? 'planner' : 'analyst';
@@ -328,8 +334,29 @@ export function caseAdvice(g: GameState, routeId: string, draft: RoutePlan): Cas
   list.sort((a, b) => b.gain - a.gain);
   out.list = list.slice(0, 4);
   out.fine = !out.list.length;
+  // v0.27.3 the levers pull on each other (a bigger cabin makes high fares pay, more seats want more days), so one
+  // change at a time kept turning up new advice. The analyst now follows the best change until none is left and
+  // offers the whole plan in one tap. The stop changes the market itself, so it stays its own advice.
+  if (an) {
+    let plan: RoutePlan = { ...draft };
+    const steps: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const top = levers(plan).list.reduce<Advice | null>((t, a) => (a.patch && (!t || a.gain > t.gain) ? a : t), null);
+      if (!top?.patch) break;
+      plan = { ...plan, ...top.patch };
+      if ('monthly' in top.patch && !top.patch.monthly) delete plan.monthly;
+      if ('season' in top.patch && !top.patch.season) delete plan.season;
+      steps.push(top.title);
+    }
+    if (steps.length >= 2) {
+      const gain = Math.round(levers(plan).cur.result - cur.result - campaignCost(plan.marketing) + campaignCost(draft.marketing));
+      if (gain > floor) out.all = { plan, steps, gain };
+    }
+  }
   return out;
 }
+
+const campaignCost = (v: RoutePlan['marketing']) => BAL.v019.launch.campaign.cost[v] ?? 0;
 
 /** The big airports roughly on the way of a nonstop pair (a small detour, both legs real flights), biggest first. */
 export function stopCandidates(from: string, to: string, n = 4): string[] {
