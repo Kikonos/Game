@@ -8,7 +8,9 @@ import { fixture } from '../fixtures/compatKit';
 import { deserialize } from '../save';
 import { fromUTC } from '../core/time';
 import { autoRosterPlan } from './roster';
-import { depLosses, lateDeployments } from './depRefund';
+import { depLosses, lateDeployments, rampEnd, refundLateDeployments } from './depRefund';
+import { pushMessage } from '../core/messages';
+import { DAY } from '../core/time';
 
 describe('a base deployment never starts at its contract end (v0.27.3, Jetstar at Melbourne)', () => {
   const g = deserialize(fixture('v0273-jetstar-mel'));
@@ -28,5 +30,22 @@ describe('a base deployment never starts at its contract end (v0.27.3, Jetstar a
     expect(tours.length).toBeGreaterThanOrEqual(3);
     // Still the error's window (its losses until 15 Dec come back as they come), no other deployment.
     expect(lateDeployments(g).map((x) => x.dep.id)).toEqual([dep().id]);
+  });
+
+  it('v0.27.4 the ramp-up until the first crew change comes back too, in one payment at its end', () => {
+    const d = dep();
+    const end = rampEnd(g, d);
+    expect(end).toBeGreaterThan(d.start);
+    expect(end).toBeLessThanOrEqual(d.start + 42 * DAY);
+    const no = Object.values(g.flights).find((f) => f.contractId === d.contractId && f.aircraftId === d.aircraftId && f.kind === 'revenue' && f.std > d.start + 2 * DAY && f.std < end)!.no;
+    const before = g.stats.depRefund!.money;
+    g.now = d.start + 3 * DAY;
+    pushMessage(g, { cue: null, tone: 'info', cat: 'crew', title: `Test Pilot works the day off on Tue 19 Dec 2028 for ${no} (+$2.5K)`, body: 'Paid at twice a day\'s pay once they report.' });
+    expect(refundLateDeployments(g)).toBe(0);
+    g.now = end;
+    expect(refundLateDeployments(g)).toBe(2_500);
+    expect(refundLateDeployments(g)).toBe(0);
+    expect(g.stats.depRefund!.money).toBe(before + 2_500);
+    expect(g.messages.find((m) => /^Refund: crew planning error, Jetstar/.test(m.title) && /first crew change/.test(m.body))).toBeTruthy();
   });
 });

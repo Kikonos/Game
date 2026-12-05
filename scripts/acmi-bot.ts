@@ -2014,8 +2014,28 @@ function watchFarTravel(g: GameState): void {
   for (const f of deadheadFlights(g)) {
     if (f.charter || f.std > g.now || f.std < g.now - 3 * 60 || !f.crewIds.length || (!bases.has(f.from) && !bases.has(f.to))) continue;
     const k = `${f.from}|${f.to}|${f.std}`;
+    if (!farTravel.has(`${k}|${f.id}`)) {
+      farWhy.set(`${k}|${f.id}`, farReason(g, f));
+      if (process.env.FAR_DETAIL) {
+        const near = deadheadFlights(g).filter((o) => o.id !== f.id && o.crewIds.length && Math.abs(o.std - f.std) < 2 * DAY && ((o.from === f.from && o.to === f.to) || (o.to === f.to && o.from !== f.from) || (o.from === f.from && o.to !== f.to)));
+        farDetail.set(`${k}|${f.id}`, `${fmtDateTime(f.std)} ${f.from}-${f.to} ${f.no} [${f.crewIds.map((c) => g.crew[c]?.role ?? '?').join(',')}] ${f.why ?? '-'} | near: ${near.map((o) => `${fmtDateTime(o.std)} ${o.from}-${o.to} x${o.crewIds.length}`).join('; ') || 'none'}`);
+      }
+    }
     farTravel.set(`${k}|${f.id}`, f.crewIds.length);
   }
+}
+/** Why a far-base ticket was bought: the ticket's own reason, else where its duty sits in the pairing (tour change out or home, mid-tour, a trip). */
+const farWhy = new Map<string, string>();
+const farDetail = new Map<string, string>();
+function farReason(g: GameState, f: Flight): string {
+  if (f.why) return f.why.split(/[ :]/)[0];
+  const d = g.duties[crewIx(g).ticketDuty.get(f.id) ?? ''];
+  const p = d ? g.pairings[d.pairingId] : undefined;
+  if (!p) return 'noDuty';
+  if (!p.tour) return 'trip';
+  const first = p.dutyIds[0] === d!.id;
+  const last = p.dutyIds[p.dutyIds.length - 1] === d!.id;
+  return first && last ? 'tour1' : first ? 'tourOut' : last ? 'tourHome' : 'tourMid';
 }
 function farTravelLine(): string {
   const dep = new Map<string, number>();
@@ -2025,7 +2045,11 @@ function farTravelLine(): string {
   }
   const ns = [...dep.values()];
   const seats = ns.reduce((a, b) => a + b, 0);
-  return `far-base crew travel: ${dep.size} departures, ${farTravel.size} bookings, ${seats} crew; alone ${ns.filter((n) => n === 1).length}, 2-4 ${ns.filter((n) => n >= 2 && n <= 4).length}, 5+ ${ns.filter((n) => n >= 5).length} (crew in groups of 5+: ${Math.round((100 * ns.filter((n) => n >= 5).reduce((a, b) => a + b, 0)) / Math.max(1, seats))}%)`;
+  const lone = new Map<string, number>();
+  for (const [k, n] of farTravel) { const d = k.split('|').slice(0, 3).join('|'); if (dep.get(d) === 1 && n === 1) { const w = farWhy.get(k) ?? '?'; lone.set(w, (lone.get(w) ?? 0) + 1); } }
+  if (process.env.FAR_DETAIL) for (const [k, n] of farTravel) { const d = k.split('|').slice(0, 3).join('|'); if (dep.get(d) === 1 && n === 1) console.log('LONE ' + (farDetail.get(k) ?? k)); }
+  const loneTxt = [...lone].sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join(', ');
+  return `far-base crew travel: ${dep.size} departures, ${farTravel.size} bookings, ${seats} crew; alone ${ns.filter((n) => n === 1).length}, 2-4 ${ns.filter((n) => n >= 2 && n <= 4).length}, 5+ ${ns.filter((n) => n >= 5).length} (crew in groups of 5+: ${Math.round((100 * ns.filter((n) => n >= 5).reduce((a, b) => a + b, 0)) / Math.max(1, seats))}%) · alone by reason: ${loneTxt || 'none'}`;
 }
 
 /** v0.12.1 world tours seen: offered, signed, and the crew on each of their legs as flown (flights are pruned after a week). */

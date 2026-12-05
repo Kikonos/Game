@@ -1450,6 +1450,10 @@ export interface Deployment {
   work?: true;
   /** v0.18.2 a set stood down (fewer needed): no tour of set s from this minute (its last tour's end). */
   setEnd?: Record<number, Minute>;
+  /** v0.27.4 a base started late by the v0.27.3 bug: the end of its ramp-up (its first crew change), kept once found (crew/depRefund.ts). */
+  rampEnd?: Minute;
+  /** v0.27.4 the job's flight numbers in that ramp-up, kept with rampEnd (old flights are pruned before it ends). */
+  rampNos?: string[];
   /** v0.27.4 the first period's start of a set added later to a base whose crews change together (duties.ts joinGrid). */
   setFrom?: Record<number, Minute>;
   /** v0.27.4 per set of an older base (changes a few days apart): the common change it joins (duties.ts alignDeployments). */
@@ -1950,6 +1954,9 @@ export interface Stats {
   resizeOnLoad?: boolean;
   /** v0.25 r2 tours an older build planned past the rotation were crewed again from home once on load (crew/roster.ts repairAwayOnLoad). */
   awayOnLoad?: boolean;
+  /** v0.27.4 the v0.10.1 missed-ticket repair (crew/index.ts repairMissedTickets) has run on this save: it reads crew
+   *  away from a ride's station with no flight out on record as never boarded, wrong once that flight is pruned. */
+  missedOnLoad?: boolean;
   /** v0.22.1 the one-off refund for the crew-planning error (crew/planRefund.ts): the amount given back (0: nothing to refund); absent on an older save until it loads. */
   planRefund?: number;
   /** v0.23.2 the one-off repair and refund for ferries stuck away while their job's flights were cancelled (ops/ferryRepair.ts): the amount given back (0: nothing); absent on an older save until it loads. */

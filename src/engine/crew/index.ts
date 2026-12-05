@@ -812,6 +812,7 @@ export const crewModule: SimModule = {
     g.stats.perCrewRedo = true;
     g.stats.resizeOnLoad = true;
     g.stats.awayOnLoad = true;
+    g.stats.missedOnLoad = true;
     // v0.26 a new game's pilots start with no Category C airport qualifications (nothing to give them on a reload).
     (g.stats.v026 ??= {}).catC = true;
     g.stats.planRefund = 0;
@@ -847,7 +848,11 @@ export const crewModule: SimModule = {
     dayPlanLoad(g);
     // v0.18.1 annual leave by request: older saves keep their planned leave, booked against the allowance.
     leaveLoad(g);
-    repairMissedTickets(g);
+    // (v0.27.4 once per save: it is for pre-0.10.1 saves, and a later load read a ride home pruned since as never boarded.)
+    if (!g.stats.missedOnLoad) {
+      g.stats.missedOnLoad = true;
+      repairMissedTickets(g);
+    }
     // v0.12.1 open duties no longer list rides on legs already gone (a relinked positioning leg removed with crew on it).
     for (const d of Object.values(g.duties)) if (!d.done && d.deadheadIds.some((id) => !g.flights[id])) d.deadheadIds = d.deadheadIds.filter((id) => g.flights[id]);
     repairCutStandby(g);

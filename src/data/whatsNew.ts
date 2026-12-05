@@ -28,6 +28,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Notifications no longer cover the aircraft card on the map. Older ones fold into one line each. Tap or hover to see them all.',
       'Crews booked 7 days or more ahead can fly 40 on one airline flight, not 12.',
       'A base already running moves to one change day at its next crew change.',
+      'A crew member flying out alone, a replacement or after leave, now joins a flight your other crews already have booked, when it still lands them rested.',
+    ],
+    fixes: [
+      'The Jetstar base refund now also covers the rushed first weeks, up to the first crew change. It is paid in one go when that change is done.',
     ],
   },
   {

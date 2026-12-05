@@ -257,6 +257,33 @@ export function setClosedCheck(f: typeof closedCheck): void {
   closedCheck = f;
 }
 
+/** v0.27.4 how much earlier than its own plan a crew ticket out may leave to join a departure our crew already hold. */
+export const JOIN_EARLY = 12 * 60;
+/** v0.27.4 ... only for tickets this long (a far base's day of travel, not a short hop where an early seat is a lost night). */
+export const JOIN_BLOCK = 4 * 60;
+
+/**
+ * v0.27.4 crew travel together where it costs nothing operational: the departure from → to in [lo, hi] that our crew
+ * already hold seats on (most crew first, then the latest), with room left and `ok` for this crew member's rest or
+ * FDP, or null. A replacement or a lone change flown the same morning as a group's evening seat joins it. Never a rule:
+ * no such departure, and the ticket is the plan's own.
+ */
+function joinGroup(g: GameState, from: string, to: string, lo: Minute, hi: Minute, blk: number, ok: (std: Minute) => boolean): Minute | null {
+  if (from === to || blk < JOIN_BLOCK || hi < lo) return null;
+  const held = new Map<Minute, number>();
+  for (const f of deadheadFlights(g)) {
+    if (f.status !== 'scheduled' || f.charter || f.from !== from || f.to !== to || f.std < lo || f.std > hi || !f.crewIds.length) continue;
+    held.set(f.std, (held.get(f.std) ?? 0) + f.crewIds.length);
+  }
+  let best: Minute | null = null;
+  for (const [std, n] of held) {
+    const cap = std - g.now >= TT_GROUP_AHEAD ? TT_GROUP_SEATS : TT_CREW_SEATS;
+    if (n >= cap || fullDeparture(from, to, std) || !ok(std) || !ticketSlotOk(g, from, to, std, std + blk)) continue;
+    if (best === null || n > held.get(best)! || (n === held.get(best)! && std > best)) best = std;
+  }
+  return best;
+}
+
 /** The latest hour at or before t (not before lo) whose seat exists (ticketSlotOk), or null. Pure. */
 function slotBefore(g: GameState, from: string, to: string, t: Minute, lo: Minute, blk: number): Minute | null {
   // (Rotations round: departures sit on whole hours; a search from an odd minute walks the hours below it.)
@@ -361,15 +388,20 @@ export function outTicket(g: GameState, p: Pairing, d: Duty, from: string, ready
     if (ride.sta + rideRest + (tour ? OUT_REST_BUFFER : 0) <= own || x.fdp <= x.max) return { plan: ride, why: null };
   }
   // v0.12.1 (review) the fallback `exact` may be a seat that does not exist (inside a closure): never workable then.
+  // v0.27.4 a departure our crew already hold, up to JOIN_EARLY before the ticket's own and still landing rested (or
+  // within the FDP): the seat is taken there (crew fly together where it costs nothing; else the plan's own seat).
+  const join = (hi: Minute) => (rested >= first ? joinGroup(g, from, to, Math.max(first, hi - JOIN_EARLY), hi, blk, (s) => s <= rested || fits(s)) : null);
   if (early || change) {
+    const j = early ? null : join(rested);
+    if (j !== null) return { plan: mk(j), why: null };
     if (rested >= first && !ticketSlotOk(g, from, to, rested, rested + blk)) return { plan: mk(rested), why: `No ${from}–${to} seat lands in time` };
     return { plan: mk(rested), why: rested >= first ? null : `Rest at ${to} needed landing by ${at(rested + blk, g.now)}` };
   }
   const pref0 = hour(rep0 - OUT_BUFFER - blk, false);
   const pref = slotBefore(g, from, to, pref0, Math.max(first, exact), blk) ?? pref0;
   const prefFits = fits(pref) && ticketSlotOk(g, from, to, pref, pref + blk);
-  if (pref >= first && prefFits) return { plan: mk(pref), why: null };
-  if (rested >= first && ticketSlotOk(g, from, to, rested, rested + blk)) return { plan: mk(rested), why: null };
+  if (pref >= first && prefFits) return { plan: mk(join(pref) ?? pref), why: null };
+  if (rested >= first && ticketSlotOk(g, from, to, rested, rested + blk)) return { plan: mk(join(rested) ?? rested), why: null };
   const last = hour(rep - OUT_CONNECT - blk, false);
   let best: Minute | null = null;
   for (let std = Math.max(first, exact + 60); std <= last; std += 60) {
