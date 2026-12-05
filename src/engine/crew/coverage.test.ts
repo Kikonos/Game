@@ -43,8 +43,9 @@ describe('tour seats', () => {
     const others = new Set(Object.values(g.crew).filter((c) => (c.role === 'FO' || (c.role === 'CPT' && !inTour.has(c.id))) && c.id !== sick.id).map((c) => c.id));
     fillAll(g, [tour], emptyResult(), others);
     const parts = Object.values(g.pairings).filter((p) => p.tour && p.slots.some((s) => s.crewId === sick.id) && p.dutyIds.some((id) => ds.some((d) => d.id === id)));
-    expect(parts).toHaveLength(1);
-    const later = parts[0];
+    // (One later part, or several when the month's days off allow them only a duty here and there: v0.27.4 fixture.)
+    expect(parts.length).toBeGreaterThanOrEqual(1);
+    const later = parts.sort((a, b) => a.start - b.start)[0];
     expect(later.id).not.toBe(tour.id);
     expect(later.start).toBeGreaterThanOrEqual(ds[1].release);
     expect(tour.slots.find((s) => s.role === 'FO')!.crewId).toBeNull();

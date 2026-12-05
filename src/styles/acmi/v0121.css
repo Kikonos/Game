@@ -37,3 +37,20 @@
 .tour-panel .tour-stops .chip { font-size: 11px; }
 /* A phone on its side: the route map no taller than a third of the screen's width. */
 @media (max-height: 500px) { .tour-panel .tourmap { max-height: 200px; } }
+
+/* v0.27.4 (the player: "notifications overlap the aircraft card") the older toasts fold to one line above the newest;
+   hovering the stack or tapping a folded one fans them out. */
+.toast.mini { padding: 7px 12px; align-items: center; gap: 8px; animation: none; }
+.toast.mini .t-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+.toast.mini .t-body { display: none; }
+.toast.mini svg { width: 15px; height: 15px; margin-top: 0; }
+.toast.mini .toast-x { width: 24px; height: 24px; }
+.touch .toast.mini { padding: 8px 12px; }
+.touch .toast.mini .toast-x { width: 30px; height: 30px; }
+/* On the map with an aircraft or airport card open, the toasts stand left of the card and its zoom column, above the
+   fleet strip: the card stays readable. */
+:root:has(.ops-map.panel-open) .toasts:not(.over-modal) { right: calc(var(--edge-r) + 372px + 42px); bottom: calc(var(--ticker-h) + var(--vp-safe-b) + 76px); }
+:root.touch:has(.ops-map.panel-open) .toasts:not(.over-modal) { right: calc(var(--edge-r) + 372px + var(--tap) + 10px); }
+@media (max-height: 499.98px) {
+  :root:has(.ops-map.panel-open) .toasts:not(.over-modal) { bottom: calc(var(--vp-safe-b) + 70px); }
+}

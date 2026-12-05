@@ -33,6 +33,17 @@ export function Toasts() {
   // v0.25 a toast asking about an offer that is no longer open leaves the stack.
   const all = withoutClosedOffers(withoutOpenSubject(s.toasts, open), (id) => g?.offers[id]?.status === 'open');
   const list = short ? shownToasts(all, 2) : all;
+  // v0.27.4 the player ("notifications overlap the aircraft card"): the newest shows in full, the older ones fold to one
+  // line each above it. Hovering the stack, or tapping a folded one, fans them all out again for a while.
+  const [fan, setFan] = useState(false);
+  const fanTimer = useRef(0);
+  const fanFor = (ms: number) => {
+    setFan(true);
+    window.clearTimeout(fanTimer.current);
+    fanTimer.current = window.setTimeout(() => setFan(false), ms);
+  };
+  useEffect(() => () => window.clearTimeout(fanTimer.current), []);
+  const folded = (i: number) => !fan && i < list.length - 1;
   // A dialog on the stage: one the player opened, the decision that opened by itself, or the game-over card.
   const dialog = !!m || !!dec || !!g?.gameOver;
   // v0.9.1 a tap dismisses a toast (it fades and leaves the stack). v0.12.1 a tap opens what it is about when it is about
@@ -40,16 +51,21 @@ export function Toasts() {
   return (
     <>
       {/* With a dialog open the toasts move to the top centre, clear of its footer buttons. */}
-      <div className={`toasts ${dialog ? 'over-modal' : ''}`} aria-live="polite">
+      <div
+        className={`toasts ${dialog ? 'over-modal' : ''} ${fan ? 'fanned' : ''}`}
+        aria-live="polite"
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') { window.clearTimeout(fanTimer.current); setFan(true); } }}
+        onPointerLeave={(e) => { if (e.pointerType === 'mouse') fanFor(600); }}
+      >
         {s.toasts.length > 0 && !dialog && (
           <button className="toast-log-btn" onClick={() => store.navigate('inbox', { view: 'popups' })} aria-label="Recent pop-ups" title="Recent pop-ups">
             <History />
           </button>
         )}
-        {list.map((t) => (
+        {list.map((t, i) => (
           <div
             key={t.id}
-            className={`toast ${t.kind} ${t.leaving ? 'leaving' : ''} ${t.held ? 'held' : ''} ${t.sticky ? 'sticky' : ''} ${t.ref || t.msgId ? 'linked' : ''}`}
+            className={`toast ${t.kind} ${t.leaving ? 'leaving' : ''} ${t.held ? 'held' : ''} ${t.sticky ? 'sticky' : ''} ${t.ref || t.msgId ? 'linked' : ''} ${folded(i) ? 'mini' : ''}`}
             role="status"
             onPointerEnter={(e) => { if (e.pointerType === 'mouse') store.holdToast(t.id, true); }}
             onPointerLeave={(e) => { if (e.pointerType === 'mouse') store.holdToast(t.id, false); }}
@@ -57,6 +73,8 @@ export function Toasts() {
             onPointerUp={(e) => { if (e.pointerType !== 'mouse') store.holdToast(t.id, false); }}
             onPointerCancel={() => store.holdToast(t.id, false)}
             onClick={() => {
+              // A folded one opens up first (all of them, for a while): a tap reads before it acts.
+              if (folded(i)) return fanFor(8000);
               store.dismissToast(t.id);
               openToast(t);
             }}

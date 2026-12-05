@@ -26,6 +26,8 @@ function trip(): { g: GameState; p: Pairing; d: Duty; t: Flight } {
     const g = newGame(21, home);
     const o = hamBase(g, g.now + 3 * DAY, 30, waves);
     o.broker = undefined;
+    // v0.27.4 the aircraft already at HAM: no positioning out for the opening crews to ride, they fly out on tickets.
+    leased(g).at = 'HAM';
     if (!acceptOffer(g, o.id, [leased(g).id]).ok) continue;
     run(g, g.now + 60);
     for (const d of Object.values(g.duties).sort((a, b) => a.report - b.report)) {

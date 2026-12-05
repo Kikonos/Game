@@ -36,7 +36,8 @@ const levels = (g: GameState, d: Duty) => d.flightIds.map((id) => flightCrewStat
  */
 function laterRecoveryProblem(g: GameState, p: Pairing, duties: Duty[]): { early: Duty; late: Duty; crewId: string } {
   const c = g.crew[p.slots[0].crewId!];
-  const own = segsOf(g, c).filter((x) => x.kind !== 'log' && x.start >= p.start - DAY && x.start <= p.end);
+  // (v0.27.4 2 days: the crew change flies out the day before the change day, its ticket can leave over a day early.)
+  const own = segsOf(g, c).filter((x) => x.kind !== 'log' && x.start >= p.start - 2 * DAY && x.start <= p.end);
   const s0 = own[0].start;
   // The first duty after a gap-free run from the start of the tour (every break < 30 h).
   let k = 1;

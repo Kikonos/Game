@@ -46,11 +46,15 @@ describe('v0.17.2 rotations follow the length set under Company', () => {
         const len = p.tour!.to - p.tour!.from;
         const last = Math.abs(p.tour!.to - dep.end) < DAY;
         expect(len, `set ${p.tour!.set}`).toBeLessThanOrEqual(R + (last ? TOUR_TAIL : TOUR_STAGGER * DAY));
-        if (!last && p.tour!.from > dep.start) expect(len).toBe(R);
+        // (v0.27.4 a set added later joins the next common change: its first tour runs from its start to there.)
+        const joined = dep.setFrom?.[p.tour!.set] === p.tour!.from;
+        if (joined) expect(len).toBeLessThanOrEqual(R + TOUR_TAIL);
+        else if (!last && p.tour!.from > dep.start) expect(len).toBe(R);
       }
-      // The first changes a day apart.
+      // v0.27.4 the first changes on one day (the whole crew changes together).
       const a = dep.anchors!;
-      for (let s = 1; s < Math.min(a.length, dep.sized ?? a.length); s++) expect(a[s] - a[s - 1]).toBeLessThanOrEqual(DAY);
+      for (let s = 1; s < Math.min(a.length, dep.sized ?? a.length); s++) expect(a[s]).toBe(a[0]);
+      expect(new Set(tours(g).filter((p) => p.tour!.from > dep.start && dep.setFrom?.[p.tour!.set] !== p.tour!.from).map((p) => p.tour!.from)).size).toBeLessThanOrEqual(Math.ceil(75 * DAY / R));
     });
   }
 

@@ -1450,6 +1450,10 @@ export interface Deployment {
   work?: true;
   /** v0.18.2 a set stood down (fewer needed): no tour of set s from this minute (its last tour's end). */
   setEnd?: Record<number, Minute>;
+  /** v0.27.4 the first period's start of a set added later to a base whose crews change together (duties.ts joinGrid). */
+  setFrom?: Record<number, Minute>;
+  /** v0.27.4 per set of an older base (changes a few days apart): the common change it joins (duties.ts alignDeployments). */
+  join?: Record<number, Minute>;
 }
 
 export interface HireOrder {

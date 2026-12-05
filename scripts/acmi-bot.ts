@@ -76,6 +76,7 @@ import {
 import { cabinAt, cabinFits, refitTip } from '../src/engine/ops/cabin';
 import { crewIx, requiredEmpty } from '../src/engine/crew/timeline';
 import { deadheadFlights } from '../src/engine/core/entities';
+import { dhBlock } from '../src/engine/crew/timeline';
 import { deliveryQuote } from '../src/engine/ops/delivery';
 import { devMarketOffer } from '../src/engine/ops/market';
 import { restCards } from '../src/engine/problems/crew';
@@ -1968,6 +1969,7 @@ function play(g: GameState, t: Tally, end: number, onStep?: () => void): void {
     settle(g);
     watchTours(g);
     watchSplitTickets(g);
+    watchFarTravel(g);
     onStep?.();
   }
 }
@@ -2000,6 +2002,30 @@ function watchSplitTickets(g: GameState): void {
     }
     if (dup) splitTickets.set(k, `${fmtDateTime(fs[0].std)} ${k.split('|').slice(0, 2).join('-')} ${fs.map((f) => `${f.id}(${f.crewIds.length}${f.why ? ` ${f.why}` : ''})`).join(' + ')} [${dup}]`);
   }
+}
+
+/**
+ * v0.27.4 crew travel to and from far bases (deployments 4+ time zones or 6 h+ from home): each airline departure once,
+ * as it leaves, with the crew on it (every booking on it). The player: "in real ACMI everyone goes in bulk". Read only.
+ */
+const farTravel = new Map<string, number>();
+function watchFarTravel(g: GameState): void {
+  const bases = new Set(Object.values(g.deployments).filter((d) => d.end > g.now - DAY && dhBlock(g.company.homeBase, d.base) >= 6 * 60).map((d) => d.base));
+  for (const f of deadheadFlights(g)) {
+    if (f.charter || f.std > g.now || f.std < g.now - 3 * 60 || !f.crewIds.length || (!bases.has(f.from) && !bases.has(f.to))) continue;
+    const k = `${f.from}|${f.to}|${f.std}`;
+    farTravel.set(`${k}|${f.id}`, f.crewIds.length);
+  }
+}
+function farTravelLine(): string {
+  const dep = new Map<string, number>();
+  for (const [k, n] of farTravel) {
+    const d = k.split('|').slice(0, 3).join('|');
+    dep.set(d, (dep.get(d) ?? 0) + n);
+  }
+  const ns = [...dep.values()];
+  const seats = ns.reduce((a, b) => a + b, 0);
+  return `far-base crew travel: ${dep.size} departures, ${farTravel.size} bookings, ${seats} crew; alone ${ns.filter((n) => n === 1).length}, 2-4 ${ns.filter((n) => n >= 2 && n <= 4).length}, 5+ ${ns.filter((n) => n >= 5).length} (crew in groups of 5+: ${Math.round((100 * ns.filter((n) => n >= 5).reduce((a, b) => a + b, 0)) / Math.max(1, seats))}%)`;
 }
 
 /** v0.12.1 world tours seen: offered, signed, and the crew on each of their legs as flown (flights are pruned after a week). */
@@ -3069,6 +3095,7 @@ console.log(
     const pc = (x: number) => `${Math.round(x * 100)}%`;
     console.log(`play style: signed ${ps.signed} (${ps.perMonth.toFixed(1)}/month; ${Object.entries(ps.byKind).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ')}), lead ${Object.entries(ps.byLead).map(([k, n]) => `${k} ${n}`).join(', ')}, short ${pc(ps.shortShare)}, urgent ${pc(ps.urgentShare)}; sub-out ${ps.subOut} legs; crew/ac ${ps.crewPerAc.toFixed(1)}, sets/ac ${ps.setsPerAc.toFixed(1)} of ${ps.setsNeededPerAc.toFixed(1)}; hires ${ps.hires} (${ps.hiresAfterSign} ≤7 d after a signing); stacked on base ${ps.stacked}, running/ac ${ps.concurrentPerAc.toFixed(2)}`);
     console.log(idleLine());
+    console.log(farTravelLine());
     console.log(`split tickets (one trip or set, one departure, two bookings): ${splitTickets.size}${[...splitTickets.values()].slice(0, 6).map((x) => `\n    ${x}`).join('')}`);
     if (PLAYER) console.log(`player: hand-overs ${playerTally.subleases} trips (${playerTally.subLegs} legs, cost ${Math.round(playerTally.subCost / 1000)}k, still billed ${Math.round(playerTally.subBill / 1000)}k), signed short-notice ${playerTally.shortSigned}, calls ${playerTally.callsSigned}, crew-short ${playerTally.crewShortSigned}; hires: at signing ${playerTally.signHires}, round-up ${playerTally.roundUps}, busy-month ${playerTally.peakHires}; class plans ${playerTally.classPlans} (${playerTally.classPeople} people)`);
   }

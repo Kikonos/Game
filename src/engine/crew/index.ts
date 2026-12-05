@@ -11,12 +11,12 @@ import type { CrewMember, Duty, Flight, GameState, Minute, Pairing, SimEvent } f
 import { cancelConversion, classOf, dailyClasses, restoreCcqRatings } from './conversion';
 import { dailyClassReminders } from './classPlan';
 import { dailyCrewCosts, monthlySalaries } from './costs';
-import { afterDiversion, deletePairing, resizeDeployments, dutyLegality as dutyLevel, pairingSeats, planAircraft, refreshPairing, syncDuty } from './duties';
+import { afterDiversion, alignDeployments, deletePairing, resizeDeployments, dutyLegality as dutyLevel, pairingSeats, planAircraft, refreshPairing, syncDuty } from './duties';
 export { aboveMinimum, afterDiversion, legalMinimum } from './duties';
 import { dailyPay, dailySickness, onCrewJoin, onTrainingDone } from './hr';
 import { setRedundantHook } from './utilisation';
 import { dailyMorale, monthlyMorale, moraleShock, noteService, onDutyMorale, settleService, repairDaysOffMorale, repairStandbyMorale, setResignHooks } from './morale';
-import { autoRoster, repairAwayOnLoad, autoRosterFill, autoRosterPlan, closedWait, coverByDiscretion, noteAugmentedAboard, recheckBuyBacks, guardDuty, homeBeforeLeave, homeForLeave, leaveTrips, repairLeaveTrips, splitLeadingEmpty, onFlightsChanged, recheckAfterRelease, recheckNext, recheckPairing, recheckSoon, leaveAfterTickets, rebookAfterLateRelease, releaseCrew, releaseLeaver, removeCrew, repairGoneCrew, sendStrandedHome, settleRides, splitOverlong, stayOn, forgetGoneTickets, retimeToTimetable, unclashTickets } from './roster';
+import { autoRoster, repairAwayOnLoad, autoRosterFill, autoRosterPlan, closedWait, coverByDiscretion, noteAugmentedAboard, recheckBuyBacks, guardDuty, homeBeforeLeave, homeForLeave, leaveTrips, repairLeaveTrips, splitLeadingEmpty, onFlightsChanged, recheckAfterRelease, recheckNext, recheckPairing, recheckSoon, leaveAfterTickets, rebookAfterLateRelease, releaseCrew, rideHomeTogether, releaseLeaver, removeCrew, repairGoneCrew, sendStrandedHome, settleRides, splitOverlong, stayOn, forgetGoneTickets, retimeToTimetable, unclashTickets } from './roster';
 import { extFdp, localMin, minRest, referenceTime, signedTz, tzDeltaH, tzNights, woclMinutes } from './rules';
 import { clipToRest, dailyStandby, noteRecovery } from './standby';
 import { rosterHorizon, dayPlanAfter, dayPlanBefore, dayPlanInit, dayPlanLoad, dayPlanMonth, dropStrandedStandby, v09Stats } from './dayPlan';
@@ -668,6 +668,8 @@ function dailyCrew(g: GameState) {
   // v0.9 roster planning (UPDATE-0.9.md §R): annual leave and days off up to the horizon before the roster run.
   // v0.18.1 leave requests decided and made (crew/leave.ts), before the days off are planned.
   dailyLeave(g);
+  // v0.27.4 an older base whose crews change a few days apart: one common change day from the end of its planned tours.
+  alignDeployments(g);
   // v0.18.2 deployments sized again on the programme ahead (fewer sets on station when fewer fly it all).
   resizeDeployments(g);
   // v0.27.3 losses of a deployment that started late given back as they come (crew/depRefund.ts).
@@ -675,6 +677,8 @@ function dailyCrew(g: GameState) {
   dayPlanBefore(g);
   // Keep the published roster horizon filled (auto-roster policy), then bring home anyone left without work away.
   if (g.company.policies.autoRoster) recheckSoon(g);
+  // v0.27.4 the crew change and the closing team home together on our own empty leg when there is one.
+  rideHomeTogether(g);
 }
 
 /** v0.25 (perf) midnight phase 2: the auto-roster's pairings (autoRoster in two phases, see dailyRoster). */

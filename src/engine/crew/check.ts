@@ -10,7 +10,7 @@ import { dayFloorIssue, eveFloorIssue, monthFloorIssue, offIssue, offMovable } f
 import { evalSegs, EXT_REST, levelOf, LIMITS, type LegalityIssue, type Seg } from './rules';
 import { flightsRev } from '../core/entities';
 import { aboard, block12m, cabinEarly, crewIx, crewRev, ctxOf, droppableHome, droppableOut, dutyBlock, dutySegs, locAt, outExtra, outTicket, planHome, posSeg, planHomeAfter, planOut, reserveSeat, ridesHome, segsOf, segsTagOf, ticketPrice, ticketSlotOk, typeIdOf, withoutTickets, type TicketPlan } from './timeline';
-import { guestOn, homeOf, lastPart, sameTour, tourHomePlan, tourSpan, tourStationFor } from './tours';
+import { changeBy, changeHome, guestOn, homeOf, lastPart, sameTour, tourHomePlan, tourSpan, tourStationFor } from './tours';
 import { dutyClash } from './avail';
 import { leaveBackFor } from './leaveTrips';
 
@@ -306,8 +306,15 @@ function planOne(g: GameState, c: CrewMember, p: Pairing, base: Seg[], existing:
       // minutes late on that duty no longer leaves the crew short of rest for the ticket: hunter save m42, V7892).
       const ready = readyAt(c, base, first.report, g.now);
       const late = readyAt(c, base, first.report, g.now, READY_MARGIN);
-      let o = outTicket(g, p, first, loc, late);
-      if (late !== ready && o.why) o = outTicket(g, p, first, loc, ready);
+      // v0.27.4 a tour member flies out with the whole crew change (crew/tours.ts changeBy).
+      const by = tour ? changeBy(g, p) : undefined;
+      let o = outTicket(g, p, first, loc, late, false, by);
+      if (late !== ready && o.why) o = outTicket(g, p, first, loc, ready, false, by);
+      // (A crew member who cannot make the change's departure flies out for the set's own first duty.)
+      if (o.why && by !== undefined) {
+        o = outTicket(g, p, first, loc, late);
+        if (late !== ready && o.why) o = outTicket(g, p, first, loc, ready);
+      }
       out = o.plan;
       if (o.why) issues.push({ code: 'location', level: 'illegal', text: o.why, dutyId: first.id });
     }
@@ -447,7 +454,7 @@ function planOne(g: GameState, c: CrewMember, p: Pairing, base: Seg[], existing:
   // v0.12.1 home on our own passenger flight (a seat free) instead of the airline ticket, when one leaves in time
   // (ridesHome: the ticket's rest or straight on, at most half a day later) and the timeline gets no worse.
   if (!existing && home && !home.rideId && !(home as Partial<Flight>).id) {
-    for (const r of ridesHome(g, last, homeAt, home, cabinEarly(g, p))) {
+    for (const r of ridesHome(g, last, homeAt, home, cabinEarly(g, p), 2, tour ? changeHome(g, p) : undefined)) {
       const s2 = buildSegs(g, c, p, duties, out, r);
       const f2 = evalSegs(ctx, merge(base, s2));
       if (badCount(f2) > badCount(ftl) || tightCount(f2) > tightCount(ftl)) continue;

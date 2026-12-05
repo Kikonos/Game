@@ -299,6 +299,12 @@ const bankOf = (t: Minute) => Math.floor((((t % DAY) + DAY) % DAY) / 180);
 const TT_DAY = [6 * 60, 23 * 60] as const;
 /** Our crew seats one departure takes before it is full for the next booking. */
 export const TT_CREW_SEATS = 12;
+/**
+ * v0.27.4 ... booked a week or more ahead: a group booking (a whole crew change flying out or home together, the player:
+ * "40 of us"). Airlines block seats for groups booked early; at short notice the plain limit holds.
+ */
+export const TT_GROUP_SEATS = 40;
+export const TT_GROUP_AHEAD = 7 * 24 * 60;
 
 /** Departures a day on a city pair, and (under daily) days a week, from the pair's size and length. Pure. */
 function frequency(from: string, to: string): { perDay: number; perWeek: number } {

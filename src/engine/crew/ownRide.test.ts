@@ -23,8 +23,8 @@ import { rollingRoster } from '../../test/rolling';
 // v0.18.1 built on the rolling 14-day roster (see src/test/rolling.ts).
 rollingRoster();
 
-/** The Dublin base (home base Lisbon), played to 36 days in: tours have changed over at least once. */
-function dublin(seed = 21, days = 36): { g: GameState; k: string; ac: string } {
+/** The Dublin base (home base Lisbon), played to 33 days in: the whole crew changes on day 35 (v0.27.4), its rides out booked. */
+function dublin(seed = 21, days = 33): { g: GameState; k: string; ac: string } {
   const g = newGame(seed);
   const ac = leased(g);
   const o = offer(g, 'seasonBase', { airport: 'DUB', dests: ['LIS'], waves: 2, start: g.now + 3 * DAY, days: 60 });
@@ -50,9 +50,6 @@ function rideOut(g: GameState, k: string, after = 0): { f: Flight; p: Pairing } 
 describe('v0.12.1 crew riding our own passenger flights', () => {
   it('the crew changing over at the base ride its own LIS–DUB and DUB–LIS flights, not airline tickets', () => {
     const { g, k } = dublin();
-    const flown = Object.values(g.flights).filter((f) => f.contractId === k && revenue(f) && f.status === 'done' && f.riders?.length);
-    expect(flown.some((f) => f.from === 'LIS' && f.to === 'DUB')).toBe(true);
-    expect(flown.some((f) => f.from === 'DUB' && f.to === 'LIS')).toBe(true);
     const { f, p } = rideOut(g, k);
     expect(f.riders!.length).toBeLessThanOrEqual(rideSeats(g, f));
     // Those riders hold no airline ticket out to Dublin.
@@ -67,6 +64,11 @@ describe('v0.12.1 crew riding our own passenger flights', () => {
     expect(t.plan.rideId).toBeUndefined();
     expect(t.why).toBeNull();
     for (const x of full) delete x.pax;
+    // The change day played: the crews flew out and home on our own flights.
+    run(g, g.contracts[k].start + 37 * DAY);
+    const flown = Object.values(g.flights).filter((x) => x.contractId === k && revenue(x) && x.status === 'done' && x.riders?.length);
+    expect(flown.some((x) => x.from === 'LIS' && x.to === 'DUB')).toBe(true);
+    expect(flown.some((x) => x.from === 'DUB' && x.to === 'LIS')).toBe(true);
   });
 
   it('free seats: the cabin less passengers, crew in passenger seats and other riders; no fixed cap; the client must allow it', () => {
@@ -138,9 +140,9 @@ describe('v0.12.1 crew riding our own passenger flights', () => {
   };
 
   it('a cancelled flight: its riders are rebooked at once (a ride days out: an airline ticket or another of ours)', () => {
-    // (v0.17.2 the sets change a day apart from day 35: played to day 31, the changes are days out.)
+    // (v0.27.4 the whole crew changes on day 35, flying out the day before: played to day 31, the rides are days out.)
     const { g, k } = dublin(21, 31);
-    const { f, p } = rideOut(g, k, g.now + 3 * DAY);
+    const { f, p } = rideOut(g, k, g.now + 2 * DAY);
     const ids = [...f.riders!];
     cancelFlight(g, f, 'Test');
     advanceTo(g, g.now + 1);

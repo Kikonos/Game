@@ -23,6 +23,8 @@ function hamTrip(): { g: GameState; p: Pairing; d: Duty; t: Flight } {
     const g = newGame(21, home);
     const o = hamBase(g, g.now + 3 * DAY, 30, waves);
     o.broker = undefined;
+    // v0.27.4 the aircraft already at HAM: no positioning out for the opening crews to ride, they fly out on tickets.
+    leased(g).at = 'HAM';
     const r = acceptOffer(g, o.id, [leased(g).id]);
     if (!r.ok) continue;
     advanceTo(g, g.now + 60, new Set());

@@ -6,7 +6,7 @@ import { BAL } from '../core/balance';
 import { distance } from '../core/geo';
 import { deadheadFlights, flightsOf, flightsRev } from '../core/entities';
 import { reportMinutes } from '../core/perf';
-import { fullDeparture, isDeparture, itinerary, nextDeparture, ourSeats, ticketBlock, TT_CREW_SEATS } from '../ops/commercial';
+import { fullDeparture, isDeparture, itinerary, nextDeparture, ourSeats, ticketBlock, TT_CREW_SEATS, TT_GROUP_AHEAD, TT_GROUP_SEATS } from '../ops/commercial';
 import { curfewOk } from '../core/curfew';
 import { DAY, fmtDateTime, fmtTime, monthKey, yearOf } from '../core/time';
 import type { Archetype, CrewMember, CrewSlot, Duty, Flight, GameState, Minute, Pairing, StandbyKind } from '../core/types';
@@ -233,7 +233,7 @@ export function ticketSlotOk(g: GameState, from: string, to: string, std: Minute
   // Rotations round (v0.16.4): only a departure of the route's timetable (ops/commercial.ts departures), with seats: not
   // one sold out before we booked, nor one that already carries our limit of crew (the next departure then).
   if (from !== to && !isDeparture(from, to, std)) return false;
-  if (from !== to && (fullDeparture(from, to, std) || ourSeats(g, from, to, std) >= TT_CREW_SEATS)) {
+  if (from !== to && (fullDeparture(from, to, std) || ourSeats(g, from, to, std) >= (std - g.now >= TT_GROUP_AHEAD ? TT_GROUP_SEATS : TT_CREW_SEATS))) {
     skippedFull = { from, to, std };
     return false;
   }
@@ -305,10 +305,10 @@ export const viaText = (from: string, to: string, std: Minute, sta: Minute): str
  * from `ready`, `why` says exactly why (earliest arrival vs report, or the FDP and the rest it would take).
  * `early`: option 3 only (the longer merged duty would eat the rest before the trip's next duty). Pure.
  */
-export function outTicket(g: GameState, p: Pairing, d: Duty, from: string, ready: Minute = g.now, early = false): OutTicket {
+export function outTicket(g: GameState, p: Pairing, d: Duty, from: string, ready: Minute = g.now, early = false, by?: Minute): OutTicket {
   const to = g.flights[d.flightIds[0]]?.from ?? d.restAt;
   const free = Math.max(g.now, ready);
-  const ride = early ? null : rideTo(g, from, to, d, free);
+  const ride = early ? null : rideTo(g, from, to, d, free, by);
   const blk = dhBlock(from, to);
   const mk = (std: Minute): TicketPlan => ({ from, to, std, sta: std + blk });
   const first = hour(free + CHECKIN(), true);
@@ -323,7 +323,9 @@ export function outTicket(g: GameState, p: Pairing, d: Duty, from: string, ready
   // crew's own check-in for the held departure (joinedAt), never at the report hours ago: that read "must land by" a
   // time already past for every crew member who could still be flown in.
   const rep0 = d.report <= g.now && !d.done ? Math.max(d.report, freshReport(g, p, d)) : d.report;
-  const rep = rep0 - cabinEarly(g, p, d);
+  // v0.27.4 `by`: a tour's crew change lands rested by the change day (crew/tours.ts changeBy), whatever its first duty.
+  const change = by !== undefined && by < rep0 - cabinEarly(g, p, d);
+  const rep = change ? by! : rep0 - cabinEarly(g, p, d);
   const exact = hour(rep - rest - blk, false);
   // ... and a trip that starts far away (4+ time zones, or a long ticket) gets the ticket out a few hours before the
   // last one that still rests: a late-landing itinerary, or a report moved a little earlier, no longer leaves the
@@ -331,15 +333,10 @@ export function outTicket(g: GameState, p: Pairing, d: Duty, from: string, ready
   // v0.12.1 so does a world tour's crew (a held job): three weeks rest on that first night at the gateway.
   const k = p.contractId ? g.contracts[p.contractId] : undefined;
   const tour = k?.pattern.kind === 'legs' && !!k.pattern.hold;
-  const far = tz >= 4 || blk >= OUT_FAR_BLOCK || tour;
+  const far = tz >= 4 || blk >= OUT_FAR_BLOCK || tour || change;
   const buffered = far ? hour(rep - rest - blk - OUT_REST_BUFFER, false) : exact;
   // v0.12.1 only seats that exist (no closed airport, no curfew landing): the next one earlier.
   const rested = slotBefore(g, from, to, buffered >= first ? buffered : exact, first, blk) ?? slotBefore(g, from, to, exact, first - DAY, blk) ?? exact;
-  // v0.12.1 (review) the fallback `exact` may be a seat that does not exist (inside a closure): never workable then.
-  if (early) {
-    if (rested >= first && !ticketSlotOk(g, from, to, rested, rested + blk)) return { plan: mk(rested), why: `No ${from}–${to} seat lands in time` };
-    return { plan: mk(rested), why: rested >= first ? null : `Rest at ${to} needed landing by ${at(rested + blk, g.now)}` };
-  }
   const disc = d.discretion ?? 0;
   /** Merged FDP and its limit for a ticket leaving at std. */
   const fdpOf = (std: Minute) => {
@@ -358,7 +355,15 @@ export function outTicket(g: GameState, p: Pairing, d: Duty, from: string, ready
     const x = fdpOf(ride.std);
     // v0.12.1 a world tour's crew with the hours in hand (riding the positioning to the gateway they rested 9:57 after
     // it left 3 min late, and the tour went without them).
-    if (ride.sta + rideRest + (tour ? OUT_REST_BUFFER : 0) <= rep || x.fdp <= x.max) return { plan: ride, why: null };
+    // (v0.27.4 a crew change rides our own aircraft out when it lands them rested for their own first duty: the
+    // opening team on the ferry, rather than airline seats for the change day.)
+    const own = change ? rep0 - cabinEarly(g, p, d) : rep;
+    if (ride.sta + rideRest + (tour ? OUT_REST_BUFFER : 0) <= own || x.fdp <= x.max) return { plan: ride, why: null };
+  }
+  // v0.12.1 (review) the fallback `exact` may be a seat that does not exist (inside a closure): never workable then.
+  if (early || change) {
+    if (rested >= first && !ticketSlotOk(g, from, to, rested, rested + blk)) return { plan: mk(rested), why: `No ${from}–${to} seat lands in time` };
+    return { plan: mk(rested), why: rested >= first ? null : `Rest at ${to} needed landing by ${at(rested + blk, g.now)}` };
   }
   const pref0 = hour(rep0 - OUT_BUFFER - blk, false);
   const pref = slotBefore(g, from, to, pref0, Math.max(first, exact), blk) ?? pref0;
@@ -549,11 +554,18 @@ function rideLegs(g: GameState): Map<string, Flight[]> {
  * the duty reports (and not more than two days before), latest first: riding it is preferred to a ticket (DESIGN
  * §5.3). Not legs of the duty itself.
  */
-function rideTo(g: GameState, from: string, to: string, d: Duty, free: Minute): TicketPlan | null {
+/** v0.27.4 landing at a beats landing at b for a crew change by `by`: before it beats after it, then the nearer one. */
+const closerTo = (by: Minute, a: Minute, b: Minute): boolean => ((a <= by) !== (b <= by) ? a <= by : Math.abs(a - by) < Math.abs(b - by));
+
+function rideTo(g: GameState, from: string, to: string, d: Duty, free: Minute, by?: Minute): TicketPlan | null {
+  // (v0.27.4 `by`: a crew change rides from two days before the change day, its first duty days after it or not.)
+  const low = Math.min(d.report, by ?? d.report) - 2 * 1440;
   let best: Flight | null = null;
   for (const f of rideLegs(g).get(`${from}>${to}`) ?? []) {
-    if (f.status !== 'scheduled' || f.dutyId === d.id || f.std - CHECKIN() < free || f.sta > d.report - 60 || f.sta < d.report - 2 * 1440) continue;
-    if (best && f.sta <= best.sta) continue;
+    if (f.status !== 'scheduled' || f.dutyId === d.id || f.std - CHECKIN() < free || f.sta > d.report - 60 || f.sta < low) continue;
+    // (A crew change: the last leg landing by the change day, else the first after it, so every set takes the same one:
+    // the opening team the aircraft's own positioning out.)
+    if (best && (by === undefined ? f.sta <= best.sta : !closerTo(by, f.sta, best.sta))) continue;
     if (rideRoom(g, f) < 1) continue;
     best = f;
   }
@@ -581,7 +593,7 @@ export const RIDE_EMPTY_DAY = 28 * 60;
  * (planHome's), earliest first: checked in after release, and as planHome reads a ticket: straight on when the day
  * stays within 13 h, else after minimum rest; leaving no later than RIDE_HOME_WAIT after the ticket. At most `n`. Pure.
  */
-export function ridesHome(g: GameState, d: Duty, to: string, ticket: TicketPlan, early = 0, n = 2): TicketPlan[] {
+export function ridesHome(g: GameState, d: Duty, to: string, ticket: TicketPlan, early = 0, n = 2, change?: Minute): TicketPlan[] {
   const from = d.restAt;
   if (from === to) return [];
   const legs = rideLegs(g).get(`${from}>${to}`);
@@ -598,7 +610,8 @@ export function ridesHome(g: GameState, d: Duty, to: string, ticket: TicketPlan,
     // the last sector is duty, not FDP: ORO.FTL.215; the rest at home after it is at least as long: ORO.FTL.235).
     // (v0.17.2 and never days after the duty: a tour's ticket home waits at the period's end, but a ride days later is
     // the ride of a later duty that may still come; attached to this one it read as a second duty over the next ones.)
-    if (f.std > d.release + rest + CHECKIN() + RIDE_HOME_WAIT) continue;
+    // (v0.27.4 `change`: the crew change flies home together on the change day, rides from it on included.)
+    if (change !== undefined ? f.std < change : f.std > d.release + rest + CHECKIN() + RIDE_HOME_WAIT) continue;
     const day = f.sta - d.report + early;
     // (Not after a planned extension: its longer rest after is the extended day's own; sitting up through the night on
     // top of it is no sensible way home.)
@@ -607,7 +620,9 @@ export function ridesHome(g: GameState, d: Duty, to: string, ticket: TicketPlan,
     if (rideRoom(g, f) < 1) continue;
     ok.push(f);
   }
-  ok.sort((a, b) => a.std - b.std || (a.id < b.id ? -1 : 1));
+  // (A crew change: our own empty leg first, the whole team on the aircraft going home.)
+  const emptyFirst = (f: Flight) => (change !== undefined && !revenueRide(f) ? 0 : 1);
+  ok.sort((a, b) => emptyFirst(a) - emptyFirst(b) || a.std - b.std || (a.id < b.id ? -1 : 1));
   return ok.slice(0, n).map((f) => ({ from, to, std: f.std, sta: f.sta, rideId: f.id }));
 }
 

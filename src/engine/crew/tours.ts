@@ -6,7 +6,7 @@
 import { BAL } from '../core/balance';
 import { DAY } from '../core/time';
 import type { CrewMember, Deployment, GameState, Minute, Pairing } from '../core/types';
-import { periodOf } from './duties';
+import { changeGrid, periodOf } from './duties';
 import { crewIx, dhBlock, planHome, snapDeparture, type TicketPlan } from './timeline';
 import { isAnnual, leaveTicketsOf } from './leaveTrips';
 import { guestOn } from './avail';
@@ -249,9 +249,62 @@ export function deploymentSets(g: GameState): SetLine[] {
  * rotation and a replacement was flown out when the next duty came.
  */
 export function tourHomePlan(g: GameState, p: Pairing, last: { release: Minute; report: Minute; restAt: string; augment: number; ext?: boolean }, base: string, early = 0): TicketPlan {
-  const plan = planHome(last as never, base, early);
+  let plan = planHome(last as never, base, early);
   const span = tourSpan(g, p);
+  // v0.27.4 at a base whose crews change together, the whole crew change flies home on the change day: the first
+  // departure from it (a set done earlier waits at the hotel; one still resting leaves when its rest is over).
+  const chg = changeHome(g, p);
+  if (chg !== undefined && plan.std < chg) {
+    const std = snapDeparture(last.restAt, base, Math.ceil(chg / 60) * 60);
+    plan = { from: last.restAt, to: base, std, sta: std + dhBlock(last.restAt, base) };
+  }
   if (!span || tourEndKnown(g, p)) return plan;
   const std = snapDeparture(last.restAt, base, Math.max(plan.std, Math.ceil((span.to - 12 * 60) / 60) * 60));
   return { from: last.restAt, to: base, std, sta: std + dhBlock(last.restAt, base) };
+}
+
+/**
+ * v0.27.4 the time a tour's crew flies home from, all together, at a base whose crews change together (undefined: as
+ * before): the change day; at the base's close, the end of its last flying (the closing team goes home together, on our
+ * own aircraft when it leaves for home: ridesHome takes the empty leg first). Pure.
+ */
+export function changeHome(g: GameState, p: Pairing): Minute | undefined {
+  const span = tourSpan(g, p);
+  const dep = deploymentOf(g, p);
+  if (!span || !dep || changeGrid(dep) === undefined || !tourEndKnown(g, p)) return undefined;
+  return span.to < dep.end ? span.to : closingAt(g, dep);
+}
+
+/** v0.27.4 the release of the base's last duty that ends there (the last revenue flying in). Pure. */
+function closingAt(g: GameState, dep: Deployment): Minute | undefined {
+  let at: Minute | undefined;
+  for (const id of dep.pairingIds) {
+    const q = g.pairings[id];
+    if (!q || q.status === 'broken') continue;
+    for (const did of q.dutyIds) {
+      const d = g.duties[did];
+      if (!d || d.restAt !== dep.base || (at !== undefined && d.release <= at)) continue;
+      if (d.flightIds.some((f) => g.flights[f]?.kind === 'revenue' || g.flights[f]?.kind === 'techstop')) at = d.release;
+    }
+  }
+  return at;
+}
+
+/**
+ * v0.27.4 the player ("in real ACMI everyone goes in bulk ... 40 of us"): at a base whose crews change together
+ * (duties.ts changeGrid), the time a tour member's ticket out lands them rested by: the change day (the period's start).
+ * Every crew of the change gets the same departure whenever its tour is crewed (a set whose first duty comes later waits
+ * at the hotel). Undefined: their own first duty decides (a base whose sets change apart, a tour under way, the first
+ * tour of a base starting now). Pure.
+ */
+export function changeBy(g: GameState, p: Pairing): Minute | undefined {
+  const dep = deploymentOf(g, p);
+  if (!dep || !p.tour || changeGrid(dep) === undefined || p.tour.from <= g.now) return undefined;
+  // A later part of a split tour (a crew member joining at a later duty: sick at the start) flies to that duty.
+  for (const id of dep.pairingIds) {
+    const q = g.pairings[id];
+    if (!q || q === p || q.status === 'broken' || !sameTour(p, q)) continue;
+    if (q.start < p.start || (q.start === p.start && q.id < p.id)) return undefined;
+  }
+  return p.tour.from;
 }

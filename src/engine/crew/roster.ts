@@ -23,8 +23,8 @@ import { restMarked } from './restMarks';
 import { lateChange, moraleShock, nextReport } from './morale';
 import { cabinFdpCap, DISCRETION, evalSegs, levelOf, LIMITS, TICKET_CONNECT, minRest, mkSeg, recoveryAnchor, tzDeltaH, worst, type LegalityIssue, type Seg } from './rules';
 import { cabinOwnReport, emptyLegsOnly, planRest, restCabinN, restLegs, restOf, restPlan } from './restPlan';
-import { aboard, aboveEmpty, cabinEarly, block28, crewCount, crewIx, crewRev, requiredEmpty, ctxOf, dhBlock, droppableHome, dutySegs, extCutAt, freshReport, locAt, noteRiders, OUT_CONNECT, outExtra, outMerges, outStillFits, passengers, planHome, planOut, posSeg, revenueRide, rideCheckIn, rideHomeFrom, rideLegIds, rideRoom, rideSeats, segsOf, segsTagOf, standsBy, slotAfter, snapDeparture, ticketSlotOk, takeLostRides, takeSkippedFull, ticketPrice, touchCrew, touchCrewState, typeIdOf, withoutTickets } from './timeline';
-import { deploymentOf, guestOn, homeOf, tourDay, tourHolding, tourHomePlan, tourSpan } from './tours';
+import { aboard, aboveEmpty, cabinEarly, block28, crewCount, crewIx, crewRev, requiredEmpty, ctxOf, dhBlock, droppableHome, dutySegs, extCutAt, freshReport, locAt, noteRiders, OUT_CONNECT, outExtra, outMerges, outStillFits, passengers, planHome, planOut, posSeg, revenueRide, rideCheckIn, rideHomeFrom, ridesHome, rideLegIds, rideRoom, rideSeats, segsOf, segsTagOf, standsBy, slotAfter, snapDeparture, ticketSlotOk, takeLostRides, takeSkippedFull, ticketPrice, touchCrew, touchCrewState, typeIdOf, withoutTickets } from './timeline';
+import { changeHome, deploymentOf, guestOn, homeOf, tourDay, tourHolding, tourHomePlan, tourSpan } from './tours';
 import { plainWhy } from './reasons';
 import { previewCopy } from './atomic';
 import { isolatePauses } from '../core/pause';
@@ -663,6 +663,35 @@ function retick(g: GameState, p: Pairing, c: CrewMember): boolean {
   touchCrew(g);
   fitStandby(g, [c.id]);
   return true;
+}
+
+/**
+ * v0.27.4 the player ("closing: we all went home together on our own aircraft"): at a base whose crews change together,
+ * a tour member booked home on an airline while our own empty leg now takes the aircraft home on the change day or at
+ * the base's close (ridesHome offers it first) is planned again (retick), onto it when that is legal. Daily.
+ */
+export function rideHomeTogether(g: GameState): void {
+  for (const dep of Object.values(g.deployments)) {
+    if (dep.end + DAY < g.now || dep.start > g.now + DAY) continue;
+    for (const id of dep.pairingIds) {
+      const p = g.pairings[id];
+      if (!p?.tour || p.status === 'done' || p.status === 'broken') continue;
+      const chg = changeHome(g, p);
+      if (chg === undefined || chg > g.now + 3 * DAY) continue;
+      const duties = openDuties(g, p);
+      const last = duties[duties.length - 1];
+      if (!last) continue;
+      for (const sl of p.slots) {
+        const c = sl.crewId ? g.crew[sl.crewId] : undefined;
+        if (!c || sl.guest) continue;
+        const t = last.deadheadIds.map((x) => g.flights[x]).find((f) => !!f && f.kind === 'deadhead' && f.status === 'scheduled' && !f.charter && f.from === last.restAt && f.std > g.now + BAL.deadheadCheckIn && aboard(f, c.id));
+        if (!t) continue;
+        const r = ridesHome(g, last, t.to, { from: t.from, to: t.to, std: t.std, sta: t.sta }, cabinEarly(g, p), 1, chg)[0];
+        if (!r?.rideId || revenueRide(g.flights[r.rideId])) continue;
+        retick(g, p, c);
+      }
+    }
+  }
 }
 
 /** v0.25 moving ticket f to [std, sta] breaks no limit for crew member `id` that their timeline keeps now. */
@@ -3512,9 +3541,13 @@ function rehome(g: GameState, p: Pairing, only?: Set<string>): void {
     const homeAt = homeOf(g, c, p);
     // Player bot round: a one-day trip's ticket out that joins the day counts in the rest before the ticket home.
     const out = duties[0].deadheadIds.map((id) => g.flights[id]).find((f) => !!f && f.status !== 'cancelled' && aboard(f, c.id) && f.sta <= duties[0].report) ?? null;
-    const home = last.restAt !== homeAt ? (p.tour && !s.guest ? tourHomePlan(g, p, last, c.base, cabinEarly(g, p)) : planHome(last, homeAt, cabinEarly(g, p) + outExtra(out, duties), 0, c.base)) : null;
+    let home: TicketLike | null = last.restAt !== homeAt ? (p.tour && !s.guest ? tourHomePlan(g, p, last, c.base, cabinEarly(g, p)) : planHome(last, homeAt, cabinEarly(g, p) + outExtra(out, duties), 0, c.base)) : null;
+    // v0.27.4 a crew change, or the closing team, home together on our own empty leg when one goes.
+    const chg = home && p.tour && !s.guest ? changeHome(g, p) : undefined;
+    const ride = home && chg !== undefined ? ridesHome(g, last, homeAt, home, cabinEarly(g, p), 1, chg)[0] : undefined;
+    if (ride?.rideId && !revenueRide(g.flights[ride.rideId])) home = ride;
     // Rotations round: the ticket home that only moves is re-timed (moveHome), not bought again.
-    if (home && moveHome(g, p, c, home)) continue;
+    else if (home && moveHome(g, p, c, home)) continue;
     for (const d of duties) {
       for (const fid of [...d.deadheadIds]) {
         const f = g.flights[fid];

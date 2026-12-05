@@ -1318,7 +1318,7 @@ export const TOUR_TAIL = 7 * DAY;
 /** Rotations round: a set's work block the chaining aims for (then its two days off together). */
 const RUN_DAYS = 4;
 
-function periodRaw(dep: Deployment, s: number, t: Minute, R: number): { from: Minute; to: Minute } | null {
+function periodStaggered(dep: Deployment, s: number, t: Minute, R: number): { from: Minute; to: Minute } | null {
   const a = dep.anchors?.[s];
   if (a === undefined) return null;
   // v0.18.2 a set being stood down (resizeDeployments) has no period from its last tour's end.
@@ -1327,10 +1327,48 @@ function periodRaw(dep: Deployment, s: number, t: Minute, R: number): { from: Mi
   // The first period runs from the deployment's start to the first change (Rotations round: up to a few days past R).
   // v0.17.2 a set added later (its first change a rotation after the duty it was added for) starts then: its first tour
   // is the rotation long, not from the deployment's start (SGN: sets added in September read 63- and 66-day tours).
-  const from = a - R > dep.start + TOUR_TAIL ? a - R : dep.start;
+  // v0.27.4 a set added to a base whose crews change together starts on its own day and joins the common change.
+  const from = dep.setFrom?.[s] ?? (a - R > dep.start + TOUR_TAIL ? a - R : dep.start);
   if (t < a) return t < from ? null : { from, to: a };
   const k = Math.floor((t - a) / R);
   return { from: a + k * R, to: a + (k + 1) * R };
+}
+
+/**
+ * v0.27.4 the player ("in real ACMI everyone goes in bulk"): a day every crew at the base changes on, a rotation apart
+ * (any of them: the changes lie a rotation apart). A new base has it from its start (every set's first change the same
+ * day); an older base whose sets change apart joins it set by set (alignDeployments). Undefined: the sets change apart.
+ */
+export function changeGrid(dep: Deployment): Minute | undefined {
+  if (dep.join) {
+    const js = Object.values(dep.join);
+    return js.length ? Math.min(...js) : undefined;
+  }
+  const a = dep.anchors;
+  if (!a?.length) return undefined;
+  for (let s = 0; s < a.length; s++) if (dep.setFrom?.[s] === undefined && a[s] !== a[0]) return undefined;
+  return a[0];
+}
+
+function periodRaw(dep: Deployment, s: number, t: Minute, R: number): { from: Minute; to: Minute } | null {
+  const j = dep.join?.[s];
+  if (j === undefined) return periodStaggered(dep, s, t, R);
+  // From its join on, the set changes with the others.
+  if (t >= j) {
+    const until = dep.setEnd?.[s];
+    if (until !== undefined && t >= until) return null;
+    const k = Math.floor((t - j) / R);
+    return { from: j + k * R, to: j + (k + 1) * R };
+  }
+  const per = periodStaggered(dep, s, t, R);
+  if (!per) return null;
+  // The set's period running over its join ends there; one that ends short of it by less than a week runs on to it.
+  if (per.to > j) return { from: per.from, to: j };
+  if (j - per.to < TOUR_TAIL) {
+    const next = periodStaggered(dep, s, per.to, R);
+    if (next && next.to > j) return { from: per.from, to: j };
+  }
+  return per;
 }
 
 /**
@@ -1359,8 +1397,63 @@ function anchorsFor(start: Minute, sets: number, R: number): Minute[] {
   const out: Minute[] = [];
   // v0.17.2 the player's rotation length, followed closely: the changes a day apart (at most TOUR_STAGGER days past it),
   // not spread over a week (35, 37, 40, 42 days read as six-week tours at five weeks).
-  for (let s = 0; s < sets; s++) out.push(start + R + Math.min(s, TOUR_STAGGER) * DAY);
+  // v0.27.4 the player: every crew changes on the same day (was: the changes a day apart, a stream of tickets).
+  for (let s = 0; s < sets; s++) out.push(start + R);
   return out;
+}
+
+/**
+ * v0.27.4 a set added to a base whose crews change together (changeGrid): from the duty's day to the first common change
+ * a week or more on (its first tour a little longer than the rotation at most), then with the others. Null: the base's
+ * sets change apart (the set's own change a rotation after the duty, as before).
+ */
+function joinGrid(dep: Deployment, report: Minute, R: number): { from: Minute; anchor: Minute } | null {
+  const gr = changeGrid(dep);
+  if (gr === undefined) return null;
+  const from = dayStart(report);
+  const k = Math.ceil((from + TOUR_TAIL - gr) / R);
+  return { from, anchor: gr + Math.max(k, 0) * R };
+}
+
+/**
+ * v0.27.4 (daily) an older base whose sets change a few days apart joins one common change, set by set: each set's next
+ * tour after the ones planned (the programme rolls in four weeks ahead) runs to the first common change a week or more
+ * on (one tour between a week and a little over a rotation long), and from then on every set changes on the same day,
+ * a rotation apart. The common day is a rotation after the middle set's change. Tours planned are never cut; one planned
+ * far ahead (the aircraft's leg home at the end) takes the period the common change gives it.
+ */
+export function alignDeployments(g: GameState): void {
+  const R = rotation(g);
+  const H = g.now + BAL.scheduleHorizonDays * DAY;
+  for (const dep of Object.values(g.deployments)) {
+    if (dep.join || !dep.anchors || dep.anchors.length < 2 || changeGrid(dep) !== undefined || dep.end <= g.now) continue;
+    const tours = dep.pairingIds.map((id) => g.pairings[id]).filter((p): p is Pairing => !!p?.tour && p.status !== 'broken');
+    const ends: Minute[] = [];
+    for (let s = 0; s < dep.anchors.length; s++) {
+      let f = Math.max(g.now, dep.start);
+      for (const p of tours) if (p.tour!.set === s && p.tour!.from < H) f = Math.max(f, p.tour!.to);
+      const per = periodStaggered(dep, s, f - 1, R);
+      if (per) ends[s] = per.to;
+    }
+    const sorted = ends.filter((x) => x !== undefined).sort((a, b) => a - b);
+    if (!sorted.length) continue;
+    const base = sorted[Math.floor((sorted.length - 1) / 2)];
+    const join: Record<number, Minute> = {};
+    for (let s = 0; s < ends.length; s++) {
+      if (ends[s] === undefined) continue;
+      const j = base + Math.ceil((ends[s] + TOUR_TAIL - base) / R) * R;
+      if (j < dep.end - TOUR_TAIL) join[s] = j;
+    }
+    if (!Object.keys(join).length) continue;
+    dep.join = join;
+    for (const p of tours) {
+      const j = join[p.tour!.set];
+      if (j === undefined || p.tour!.from < j || p.status !== 'planned') continue;
+      const d = p.dutyIds.map((id) => g.duties[id]).find((x) => !!x);
+      const per = d ? periodOf(dep, p.tour!.set, d.report, R) : null;
+      if (per) p.tour = { ...p.tour!, from: per.from, to: per.to };
+    }
+  }
 }
 
 /** v0.17.2 the most days past the rotation length a set's first tour runs (the sets' changes a day apart). */
@@ -1610,7 +1703,7 @@ function sizeSets(g: GameState, dep: Deployment, duties: Duty[], start: Minute, 
   // HAM base at 10 sets on station and the fleet at 17 crews a seat); the strays fly as trips.
   let best = { sets, taken: -1 };
   for (let n = sets; n <= BAL.maxSetsOnStation; n++) {
-    const trial: Deployment = { ...dep, start, anchors: anchorsFor(start, n, R), pairingIds: [] };
+    const trial: Deployment = { ...dep, start, anchors: anchorsFor(start, n, R), pairingIds: [], join: undefined, setFrom: undefined };
     const ch = chainer(g, trial, () => 2, undefined, true);
     let taken = 0;
     for (const d of duties) if (ch.take(d)) taken++;
@@ -1643,6 +1736,7 @@ export function resizeDeployments(g: GameState): void {
       const cut = dep.setEnd?.[last];
       if (cut === undefined || cut > g.now || dep.pairingIds.some((id) => { const p = g.pairings[id]; return !!p?.tour && p.tour.set === last && p.status !== 'done' && p.status !== 'broken'; })) break;
       dep.anchors.pop();
+      if (dep.setFrom) delete dep.setFrom[last];
       delete dep.setEnd![last];
       if (!Object.keys(dep.setEnd!).length) delete dep.setEnd;
       dep.setsOnStation = dep.anchors.length;
@@ -1666,7 +1760,7 @@ export function resizeDeployments(g: GameState): void {
     // (A deployment starting within the week: its programme from its start.)
     const from = dayStart(Math.max(g.now, dep.start));
     const trial = (n: number) => {
-      const ch = chainer(g, { ...dep, start: from, anchors: anchorsFor(from, n, R), pairingIds: [], setEnd: undefined }, () => 2, undefined, true);
+      const ch = chainer(g, { ...dep, start: from, anchors: anchorsFor(from, n, R), pairingIds: [], setEnd: undefined, join: undefined, setFrom: undefined }, () => 2, undefined, true);
       let taken = 0;
       for (const d of ds) if (ch.take(d)) taken++;
       return taken;
@@ -1724,6 +1818,8 @@ function chainDeployment(g: GameState, c: Contract, acId: string, duties: Duty[]
     if (dep && late) {
       dep.start = start;
       delete dep.setEnd;
+      delete dep.setFrom;
+      delete dep.join;
     }
     dep ??= { id: nextId(g, 'dp'), contractId: c.id, aircraftId: acId, base, start, end: Math.max(c.end, duties[duties.length - 1].release), setsOnStation: 0, pairingIds: [] };
     // ... and until they come, on its pattern (crew/farBase.ts patternSets), so the crew are hired in time.
@@ -1759,7 +1855,9 @@ function chainDeployment(g: GameState, c: Contract, acId: string, duties: Duty[]
       if (ch.take(d, why)) continue;
     }
     if (d.report >= dep.start && d.report - g.now >= TOUR_TAIL && dep.anchors.length < Math.min(BAL.maxSetsOnStation, dep.sized + grow)) {
-      dep.anchors.push(dayStart(d.report) + R);
+      const join = joinGrid(dep, d.report, R);
+      if (join) (dep.setFrom ??= {})[dep.anchors.length] = join.from;
+      dep.anchors.push(join ? join.anchor : dayStart(d.report) + R);
       dep.setsOnStation = dep.anchors.length;
       if (ch.take(d, why)) continue;
     }

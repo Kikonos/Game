@@ -123,9 +123,10 @@ describe('HAM–PMI season base (deployment)', () => {
     }
     // No tour shorter than a week anywhere (the end stub is absorbed, the start never cut short).
     for (const p of tours) expect(p.tour!.to - p.tour!.from).toBeGreaterThanOrEqual(7 * DAY);
-    // The sets change on different days.
-    const changes = tours.filter((p) => p.tour!.from > dep.start).map((p) => p.tour!.from);
-    expect(new Set(changes).size).toBe(changes.length);
+    // v0.27.4 the whole crew changes on one day (the player: "in real ACMI everyone goes in bulk").
+    const changes = [...bySet.values()].map((l) => l.slice(1).map((p) => p.tour!.from).join());
+    expect(changes[0]).not.toBe('');
+    expect(new Set(changes).size).toBe(1);
   });
 
   // v0.25 r2 sized on the duty-days (the fixture flies about one rotation a day after its drops, three at once on the
@@ -150,8 +151,8 @@ describe('HAM–PMI season base (deployment)', () => {
       for (const f of scheduled(g)) expect(flightCrewStatus(g, f.id).level, `${f.no}`).toMatch(/ok|tight/);
       expect(duties.filter((d) => d.legality === 'illegal')).toEqual([]);
       expect(allCrewLegal(g)).toEqual([]);
-      // Tours (Rotations round): every first tour is at least rotationWeeks long and at most a week longer (the sets
-      // staggered over that week), so nobody rotates inside this 28-day base.
+      // Tours (Rotations round): every first tour is at least rotationWeeks long and at most a week longer, so nobody
+      // rotates inside this 28-day base (v0.27.4 all sets end together: one crew change).
       const tours = dep.pairingIds.map((id) => g.pairings[id]);
       const R = 4 * 7 * DAY;
       for (const p of tours) {
@@ -161,7 +162,7 @@ describe('HAM–PMI season base (deployment)', () => {
         expect(p.end - p.start).toBeLessThanOrEqual(R + TOUR_TAIL);
       }
       const changes = [...new Set(tours.map((p) => p.tour!.to))];
-      expect(changes.length).toBe(tours.length);
+      expect(changes.length).toBe(1);
       // Crew are positioned to HAM by ticket (client-paid on a wet lease).
       const tickets = Object.values(g.flights).filter((f) => f.kind === 'deadhead');
       expect(tickets.some((f) => f.from === 'LIS' && f.to === 'HAM')).toBe(true);
