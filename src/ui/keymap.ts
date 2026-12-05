@@ -14,7 +14,7 @@ export type KeyGroup = 'Time' | 'Screens' | 'Map' | 'Boards' | 'Dialogs';
 
 export type KeyAction =
   | 'pause' | 'speed1' | 'speed2' | 'speed3'
-  | 'tab.map' | 'tab.contracts' | 'tab.network' | 'tab.schedule' | 'tab.crew' | 'tab.fleet' | 'tab.finance' | 'tab.company' | 'tab.inbox'
+  | 'tab.map' | 'tab.ops' | 'tab.contracts' | 'tab.network' | 'tab.schedule' | 'tab.crew' | 'tab.fleet' | 'tab.finance' | 'tab.company' | 'tab.inbox'
   | 'zoomIn' | 'zoomOut'
   | 'boardBack' | 'boardFwd' | 'boardToday'
   | 'keys';
@@ -27,6 +27,7 @@ export const KEY_ACTIONS: KeyActionInfo[] = [
   { id: 'speed2', label: 'Speed 2×', group: 'Time' },
   { id: 'speed3', label: 'Speed 4×', group: 'Time' },
   { id: 'tab.map', label: 'Map', group: 'Screens' },
+  { id: 'tab.ops', label: 'Ops', group: 'Screens' },
   { id: 'tab.contracts', label: 'Contracts', group: 'Screens' },
   { id: 'tab.network', label: 'Network', group: 'Screens' },
   { id: 'tab.schedule', label: 'Schedule', group: 'Screens' },
@@ -50,7 +51,7 @@ export type KeyMap = Record<KeyAction, string>;
 /** The defaults (keys as normKey gives them). */
 export const DEFAULT_KEYS: KeyMap = {
   pause: 'Space', speed1: '1', speed2: '2', speed3: '4',
-  'tab.map': 'm', 'tab.contracts': 'c', 'tab.network': 'n', 'tab.schedule': 's', 'tab.crew': 'r', 'tab.fleet': 'f',
+  'tab.map': 'm', 'tab.ops': 'p', 'tab.contracts': 'c', 'tab.network': 'n', 'tab.schedule': 's', 'tab.crew': 'r', 'tab.fleet': 'f',
   'tab.finance': 'b', 'tab.company': 'o', 'tab.inbox': 'i',
   zoomIn: '=', zoomOut: '-',
   boardBack: '[', boardFwd: ']', boardToday: 't',
@@ -66,7 +67,7 @@ export const FIXED_KEYS: { keys: string; label: string; group: KeyGroup }[] = [
 ];
 
 export const TAB_ACTION: Record<Tab, KeyAction> = {
-  map: 'tab.map', contracts: 'tab.contracts', network: 'tab.network', schedule: 'tab.schedule', crew: 'tab.crew', fleet: 'tab.fleet',
+  map: 'tab.map', ops: 'tab.ops', contracts: 'tab.contracts', network: 'tab.network', schedule: 'tab.schedule', crew: 'tab.crew', fleet: 'tab.fleet',
   finance: 'tab.finance', company: 'tab.company', inbox: 'tab.inbox',
 };
 

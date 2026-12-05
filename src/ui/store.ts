@@ -55,7 +55,7 @@ import { DEFAULT_KEYS, keymapFrom, type KeyMap } from './keymap';
 
 export type { GameSpeed } from '../engine/core/time';
 export type AppScreen = 'loading' | 'title' | 'newgame' | 'game' | /** v0.12 */ 'scenarios';
-export type Tab = 'map' | 'contracts' | /** v0.23.1 scheduled routes, their own screen (was Contracts › Network) */ 'network' | 'schedule' | 'crew' | 'fleet' | 'finance' | 'company' | 'inbox';
+export type Tab = 'map' | /** v0.27.4 the operations and maintenance control centres */ 'ops' | 'contracts' | /** v0.23.1 scheduled routes, their own screen (was Contracts › Network) */ 'network' | 'schedule' | 'crew' | 'fleet' | 'finance' | 'company' | 'inbox';
 
 /** v0.14.1 (merge) game minutes between the frame loop's fallback copies. */
 const FRAME_SNAP_MIN = 6 * 60;

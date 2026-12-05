@@ -3,7 +3,7 @@
 // v0.7.2: the live ops strip (OpsStrip) fills the space between the speed control and cash.
 
 import {
-  Bell, Building2, CalendarRange, FileSignature, Globe2, Inbox as InboxIcon, Menu, Pause, Plane, Play, Route, TrendingDown, TrendingUp, Users, Wallet,
+  Bell, Building2, MonitorDot, CalendarRange, FileSignature, Globe2, Inbox as InboxIcon, Menu, Pause, Plane, Play, Route, TrendingDown, TrendingUp, Users, Wallet,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo } from 'react';
 import { fmtDate, fmtTime } from '../../engine/core/time';
@@ -19,6 +19,7 @@ import { FinanceScreen } from '../screens/Finance';
 import { FleetScreen } from '../screens/Fleet';
 import { InboxScreen } from '../screens/Inbox';
 import { NetworkScreen } from '../screens/Network';
+import { OpsScreen } from '../screens/Ops';
 import { ScheduleScreen } from '../screens/Schedule';
 import { refTarget } from '../screens/screenLogic';
 import { OpsStrip } from './OpsStrip';
@@ -35,6 +36,8 @@ import { deviceNow } from '../device';
 
 export const NAV: { tab: Tab; label: string; short: string; icon: ReactNode }[] = [
   { tab: 'map', label: 'Ops Map', short: 'Map', icon: <Globe2 /> },
+  // v0.27.4 the operations control centre and its maintenance tab (the player's "OCC" and "MCC").
+  { tab: 'ops', label: 'Ops', short: 'Ops', icon: <MonitorDot /> },
   { tab: 'contracts', label: 'Contracts', short: 'Contracts', icon: <FileSignature /> },
   // v0.23.1 our scheduled routes on their own screen, under Contracts (report bmwdolc94ctrb).
   { tab: 'network', label: 'Network', short: 'Network', icon: <Route /> },
@@ -312,6 +315,7 @@ export function Shell() {
         {tab === 'map' && <OpsMap />}
         {/* The map hint sits where the selection panel opens: hidden while one is open. */}
         {tab === 'map' && !s.nav.sel && <ScreenHint id="map" className="float" />}
+        {tab === 'ops' && <OpsScreen />}
         {tab === 'contracts' && <ContractsScreen />}
         {tab === 'network' && <NetworkScreen />}
         {tab === 'schedule' && <ScheduleScreen />}

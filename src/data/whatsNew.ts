@@ -16,6 +16,21 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.27.4',
+    name: 'Ops room, crews travel together',
+    features: [
+      'Ops: a new control room screen. See every aircraft, the departures board, crew on duty, sick or on leave, alerts, crew bases and world events at a glance.',
+      'MCC inside Ops: book A-checks and plan C-checks, set the maintenance budget, and see open defects, findings, spend and the C-check shops in one place.',
+      'A far crew base now changes its crews all on one day. The new crews fly out together and the crews going home fly back together.',
+      'Opening a base, the first crews ride your own aircraft out with it. Closing, they ride it home when it flies back to base.',
+    ],
+    improvements: [
+      'Notifications no longer cover the aircraft card on the map. Older ones fold into one line each. Tap or hover to see them all.',
+      'Crews booked 7 days or more ahead can fly 40 on one airline flight, not 12.',
+      'A base already running moves to one change day at its next crew change.',
+    ],
+  },
+  {
     version: 'v0.27.3',
     name: 'Jetstar refund, smoother play, route advice',
     features: [
