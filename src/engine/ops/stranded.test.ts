@@ -154,7 +154,7 @@ describe('(c) no out-and-back around a ferry home; the load repair', () => {
     expect(flightsOf(g, ac.id).filter((f) => f.status === 'scheduled').map((f) => f.no)).toEqual(['BLU9005']);
   });
 
-  it("the player's save (18 Nov 2027): CS-TTL leaves Port Sudan within two days, once, no LIS–PZU; refits re-priced; Ana's proposal withdrawn", () => {
+  it("the player's save (18 Nov 2027): CS-TTL leaves Port Sudan within two days, once, no LIS–PZU; VIP refits made two-class; Ana's proposal withdrawn", () => {
     const g = deserialize(fixture('v0121-pzu'));
     const ac = Object.values(g.fleet).find((a) => a.reg === 'CS-TTL')!;
     const out = flightsOf(g, ac.id).filter((f) => f.status === 'scheduled' && f.from === 'PZU');
@@ -164,14 +164,15 @@ describe('(c) no out-and-back around a ferry home; the load repair', () => {
     expect(flightsOf(g, ac.id).some((f) => f.status === 'scheduled' && f.to === 'PZU')).toBe(false);
     expect(['BLU1649', 'BLU1653', 'BLU1654'].some((no) => Object.values(g.flights).some((f) => f.no === no && f.status === 'scheduled'))).toBe(false);
     expect(g.heads!.fleetPlanner.proposals.filter((p) => p.kind === 'ferryHome')).toEqual([]);
-    // The refit in work came forward and was refunded; the planned one re-priced (seats × price + engineering).
+    // v0.27.6 the VIP layout is gone: the refit in work ends as two-class (about now) and the difference came back;
+    // the planned one is the two-class quick reconfiguration.
     const tvp = Object.values(g.maintenance).find((m) => m.kind === 'refit' && m.status === 'inWork')!;
-    expect(tvp.cost).toBe(840_000);
-    expect(tvp.end - tvp.start).toBe(9 * DAY);
+    expect(tvp).toMatchObject({ cost: 40_000, refit: { cabin: { label: '12J/156Y', layout: 'two-class' } } });
+    expect(tvp.end - g.now).toBeLessThanOrEqual(60);
     const trf = Object.values(g.maintenance).find((m) => m.kind === 'refit' && m.status === 'planned')!;
-    expect(trf).toMatchObject({ cost: 960_000 });
-    expect(trf.end - trf.start).toBe(10 * DAY);
-    expect(g.messages.some((m) => m.title === 'CS-TVP refit re-priced: $760K refunded')).toBe(true);
+    expect(trf).toMatchObject({ cost: 40_000, refit: { cabin: { label: '16J/180Y' } } });
+    expect(trf.end - trf.start).toBe(2 * DAY);
+    expect(g.messages.some((m) => m.title === 'CS-TVP refit: $1.56M back')).toBe(true);
     // A second load changes nothing (idempotent).
     const cash = g.company.cash;
     // (Rotations round: the crew fly out on the route's timetable, a connection or two a day to Port Sudan: the ferry

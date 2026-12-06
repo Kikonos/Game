@@ -196,9 +196,9 @@ export function presidential(ctx: Ctx): Draft | null {
   return {
     archetype: 'vip', client,
     title: `State visit: ${listCities(dests)}`,
-    blurb: `${client.name}: a state visit ${pts.join('–')} for the President's delegation of ${pax}. VIP cabin, no fuel stops, a spare pilot, vetted crew; programme changes are likely.`,
+    blurb: `${client.name}: a state visit ${pts.join('–')} for the President's delegation of ${pax}. Business cabin, no fuel stops, a spare pilot, vetted crew; programme changes are likely.`,
     pattern: { kind: 'legs', legs },
-    req: { minSeats: pax, layouts: ['vip'] as CabinLayout[], extraCabin: int(g, 3, 4), noTechStops: true, approvals: [], extraPilot: 1, standards: 'vip', ...(wide && needsWide(legs) ? { body: 'wide' as const } : {}) },
+    req: { minSeats: pax, layouts: ['two-class', 'three-class'] as CabinLayout[], minPremium: wide ? 20 : 12, extraCabin: int(g, 3, 4), noTechStops: true, approvals: [], extraPilot: 1, standards: 'vip', ...(wide && needsWide(legs) ? { body: 'wide' as const } : {}) },
     start: legs[0].dep, end: last.dep + 8 * 60, expiresIn: range(g, 3, 7) * DAY,
     mult: V.arch.presidential, effects: { clean: 1, reliable: 1 }, risk: { disruption: 0.3, politics: 0.3, permit: 0.2 }, dueDays: 30,
     hook: hookFor(ctx),
@@ -442,7 +442,7 @@ function musicTour(ctx: Ctx): Draft | null {
     blurb: `${client.name}: the ${wide ? 'world' : 'European'} leg of a stadium tour, ${stops} shows in ${days} days (${pts.slice(1).join(', ')}). Band, crew and guests, ${pax} passengers; ` +
       `the aircraft stays with the tour between shows${paint ? '; their logo on the aircraft if you agree' : ''}.`,
     pattern: { kind: 'legs', legs },
-    req: { minSeats: pax, layouts: ['two-class', 'three-class', 'vip'], minPremium: wide ? 24 : 12, extraCabin: int(g, 1, 2), approvals: [], ...(wide && needsWide(legs) ? { body: 'wide' as const } : {}) },
+    req: { minSeats: pax, layouts: ['two-class', 'three-class'], minPremium: wide ? 24 : 12, extraCabin: int(g, 1, 2), approvals: [], ...(wide && needsWide(legs) ? { body: 'wide' as const } : {}) },
     start: legs[0].dep, end: last.dep + 8 * 60, expiresIn: range(g, 4, 8) * DAY,
     mult: V.arch.music, extraBH: V.arch.musicIdleBH * Math.max(0, days - legs.length), effects: { morale: 3 }, risk: { disruption: 0.3, politics: 0, permit: 0.1 },
     ...(paint ? { paint: { kind: 'decals' as const, required: false } } : {}),
@@ -738,7 +738,7 @@ function worldTour(ctx: Ctx): Draft | null {
       `One aircraft and one crew for all ${days} days: the same pilots (augmented) and cabin crew all the way round, ${extra} extra cabin crew for the service, hotels at every stop. ` +
       `Business seats wanted (more of them pays more), five-star catering; any delay over 30 minutes is noticed.`,
     pattern: { kind: 'legs', legs, hold: true },
-    req: { minSeats: pax, layouts: ['two-class', 'three-class', 'vip'], extraCabin: extra, approvals: [], standards: 'vip', body: 'wide' },
+    req: { minSeats: pax, layouts: ['two-class', 'three-class'], extraCabin: extra, approvals: [], standards: 'vip', body: 'wide' },
     start: legs[0].dep, end: end + 8 * 60, expiresIn: range(g, T.expires[0], T.expires[1]) * DAY,
     mult: T.mult, extraBH: T.idleBH * days, effects: { reliable: 2, clean: 1, morale: 3 }, risk: { disruption: 0.4, politics: 0.1, permit: 0 }, // v0.14 permits filed by the tour operator (ops/events.ts permitDelays)
     pin: tpl.gateway, hook: hookFor(ctx),

@@ -6,10 +6,10 @@
 
 import { lopaOf, type Anchor, type DeckGeo, type MonKind, type Side } from '../../data/lopa';
 import { AIRCRAFT_BY_ID } from '../../data/aircraft';
-import { ACMI_TYPES, type CabinLayout } from '../../data/acmiTypes';
+import { ACMI_TYPES, type CabinCrc, type CabinLayout } from '../../data/acmiTypes';
 import { upperDeckSeats } from '../../engine/core/perf';
 
-export type SeatCls = 'J' | 'W' | 'Y' | 'R';
+export type SeatCls = 'F' | 'J' | 'W' | 'Y' | 'R';
 export interface SeatRect { x: number; y: number; w: number; h: number; cls: SeatCls; row: number; letter: string; exit: boolean }
 export interface RowInfo { n: number; y: number; cls: SeatCls; exit: boolean; seats: number }
 export interface DoorMark { y: number; label: string; kind: string; ow: boolean }
@@ -41,7 +41,7 @@ export interface SeatMap {
   ok: true;
   typeId: string;
   decks: DeckMap[];
-  counts: { J: number; W: number; Y: number };
+  counts: { F: number; J: number; W: number; Y: number };
   /** Pitch per class (inches). */
   pitch: Partial<Record<SeatCls, number>>;
   /** Economy in its dense layout (e.g. 3-3-3 on an A330). */
@@ -51,11 +51,12 @@ export interface SeatMap {
 }
 export type SeatMapResult = SeatMap | { ok: false; typeId: string; reason: string };
 
-export interface CabinIn { j: number; w: number; y: number; layout: CabinLayout }
+/** `f`: First suites, inside `j` (Cabin.f); `crc`: 'md' draws the main-deck crew rest, which takes cabin length. */
+export interface CabinIn { j: number; w: number; y: number; layout: CabinLayout; f?: number; crc?: CabinCrc }
 export interface MapOpts { variant?: string; /** Crew rest recliner seats fitted (drawn as their own block). */ restSeats?: number; /** Bunks fitted: draw the compartments. */ bunks?: boolean }
 
-const J_PITCH = (typeId: string, layout: CabinLayout, wide: boolean, pat: number[]): number => {
-  if (!wide) return layout === 'vip' ? 42 : 36;
+const J_PITCH = (typeId: string, wide: boolean, pat: number[]): number => {
+  if (!wide) return 36;
   // Lie-flat: 1-2-1 staggered or 2-2-2 angled at 44-45 in (Euro Atlantic 767, 777, A330); the 747's upper deck 2-2
   // recliners and the A380's full-flat suites longer.
   if (typeId === 'a388') return 52;
@@ -63,11 +64,17 @@ const J_PITCH = (typeId: string, layout: CabinLayout, wide: boolean, pat: number
   if ((typeId === 'b741' || typeId === 'b742') && pat.length === 2) return 38;
   if (typeId === 'b743' && pat.length === 2) return 42;
   if (typeId.startsWith('b74') && pat.length === 2) return 48;
-  return layout === 'vip' ? 52 : 45;
+  return 45;
 };
 const W_PITCH = 37;
+/** v0.27.6 A380 First suites (Emirates: 1-2-1 private suites at about 86 in). */
+const F_PITCH = 86;
+/** v0.27.6 the A380 main-deck crew rest (MD-CRC): about three economy rows at the back of the main deck. */
+const MD_CRC_LEN = 104;
+/** v0.27.6 the most economy seats the A380 main deck takes (Emirates 14F/76J/429Y): more go upstairs behind business. */
+const A388_MAIN_Y = 429;
 const R_PITCH = 36;
-const Y_MAX = (layout: CabinLayout) => (layout === 'vip' ? 36 : layout === 'all-economy' ? 32 : 34);
+const Y_MAX = (layout: CabinLayout) => (layout === 'all-economy' ? 32 : 34);
 const DIVIDER = 6;
 const WALL = 6;
 
@@ -92,7 +99,8 @@ function shortRow(p: number[], n: number, cls: SeatCls): number[] {
   const out = [...p];
   let guard = 0;
   let i = 0;
-  const order = cls === 'Y' || cls === 'R' ? (out.length === 3 ? [0, 2, 1] : [0, 1]) : out.length === 3 ? [1, 0, 2] : [0, 1];
+  // v0.27.6 First keeps its window suites (the middle pair goes first).
+  const order = cls === 'F' && out.length === 3 ? [1, 1, 0, 2] : cls === 'Y' || cls === 'R' ? (out.length === 3 ? [0, 2, 1] : [0, 1]) : out.length === 3 ? [1, 0, 2] : [0, 1];
   while (sum(out) > n && guard++ < 40) {
     const k = order[i++ % order.length];
     if (out[k] > 0) out[k]--;
@@ -221,7 +229,9 @@ function fill(zones: Zone[], plan: { cls: SeatCls; n: number; pat: number[]; pit
       const zone = zones[z];
       const pat = capPattern(c.pat, zone.max);
       const cap = sum(pat);
-      const n = Math.min(left, cap);
+      // v0.27.6 First: the short row goes first (Emirates' row 1 has only the window suites, 1A and 1K), so the
+      // cabin closes full against business with no hole.
+      const n = c.cls === 'F' && left === c.n && c.n % cap ? c.n % cap : Math.min(left, cap);
       rows.push({ y: cur, cls: c.cls, n, pat, pitch: c.pitch, exit: first && zone.exitFirst, zone: z });
       first = false;
       left -= n;
@@ -232,8 +242,8 @@ function fill(zones: Zone[], plan: { cls: SeatCls; n: number; pat: number[]; pit
 }
 
 /** Seat widths (inches) to draw per class; aisles at least this wide. */
-const SEAT_W: Record<SeatCls, number> = { J: 27, W: 20, Y: 18, R: 19 };
-const AISLE: Record<SeatCls, number> = { J: 20, W: 19, Y: 18, R: 18 };
+const SEAT_W: Record<SeatCls, number> = { F: 36, J: 27, W: 20, Y: 18, R: 19 };
+const AISLE: Record<SeatCls, number> = { F: 22, J: 20, W: 19, Y: 18, R: 18 };
 
 function rowSeats(width: number, row: Placed, num: number): SeatRect[] {
   const base = row.pat;
@@ -241,11 +251,13 @@ function rowSeats(width: number, row: Placed, num: number): SeatRect[] {
   const aisles = base.length - 1;
   const avail = width - 2 * WALL - aisles * AISLE[row.cls];
   const sw = Math.min(SEAT_W[row.cls] * (base.length === 2 && row.cls === 'J' && width > 200 ? 1.15 : 1), avail / sum(base));
-  const depth = row.cls === 'J' ? Math.min(row.pitch * 0.82, 60) : Math.min(row.pitch * 0.72, 26);
+  const depth = row.cls === 'F' ? Math.min(row.pitch * 0.8, 72) : row.cls === 'J' ? Math.min(row.pitch * 0.82, 60) : Math.min(row.pitch * 0.72, 26);
   const out: SeatRect[] = [];
   let letterI = 0;
+  // v0.27.6 First suites stand apart (a wall between the middle pair).
+  const gap = row.cls === 'F' ? 6 : 0;
   base.forEach((b, bi) => {
-    const full = b * sw;
+    const full = b * sw + (b - 1) * gap;
     const x0 = bi === 0 ? WALL : bi === base.length - 1 ? width - WALL - full : (width - full) / 2;
     const have = pat[bi];
     // A short block keeps its aisle seats (economy: the window seat goes; business: the outer seat).
@@ -254,7 +266,7 @@ function rowSeats(width: number, row: Placed, num: number): SeatRect[] {
       const letter = letterOf(base, letterI++);
       const keep = bi === 0 ? i >= skip : bi === base.length - 1 ? i < have : i >= Math.floor(skip / 2) && i < Math.floor(skip / 2) + have;
       if (!keep) continue;
-      out.push({ x: x0 + i * sw + 0.8, y: row.y + 2, w: sw - 1.6, h: depth, cls: row.cls, row: num, letter, exit: row.exit });
+      out.push({ x: x0 + i * (sw + gap) + 0.8, y: row.y + 2, w: sw - 1.6, h: depth, cls: row.cls, row: num, letter, exit: row.exit });
     }
   });
   return out;
@@ -265,23 +277,31 @@ const MON_X: Record<Side, [number, number]> = { L: [0, 0.3], R: [0.7, 1], C: [0.
 interface DeckPlan { deck: DeckGeo; plan: { cls: SeatCls; n: number; pat: number[]; pitch: number }[] }
 
 /** Splits the cabin over the decks: on a two-deck type the upper deck takes its share of seats, business first. */
-function splitDecks(typeId: string, decks: DeckGeo[], cab: CabinIn): Record<'main' | 'upper', { J: number; W: number; Y: number }> {
+type DeckSeats = { F: number; J: number; W: number; Y: number };
+function splitDecks(typeId: string, decks: DeckGeo[], cab: CabinIn): Record<'main' | 'upper', DeckSeats> {
   const total = cab.j + cab.w + cab.y;
-  if (decks.length < 2) return { main: { J: cab.j, W: cab.w, Y: cab.y }, upper: { J: 0, W: 0, Y: 0 } };
+  const f = cab.f ?? 0;
+  if (decks.length < 2) return { main: { F: f, J: cab.j - f, W: cab.w, Y: cab.y }, upper: { F: 0, J: 0, W: 0, Y: 0 } };
+  // v0.27.6 the Emirates A380 plan: First and business fill the upper deck (a bar behind them), premium economy and
+  // economy the main deck; economy beyond what the main deck takes goes upstairs behind business (the 615-seat cabin).
+  if (typeId === 'a388' && (f > 0 || cab.j >= 50)) {
+    const upY = Math.max(0, cab.y + cab.w - A388_MAIN_Y);
+    return { main: { F: 0, J: 0, W: cab.w, Y: cab.y - upY }, upper: { F: f, J: cab.j - f, W: 0, Y: upY } };
+  }
   let u = upperDeckSeats(typeId, total);
-  const up = { J: 0, W: 0, Y: 0 };
-  for (const k of ['J', 'W', 'Y'] as const) {
-    const have = k === 'J' ? cab.j : k === 'W' ? cab.w : cab.y;
+  const up = { F: 0, J: 0, W: 0, Y: 0 };
+  for (const k of ['F', 'J', 'W', 'Y'] as const) {
+    const have = k === 'F' ? f : k === 'J' ? cab.j - f : k === 'W' ? cab.w : cab.y;
     up[k] = Math.min(have, u);
     u -= up[k];
   }
-  return { main: { J: cab.j - up.J, W: cab.w - up.W, Y: cab.y - up.Y }, upper: up };
+  return { main: { F: f - up.F, J: cab.j - f - up.J, W: cab.w - up.W, Y: cab.y - up.Y }, upper: up };
 }
 
 const cache = new Map<string, SeatMapResult>();
 
 export function seatMap(typeId: string, cab: CabinIn, opts: MapOpts = {}): SeatMapResult {
-  const key = `${typeId}|${opts.variant ?? ''}|${cab.j}/${cab.w}/${cab.y}|${cab.layout}|${opts.restSeats ?? 0}|${opts.bunks ? 1 : 0}`;
+  const key = `${typeId}|${opts.variant ?? ''}|${cab.f ?? 0}/${cab.j}/${cab.w}/${cab.y}|${cab.layout}|${cab.crc ?? ''}|${opts.restSeats ?? 0}|${opts.bunks ? 1 : 0}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const r = build(typeId, cab, opts);
@@ -299,14 +319,21 @@ function build(typeId: string, cab: CabinIn, opts: MapOpts): SeatMapResult {
   const decksIn = L.decks.map((d) => {
     const pats = d.id === 'upper' && L.upper ? L.upper : L;
     const { starts, len } = layoutSegs(d);
-    return { d, pats, starts, len, zones: zonesOf(d, starts), n: split[d.id] };
+    const zones = zonesOf(d, starts);
+    // v0.27.6 the main-deck crew rest takes the back of the last seat zone (drawn there, below).
+    const crc = cab.crc === 'md' && d.id === 'main' && zones.length ? { y: zones[zones.length - 1].y1 - MD_CRC_LEN, h: MD_CRC_LEN } : null;
+    if (crc) zones[zones.length - 1] = { ...zones[zones.length - 1], y1: crc.y - DIVIDER };
+    return { d, pats, starts, len, zones, n: split[d.id], crc };
   });
+  // v0.27.6 business behind First suites at Emirates' 48 in (the bar fits behind it).
+  const jPitch = (jp: number[]) => (cab.f ? 48 : J_PITCH(typeId, wide, jp));
   type DeckRes = { rows: Placed[]; dividers: number[]; plan: DeckPlan['plan']; pitch: number; dense: boolean; tight: boolean };
   const tryDeck = (x: (typeof decksIn)[number], py: number, dense: boolean): Omit<DeckRes, 'pitch' | 'dense' | 'tight'> | null => {
     const jp = x.pats.j;
     const yp = dense && x.d.id === 'main' && L.yDense ? L.yDense : x.pats.y;
     const plan = [
-      { cls: 'J' as const, n: x.n.J, pat: jp, pitch: J_PITCH(typeId, cab.layout, wide, jp) },
+      { cls: 'F' as const, n: x.n.F, pat: jp, pitch: F_PITCH },
+      { cls: 'J' as const, n: x.n.J, pat: jp, pitch: jPitch(jp) },
       { cls: 'W' as const, n: x.n.W, pat: x.pats.w ?? (L.w ?? yp), pitch: W_PITCH },
       ...(x.d.id === 'main' && opts.restSeats ? [{ cls: 'R' as const, n: opts.restSeats, pat: yp, pitch: R_PITCH }] : []),
       { cls: 'Y' as const, n: x.n.Y, pat: yp, pitch: py },
@@ -358,7 +385,7 @@ function build(typeId: string, cab: CabinIn, opts: MapOpts): SeatMapResult {
       seats.push(...s);
       rows.push({ n, y: row.y, cls: row.cls, exit: row.exit, seats: s.length });
     }
-    const counts: Record<SeatCls, number> = { J: 0, W: 0, Y: 0, R: 0 };
+    const counts: Record<SeatCls, number> = { F: 0, J: 0, W: 0, Y: 0, R: 0 };
     for (const s of seats) counts[s.cls]++;
     const doors: DoorMark[] = [];
     const mons: MonRect[] = [];
@@ -371,20 +398,34 @@ function build(typeId: string, cab: CabinIn, opts: MapOpts): SeatMapResult {
         doors.push({ y: y0 + s.len / 2, label: `${pre}${dn}`, kind: s.kind, ow: false });
       } else if (s.k === 'ow') doors.push({ y: y0 + s.len / 2, label: 'Overwing exit', kind: 'III', ow: true });
       else if (s.k === 'mon') {
+        // v0.27.6 lavatories beside a long flight of stairs keep a lavatory's depth (about 44 in), at the aft end.
+        const stairs = s.items.some(([k]) => k === 'ST');
         for (const [kind, side] of s.items) {
           const [a, b] = MON_X[side];
           const xa = WALL + a * (d.width - 2 * WALL);
           const xb = WALL + b * (d.width - 2 * WALL);
-          mons.push({ x: xa + 1, y: y0 + 2, w: xb - xa - 2, h: s.len - 4, kind });
+          const h = stairs && kind === 'WC' ? Math.min(s.len - 4, 44) : s.len - 4;
+          mons.push({ x: xa + 1, y: y0 + s.len - 2 - h, w: xb - xa - 2, h, kind });
         }
       }
     });
     // Crew rest compartments (when the airframe has bunks): overhead in the crown, under the floor, or a room.
     const rest: RestMark[] = [];
+    // v0.27.6 the main-deck crew rest of the cabin (part of the layout, so drawn on every tab).
+    if (x.crc) rest.push({ y: x.crc.y, h: x.crc.h, where: 'room', who: 'cc', x: WALL, w: d.width - 2 * WALL });
+    // The bar behind business on an A380 upper deck without economy (Emirates' onboard lounge).
+    if (d.id === 'upper' && typeId === 'a388' && x.n.F + x.n.J > 0 && !x.n.Y && r.rows.length) {
+      const last = r.rows[r.rows.length - 1];
+      const z = x.zones[last.zone];
+      const y0 = last.y + last.pitch + 4;
+      if (z && z.y1 - y0 >= 60) mons.push({ x: WALL + 14, y: y0, w: d.width - 2 * WALL - 28, h: z.y1 - y0 - 4, kind: 'BAR' });
+    }
     if (opts.bunks && L.rest) {
       for (const who of ['fc', 'cc'] as const) {
         const sp = L.rest[who];
         if (!sp || sp.deck !== d.id) continue;
+        // The cabin's own crew rest (cab.crc) replaces the drawing's compartment for the cabin crew.
+        if (who === 'cc' && cab.crc) continue;
         let y = 0;
         // A room (pilots' bunks behind the flight deck) sits over the first galley and lavatory block.
         if (sp.where === 'room') {
@@ -405,14 +446,16 @@ function build(typeId: string, cab: CabinIn, opts: MapOpts): SeatMapResult {
     for (const p of r.plan) if (p.n > 0) abreast[p.cls] = p.pat.join('-');
     return { id: d.id, width: d.width, len: x.len, nose: d.nose, tail: d.tail, seats, rows, doors, mons, rest, dividers: r.dividers, wing, counts, abreast };
   });
-  const counts = { J: 0, W: 0, Y: 0 };
+  const counts = { F: 0, J: 0, W: 0, Y: 0 };
   for (const d of decks) {
+    counts.F += d.counts.F;
     counts.J += d.counts.J;
     counts.W += d.counts.W;
     counts.Y += d.counts.Y;
   }
   const pitch: Partial<Record<SeatCls, number>> = {};
-  if (cab.j) pitch.J = J_PITCH(typeId, cab.layout, wide, L.j);
+  if (cab.f) pitch.F = F_PITCH;
+  if (cab.j - (cab.f ?? 0) > 0) pitch.J = jPitch(L.j);
   if (cab.w) pitch.W = W_PITCH;
   if (cab.y) pitch.Y = pitchY;
   if (opts.restSeats) pitch.R = R_PITCH;
@@ -432,7 +475,7 @@ function wingShape(typeId: string, d: DeckMap) {
   return { half, quad: ACMI_TYPES[typeId]?.engines === 4 };
 }
 
-const MON_LABEL: Record<MonKind, string> = { G: 'G', WC: 'WC', ST: 'Stairs', CR: 'Crew rest', CL: '' };
+const MON_LABEL: Record<MonKind, string> = { G: 'G', WC: 'WC', ST: 'Stairs', CR: 'Crew rest', CL: '', BAR: 'BAR' };
 
 /** One deck as an SVG group at x offset `ox` (inches); returns its markup and the width it takes. */
 let clipN = 0;
@@ -488,7 +531,7 @@ function deckSvg(typeId: string, d: DeckMap, ox: number, withWing: boolean): { s
   // Crew rest compartments under the seats (dashed).
   for (const r of d.rest) {
     parts.push(`<rect class="sm-rest ${r.where}" x="${f1(fx + r.x)}" y="${f1(yC + r.y)}" width="${f1(r.w)}" height="${f1(r.h)}" rx="6"><title>${r.who === 'fc' ? 'Pilots' : 'Cabin crew'} bunks${r.where === 'overhead' ? ' (overhead)' : r.where === 'lower' ? ' (lower deck)' : ''}</title></rect>`);
-    const lbl = r.where === 'room' ? 'PILOTS REST' : `${r.who === 'fc' ? 'PILOTS' : 'CREW'} BUNKS ${r.where === 'overhead' ? 'ABOVE' : 'BELOW'}`;
+    const lbl = r.where === 'room' ? (r.who === 'cc' ? 'CREW REST' : 'PILOTS REST') : `${r.who === 'fc' ? 'PILOTS' : 'CREW'} BUNKS ${r.where === 'overhead' ? 'ABOVE' : 'BELOW'}`;
     parts.push(`<text class="sm-rest-t ${r.where}" x="${f1(fx + r.x + r.w / 2)}" y="${f1(yC + r.y + (r.where === 'room' ? r.h / 2 + 3 : -3))}">${lbl}</text>`);
   }
   for (const m of d.mons) {
@@ -498,7 +541,9 @@ function deckSvg(typeId: string, d: DeckMap, ox: number, withWing: boolean): { s
   }
   for (const y of d.dividers) parts.push(`<line class="sm-div" x1="${f1(fx + 4)}" x2="${f1(fx + d.width - 4)}" y1="${f1(yC + y)}" y2="${f1(yC + y)}"/>`);
   for (const s of d.seats) {
-    parts.push(`<rect class="sm-seat ${s.cls}${s.exit ? ' x' : ''}" x="${f1(fx + s.x)}" y="${f1(yC + s.y)}" width="${f1(s.w)}" height="${f1(s.h)}" rx="${s.cls === 'J' ? 4 : 3}"><title>${s.row}${s.letter}</title></rect>`);
+    // v0.27.6 a First suite: its walls around the seat (private suites with doors).
+    if (s.cls === 'F') parts.push(`<rect class="sm-suite" x="${f1(fx + s.x - 3)}" y="${f1(yC + s.y - 3)}" width="${f1(s.w + 6)}" height="${f1(s.h + 8)}" rx="4"/>`);
+    parts.push(`<rect class="sm-seat ${s.cls}${s.exit ? ' x' : ''}" x="${f1(fx + s.x)}" y="${f1(yC + s.y)}" width="${f1(s.w)}" height="${f1(s.h)}" rx="${s.cls === 'J' || s.cls === 'F' ? 4 : 3}"><title>${s.row}${s.letter}</title></rect>`);
     // The backrest (seats face the nose, up).
     const bh = Math.min(7, s.h * 0.28);
     parts.push(`<rect class="sm-back" x="${f1(fx + s.x + 1)}" y="${f1(yC + s.y + s.h - bh)}" width="${f1(s.w - 2)}" height="${f1(bh)}" rx="2"/>`);

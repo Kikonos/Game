@@ -5,6 +5,7 @@
 
 import { ACMI_TYPES_LIST, ageFactor, floorRent, rentForAge, type AcmiType } from '../../data/acmiTypes';
 import { AIRPORT_BY_CODE } from '../../data/airports';
+import { presetCabin } from '../../data/cabins';
 import { checkRegistration, cleanAircraftName } from './registration';
 import { EX_OPERATORS, FACTORIES, LESSOR_SITES, NEW_BUILD, STORAGE_SITES, type Site } from '../../data/market';
 import { LESSOR_BY_ID } from '../../data/lessors';
@@ -49,9 +50,13 @@ const MONTH = 30.44 * DAY;
 /** Out-of-production types sold as used aircraft too (widebodies included) and built in the old window. */
 const OLD = ['b763', 'a332', 'a343', 'b752', 'b744', 'b753', 'a342', 'a345', 'a346', 'b741', 'b742', 'b743'];
 
-const cabinOf = (t: AcmiType): Cabin => {
-  const p = t.cabins[0];
-  return { j: p.j, w: p.w, y: p.y, total: p.j + p.w + p.y, label: p.label, layout: p.layout };
+/**
+ * The cabin an offer comes with: the type's first preset; v0.27.6 a type with cabinRoll (A380) any of them, picked
+ * from the offer id's own hash (the offer's random stream is untouched, so nothing else shifts). Deterministic.
+ */
+export const marketCabin = (t: AcmiType, id: string): Cabin => {
+  const p = t.cabinRoll ? t.cabins[(hash(`${id}:cabin`) >>> 0) % t.cabins.length] : t.cabins[0];
+  return presetCabin(p);
 };
 
 /** 'A330-200' from 'Airbus A330-200'. */
@@ -149,7 +154,7 @@ export function makeOffer(g: GameState, t: AcmiType, opts: OfferOpts = {}): Airc
     const rent = Math.round(((t.rentNew ?? t.rentMonth) * range(r, M.newBuildRent[0], M.newBuildRent[1]) * index) / 1000) * 1000;
     const site = pick(r, FACTORIES[t.family]!.sites);
     o = {
-      id, typeId: t.id, kind: 'dryLeaseIn', lessor: pick(r, LESSORS), builtYear: yearOf(g.now + lead * DAY), cabin: cabinOf(t), rentPerMonth: rent,
+      id, typeId: t.id, kind: 'dryLeaseIn', lessor: pick(r, LESSORS), builtYear: yearOf(g.now + lead * DAY), cabin: marketCabin(t, id), rentPerMonth: rent,
       reservesPerFH: Math.round((t.maintBH * range(r, 0.38, 0.46)) / 10) * 10, leaseMonths: int(r, M.newBuildMonths[0] / 12, M.newBuildMonths[1] / 12) * 12, price: 0,
       deposit: M.newBuildDepositMonths * rent, leadDays: lead, expires: 0, site: site.code, where: siteText(site), newBuild: true,
     };
@@ -171,7 +176,7 @@ export function makeOffer(g: GameState, t: AcmiType, opts: OfferOpts = {}): Airc
     const price = buy ? Math.round((t.valueUsed * range(r, 0.95, 1.12) * ageAdj * index) / 10_000) * 10_000 : 0;
     o = {
       id, typeId: t.id, kind: buy ? 'buy' : 'dryLeaseIn', lessor: buy ? `${pick(r, LESSORS)} (used sale)` : pick(r, LESSORS),
-      builtYear: built, cabin: cabinOf(t), rentPerMonth: buy ? 0 : rent, reservesPerFH: buy ? 0 : Math.round((t.maintBH * range(r, 0.38, 0.46)) / 10) * 10,
+      builtYear: built, cabin: marketCabin(t, id), rentPerMonth: buy ? 0 : rent, reservesPerFH: buy ? 0 : Math.round((t.maintBH * range(r, 0.38, 0.46)) / 10) * 10,
       leaseMonths: buy ? 0 : int(r, BAL.leaseMonths[0] / 6, BAL.leaseMonths[1] / 6) * 6, price, deposit: buy ? price : (opts.depositMonths ?? 2) * rent,
       leadDays: t.body === 'wide' ? int(r, BAL.deliveryDaysWide[0], BAL.deliveryDaysWide[1]) : int(r, BAL.deliveryDays[0], BAL.deliveryDays[1]), expires: 0,
     };
@@ -310,7 +315,7 @@ function makeOffer017(g: GameState, t: AcmiType, opts: OfferOpts): AircraftOffer
     ? `${opts.seller ?? def?.name ?? exOperator ?? 'A lessor'} (used sale)`
     : opts.spot?.airline ?? (opts.lessorId === 'exop' ? exOperator ?? def?.name ?? 'The previous operator' : def?.name ?? 'A lessor');
   const o: AircraftOffer = {
-    id, typeId: t.id, kind, lessor, builtYear, cabin: cabinOf(t), rentPerMonth: 0, reservesPerFH: 0, leaseMonths: 0, price, deposit: price,
+    id, typeId: t.id, kind, lessor, builtYear, cabin: marketCabin(t, id), rentPerMonth: 0, reservesPerFH: 0, leaseMonths: 0, price, deposit: price,
     leadDays, expires: 0, site: site?.code, where, ...(newBuild ? { newBuild: true } : {}), ...(exOperator ? { exOperator } : {}),
     source, band, ...(opts.lessorId ? { lessorId: opts.lessorId } : {}), ...(opts.rfpId ? { rfpId: opts.rfpId } : {}), ...(opts.batchId ? { batchId: opts.batchId } : {}),
     ...(opts.spot ? { spot: { ...opts.spot } } : {}),
@@ -961,7 +966,13 @@ export function marketOutlook(g: GameState): MarketOutlook {
 export function loadMarket(g: GameState): void {
   g.market.cycle ??= defaultCycle(g.now);
   g.market.shocks ??= [];
-  for (const o of g.market.aircraft) o.site ??= g.company.homeBase;
+  for (const o of g.market.aircraft) {
+    o.site ??= g.company.homeBase;
+    // v0.27.6 an A380 offer with a cabin the type no longer lists (12J/459Y, 60J/411Y) takes one of today's. Our own
+    // airframes keep theirs until a refit.
+    const t = ACMI_TYPES_LIST.find((x) => x.id === o.typeId);
+    if (t?.cabinRoll && !t.cabins.some((c) => c.label === o.cabin.label)) o.cabin = marketCabin(t, o.id);
+  }
   for (const ac of Object.values(g.fleet)) {
     if (ac.ownership.kind !== 'dryLeaseIn') continue;
     ac.ownership.returnSite ??= g.company.homeBase;

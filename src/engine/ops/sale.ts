@@ -110,8 +110,7 @@ export function saleQuote(g: GameState, aircraftId: string): SaleQuote {
   const use = market * (hoursAdj * cyclesAdj - 1);
   const cUsed = Math.min(1, Math.max(0, checkStatus(g, ac).cUsed));
   const cLife = cUsed * cCheckGross(ac.typeId) * S.cLifeShare;
-  const vip = ac.cabin.layout === 'vip' ? (market + use) * S.vipAdj : 0;
-  const gross = market + use - cLife + vip;
+  const gross = market + use - cLife;
   // A quick sale to a trader, then the broker; in the first year never above what we paid (moved by the index since).
   const discount = gross * S.discount;
   let before = gross - discount;
@@ -129,7 +128,6 @@ export function saleQuote(g: GameState, aircraftId: string): SaleQuote {
     { label: `Market value ${ac.builtYear} ${t.short}`, amount: r1k(market) },
     { label: hoursAdj * cyclesAdj >= 1 ? 'Low hours and cycles' : 'High hours and cycles', amount: r1k(use) },
     { label: 'C-check life used', amount: -r1k(cLife) },
-    ...(vip ? [{ label: 'VIP cabin (few buyers)', amount: r1k(vip) }] : []),
     { label: `Quick sale ${Math.round(S.discount * 100)}%`, amount: -r1k(discount) },
     ...(cap ? [{ label: 'Bought this year: below the price we paid', amount: r1k(cap) }] : []),
     { label: `Broker ${Math.round(S.broker * 100)}%`, amount: -r1k(broker) },

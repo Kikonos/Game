@@ -145,7 +145,7 @@ describe('texts', () => {
   it('restText', () => {
     expect(restText(FCRC, 'fc')).toBe('bunks by the cockpit (class 1, 2 bunks)');
     expect(restText({ cls: 1, kind: 'ccrc', places: 8 }, 'cc')).toBe('overhead bunks (class 1, 8 bunks)');
-    expect(restText({ cls: 1, kind: 'ccrc', places: 14 }, 'cc', 'a388')).toBe('lower-deck bunks (class 1, 14 bunks)');
+    expect(restText({ cls: 1, kind: 'ccrc', places: 14 }, 'cc', 'a388')).toBe('main-deck bunks (class 1, 14 bunks)');
     expect(restText(LDMCR, 'cc')).toBe('lower-deck crew rest module (class 1, 7 bunks)');
     expect(restText(J(4), 'cc')).toBe('business seats, curtained (class 2, 4 seats)');
     expect(restText(REC(3), 'cc')).toBe('crew rest recliners (class 3, 3 seats)');

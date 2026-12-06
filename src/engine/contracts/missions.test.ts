@@ -266,7 +266,7 @@ describe('deportation (§2.4)', () => {
 });
 
 describe('presidential (§2.3) and sub-charter in (§3.5)', () => {
-  it('a state visit needs Respected standing, a VIP cabin, no fuel stops and a spare pilot', () => {
+  it('a state visit needs Respected standing, a business cabin, no fuel stops and a spare pilot', () => {
     const g = newGame(8);
     const ctx = { g, o: {}, wide: false } as unknown as Ctx;
     g.company.standing = 1;
@@ -277,7 +277,8 @@ describe('presidential (§2.3) and sub-charter in (§3.5)', () => {
     expect(d).not.toBeNull();
     expect(d!.req.extraPilot).toBe(1);
     expect(d!.req.noTechStops).toBe(true);
-    expect(d!.req.layouts).toEqual(['vip']);
+    expect(d!.req.layouts).toEqual(['two-class', 'three-class']);
+    expect(d!.req.minPremium).toBe(12);
     expect(d!.req.standards).toBe('vip');
   });
 

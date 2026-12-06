@@ -98,13 +98,13 @@ function many(a: Archetype, n: number, opts: Parameters<typeof generateOffer>[2]
 }
 
 describe('v0.7 cabin rules on offers (§F7.3–F7.4)', () => {
-  it('VIP work: a VIP cabin (corporate: VIP, two- or three-class with 24+ premium), +35%, 60–140 pax, extra cabin crew, clean and reliable effects', () => {
+  it('VIP work: a two- or three-class cabin (12+ business, widebody 20+), +35%, 60–140 pax, extra cabin crew, clean and reliable effects', () => {
     const os = many('vip', 200);
     expect(os.length).toBeGreaterThanOrEqual(190);
     for (const o of os) {
       const ls = o.requirements.layouts!;
-      expect(ls).toContain('vip');
-      if (ls.length > 1) expect(o.requirements.minPremium).toBe(24);
+      expect(ls).toEqual(['two-class', 'three-class']);
+      expect([12, 20]).toContain(o.requirements.minPremium);
       expect(o.requirements.extraCabin).toBeGreaterThanOrEqual(2);
       expect(o.requirements.extraCabin).toBeLessThanOrEqual(4);
       expect(o.effects).toMatchObject({ clean: 1, reliable: 1 });
@@ -123,7 +123,7 @@ describe('v0.7 cabin rules on offers (§F7.3–F7.4)', () => {
     expect(prem.length / nb.length).toBeGreaterThanOrEqual(0.45);
     expect(prem.length / nb.length).toBeLessThanOrEqual(0.65);
     for (const o of prem) {
-      expect(o.requirements.layouts).toEqual(['two-class', 'three-class', 'vip']);
+      expect(o.requirements.layouts).toEqual(['two-class', 'three-class']);
       expect(o.requirements.minPremium).toBe(12);
     }
     const wb = many('sports', 60, { wide: true }).filter((o) => o.requirements.layouts && !o.jumbo);

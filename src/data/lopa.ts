@@ -27,7 +27,7 @@
 
 export type Side = 'L' | 'R' | 'C' | 'LC' | 'CR' | 'LCR';
 /** G galley · WC lavatory · ST stairs · CR crew rest room on the deck · CL closet. */
-export type MonKind = 'G' | 'WC' | 'ST' | 'CR' | 'CL';
+export type MonKind = 'G' | 'WC' | 'ST' | 'CR' | 'CL' | 'BAR';
 
 export type Seg =
   /** A door pair (L and R) and its cross-aisle: Type A / B / C / I floor-level doors, Type II mid-cabin exits. */
@@ -207,8 +207,10 @@ const A388_MAIN: DeckGeo = {
 };
 const A388_UPPER: DeckGeo = {
   id: 'upper', width: 232, nose: 120, tail: 260,
-  // Three pairs (U1-U3); the stairs from the main deck at both ends.
-  segs: [M(50, ['ST', 'C'], ['G', 'L'], ['G', 'R']), D('A'), M(36, ['WC', 'L'], ['WC', 'R']), S(720), M(40, ['WC', 'L'], ['G', 'C'], ['WC', 'R']), D('A'), S(660),
+  // Three pairs (U1-U3); the stairs from the main deck at both ends. v0.27.6 the forward stairs are a long flight
+  // with a lavatory each side (Emirates: the First shower spas); U1 behind the First suites with a galley between
+  // the doors, before business.
+  segs: [M(80, ['ST', 'C'], ['WC', 'L'], ['WC', 'R']), S(350), D('A'), M(40, ['G', 'C']), S(336), M(40, ['WC', 'L'], ['G', 'C'], ['WC', 'R']), D('A'), S(660),
     M(50, ['ST', 'C'], ['WC', 'L'], ['WC', 'R']), D('A'), M(40, ['G', 'LCR'])],
 };
 /** 747 main deck: the nose section ahead of door 1, the stairs to the upper deck at door 2 (-300/-400/-8). */

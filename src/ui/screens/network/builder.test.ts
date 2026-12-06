@@ -42,7 +42,8 @@ describe('v0.19.5 range discs (report bmwalwl3kkqo9): the globe, zoomed to the r
         expect(d.trim().endsWith('Z')).toBe(true);
         const dist = pts(d).map(([x, y]) => Math.hypot(x - c, y - c));
         // Inside with a margin, and zoomed to it (not a small ring in a big world), unless the range is the whole world.
-        expect(Math.max(...dist), `${t.id} ${code}`).toBeLessThanOrEqual(r * DISC_FILL + 0.6);
+        // (v0.27.6 the A350-900ULR reaches past the zoom cap: the whole world shown, its range at its true share of it.)
+        expect(Math.max(...dist), `${t.id} ${code}`).toBeLessThanOrEqual(r * Math.max(DISC_FILL, nmToDeg(nm) / 180) + 0.6);
         if (nmToDeg(nm) / DISC_FILL < 180) expect(Math.min(...dist), `${t.id} ${code}`).toBeGreaterThanOrEqual(r * DISC_FILL - 0.6);
         expect(svg).toContain(`class="rd-city" cx="${c}" cy="${c}"`);
       }

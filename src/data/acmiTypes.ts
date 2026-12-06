@@ -5,7 +5,7 @@
 import { variantOf } from './variants';
 
 export type RatingFamily = 'A320' | 'B737' | 'B757/767' | 'A330/340' | 'B777' | 'B787' | 'A350' | 'A380' | 'B747';
-export type CabinLayout = 'all-economy' | 'two-class' | 'three-class' | 'vip';
+export type CabinLayout = 'all-economy' | 'two-class' | 'three-class';
 
 export interface CabinPreset {
   label: string;
@@ -14,10 +14,18 @@ export interface CabinPreset {
   j: number;
   w: number;
   y: number;
+  /** v0.27.6 First class suites, counted inside `j` (every premium-seat rule and sum keeps working): 14F/76J is j 90, f 14. */
+  f?: number;
+  /** v0.27.6 the cabin crew rest of this layout where it differs by cabin (A380): 'md' a main-deck compartment, 'none' no bunks (curtained business seats). */
+  crc?: CabinCrc;
 }
+
+export type CabinCrc = 'md' | 'none';
 
 export interface AcmiType {
   id: string;
+  /** v0.27.6 market offers come with any of the type's cabins (A380), not the first. */
+  cabinRoll?: boolean;
   name: string;
   short: string;
   /** Pilot type-rating family; cabin crew use the same grouping (v0.5). */
@@ -37,6 +45,11 @@ export interface AcmiType {
    * Realistic range at full payload, nautical miles: the charter cabin full (denser than the brochure's seating, so
    * below the brochure range). v0.12.1 reviewed: 737-800 2,700 (Amsterdam–Sal with 189 seats, TUI and Transavia),
    * A321ceo 2,600 (Stockholm–Gran Canaria), A320neo 3,100 (186 seats; 3,400 is the brochure's 165).
+   * v0.27.6 widebodies: the maker's published range with a typical airline cabin (they had been cut 10–20 % for a
+   * dense charter cabin, so real routes failed: Emirates A380 Dubai–Auckland 7,668 nm and Dubai–Los Angeles 7,235 nm)..
+   * A380 8,100 (Airbus 15,000 km), 747-400 7,260 (Qantas Los Angeles–Melbourne 6,889), 777-300ER 7,370, 777-200ER
+   * 7,065, A350-900 8,100 (Singapore–San Francisco 7,339), A350-1000 8,700, 787-9 7,565, 787-8 7,305, 787-10 6,330,
+   * A330-200 6,750 and A330-300 6,350 (the 230 t / 242 t builds), A340-600 7,800 (Johannesburg–New York 6,928).
    */
   rangeNm: number;
   cruiseKt: number;
@@ -282,71 +295,79 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
   {
     id: 'b763', name: 'Boeing 767-300ER', short: 'B763', family: 'B757/767', body: 'wide', engines: 2, catalog: 'b763', art: 'b763', tier: 2,
     cabins: [c('16J/251Y', 'two-class', 16, 0, 251), c('309Y', 'all-economy', 0, 0, 309)], maxSeats: 351,
-    rangeNm: 5000, cruiseKt: 460, turnMin: 70, cockpitMin: 2, cabinTypical: 8, restClass: 2, etopsMax: 180, minRunwayM: 2600,
+    rangeNm: 5980, cruiseKt: 460, turnMin: 70, cockpitMin: 2, cabinTypical: 8, restClass: 2, etopsMax: 180, minRunwayM: 2600,
     rateBH: 5800, firstYear: 1988, lastYear: 2014, fuelTBH: 5.3, maintBH: 1700, rentMonth: 190_000, valueUsed: 10_000_000, hPerCycle: 5.0, cCheck: 1_600_000, rentFloor: 120_000, insuranceMonth: 18_500,
     aCheckFH: 550, aCheckHours: 16, cCheckMonths: 18, cCheckDays: 18, pilotsPerAircraft: 14, scarcity: 0.4, available: true, rest: TR(0, 'ldmcr', 0, { rowsLost: 2, places: 6, fc: 2 }, false, null), yAbreast: 7,
   },
   {
     id: 'a332', name: 'Airbus A330-200', short: 'A332', family: 'A330/340', body: 'wide', engines: 2, catalog: 'a332', art: 'a332', tier: 2,
     cabins: [c('18J/282Y', 'two-class', 18, 0, 282), c('330Y', 'all-economy', 0, 0, 330)], maxSeats: 406,
-    rangeNm: 6000, cruiseKt: 470, turnMin: 80, cockpitMin: 2, cabinTypical: 9, restClass: 1, etopsMax: 240, minRunwayM: 2700,
+    rangeNm: 6750, cruiseKt: 470, turnMin: 80, cockpitMin: 2, cabinTypical: 9, restClass: 1, etopsMax: 240, minRunwayM: 2700,
     rateBH: 5900, fuelTBH: 5.8, maintBH: 1550, rentMonth: 260_000, firstYear: 1998, valueUsed: 12_000_000, hPerCycle: 6.5, cCheck: 2_000_000, rentFloor: 150_000, insuranceMonth: 21_000,
     aCheckFH: 800, aCheckHours: 16, cCheckMonths: 24, cCheckDays: 18, pilotsPerAircraft: 16, scarcity: 0.35, available: true, rest: TR(0.4, 'ldmcr', 7, { rowsLost: 2, places: 7, fc: 2 }, true, 'fcrc'), yAbreast: 8,
   },
   {
     id: 'a333', name: 'Airbus A330-300', short: 'A333', family: 'A330/340', body: 'wide', engines: 2, catalog: 'a333', art: 'a333', tier: 2,
     cabins: [c('24J/326Y', 'two-class', 24, 0, 326), c('440Y', 'all-economy', 0, 0, 440)], maxSeats: 440,
-    rangeNm: 5300, cruiseKt: 470, turnMin: 80, cockpitMin: 2, cabinTypical: 10, restClass: 1, etopsMax: 180, minRunwayM: 2800,
+    rangeNm: 6350, cruiseKt: 470, turnMin: 80, cockpitMin: 2, cabinTypical: 10, restClass: 1, etopsMax: 180, minRunwayM: 2800,
     rateBH: 6200, firstYear: 1994, lastYear: 2021, fuelTBH: 6.0, maintBH: 1550, rentMonth: 330_000, valueUsed: 30_000_000, hPerCycle: 5.5, cCheck: 2_100_000, rentFloor: 180_000, insuranceMonth: 28_500,
     aCheckFH: 800, aCheckHours: 16, cCheckMonths: 24, cCheckDays: 18, pilotsPerAircraft: 16, scarcity: 0.4, available: true, rest: TR(0.3, 'ldmcr', 7, { rowsLost: 2, places: 7, fc: 2 }, true, 'fcrc'), yAbreast: 8,
   },
   {
     id: 'a343', name: 'Airbus A340-300', short: 'A343', family: 'A330/340', body: 'wide', engines: 4, catalog: 'a343', art: 'a343', tier: 2,
     cabins: [c('30J/270Y', 'two-class', 30, 0, 270), c('335Y', 'all-economy', 0, 0, 335)], maxSeats: 440,
-    rangeNm: 6500, cruiseKt: 470, turnMin: 90, cockpitMin: 2, cabinTypical: 10, restClass: 1, etopsMax: 0, minRunwayM: 3000,
+    rangeNm: 7400, cruiseKt: 470, turnMin: 90, cockpitMin: 2, cabinTypical: 10, restClass: 1, etopsMax: 0, minRunwayM: 3000,
     rateBH: 6000, firstYear: 1993, lastYear: 2011, fuelTBH: 7.0, maintBH: 2200, rentMonth: 100_000, valueUsed: 8_000_000, hPerCycle: 7.5, cCheck: 2_400_000, rentFloor: 75_000, insuranceMonth: 20_000,
     aCheckFH: 800, aCheckHours: 18, cCheckMonths: 24, cCheckDays: 21, pilotsPerAircraft: 16, scarcity: 0.5, available: true, rest: TR(0.75, 'ldmcr', 8, { rowsLost: 2, places: 7, fc: 2 }, true, 'fcrc'), yAbreast: 8,
   },
   {
     id: 'b772', name: 'Boeing 777-200ER', short: 'B772', family: 'B777', body: 'wide', engines: 2, catalog: 'b772', art: 'b772', tier: 3,
     cabins: [c('30J/24W/239Y', 'three-class', 30, 24, 239), c('400Y', 'all-economy', 0, 0, 400)], maxSeats: 440,
-    rangeNm: 6200, cruiseKt: 485, turnMin: 90, cockpitMin: 2, cabinTypical: 10, restClass: 1, etopsMax: 330, minRunwayM: 3000,
+    rangeNm: 7065, cruiseKt: 485, turnMin: 90, cockpitMin: 2, cabinTypical: 10, restClass: 1, etopsMax: 330, minRunwayM: 3000,
     rateBH: 7200, firstYear: 1997, lastYear: 2013, fuelTBH: 7.2, maintBH: 2300, rentMonth: 280_000, valueUsed: 15_000_000, hPerCycle: 6.5, cCheck: 2_600_000, rentFloor: 170_000, insuranceMonth: 21_500,
     aCheckFH: 1000, aCheckHours: 18, cCheckMonths: 24, cCheckDays: 21, pilotsPerAircraft: 20, scarcity: 0.7, available: true, rest: TR(0.85, 'ccrc', 8, { rowsLost: 2, places: 9, fc: 2 }, false, 'overhead'), yAbreast: 10,
   },
   {
     id: 'b77w', name: 'Boeing 777-300ER', short: 'B77W', family: 'B777', body: 'wide', engines: 2, catalog: 'b77w', art: 'b77w', tier: 3,
     cabins: [c('42J/358Y', 'two-class', 42, 0, 358), c('450Y', 'all-economy', 0, 0, 450)], maxSeats: 550,
-    rangeNm: 6500, cruiseKt: 485, turnMin: 100, cockpitMin: 2, cabinTypical: 12, restClass: 1, etopsMax: 330, minRunwayM: 3100,
+    rangeNm: 7370, cruiseKt: 485, turnMin: 100, cockpitMin: 2, cabinTypical: 12, restClass: 1, etopsMax: 330, minRunwayM: 3100,
     rateBH: 8000, fuelTBH: 8.0, maintBH: 2200, rentMonth: 450_000, firstYear: 2004, valueUsed: 40_000_000, hPerCycle: 7.5, cCheck: 2_800_000, rentFloor: 280_000, insuranceMonth: 33_000,
     aCheckFH: 1000, aCheckHours: 18, cCheckMonths: 24, cCheckDays: 21, pilotsPerAircraft: 22, scarcity: 0.6, available: true, rest: TR(0.95, 'ccrc', 10, { rowsLost: 2, places: 9, fc: 2 }, false, 'overhead'), yAbreast: 10,
   },
   {
     id: 'b789', name: 'Boeing 787-9', short: 'B789', family: 'B787', body: 'wide', engines: 2, catalog: 'b789', art: 'b789', tier: 4,
     cabins: [c('28J/262Y', 'two-class', 28, 0, 262), c('330Y', 'all-economy', 0, 0, 330)], maxSeats: 420,
-    rangeNm: 6800, cruiseKt: 490, turnMin: 80, cockpitMin: 2, cabinTypical: 9, restClass: 1, etopsMax: 330, minRunwayM: 2900,
+    rangeNm: 7565, cruiseKt: 490, turnMin: 80, cockpitMin: 2, cabinTypical: 9, restClass: 1, etopsMax: 330, minRunwayM: 2900,
     rateBH: 7800, fuelTBH: 5.6, maintBH: 1400, rentMonth: 750_000, rentNew: 1_050_000, firstYear: 2014, valueUsed: 90_000_000, hPerCycle: 7.0, cCheck: 1_500_000, insuranceMonth: 32_500,
     aCheckFH: 1100, aCheckHours: 14, cCheckMonths: 36, cCheckDays: 14, pilotsPerAircraft: 20, scarcity: 0.9, available: true, rest: TR(0.9, 'ccrc', 6, { rowsLost: 2, places: 8, fc: 2 }, false, 'overhead'), yAbreast: 9,
   },
   {
     id: 'a359', name: 'Airbus A350-900', short: 'A359', family: 'A350', body: 'wide', engines: 2, catalog: 'a359', art: 'a359', tier: 4,
     cabins: [c('32J/288Y', 'two-class', 32, 0, 288), c('369Y', 'all-economy', 0, 0, 369)], maxSeats: 440,
-    rangeNm: 7300, cruiseKt: 490, turnMin: 85, cockpitMin: 2, cabinTypical: 10, restClass: 1, etopsMax: 370, minRunwayM: 2800,
+    rangeNm: 8100, cruiseKt: 490, turnMin: 85, cockpitMin: 2, cabinTypical: 10, restClass: 1, etopsMax: 370, minRunwayM: 2800,
     rateBH: 8500, fuelTBH: 6.0, maintBH: 1500, rentMonth: 850_000, rentNew: 1_140_000, firstYear: 2015, valueUsed: 110_000_000, hPerCycle: 7.5, cCheck: 1_600_000, insuranceMonth: 36_500,
     aCheckFH: 1200, aCheckHours: 14, cCheckMonths: 36, cCheckDays: 14, pilotsPerAircraft: 20, scarcity: 0.95, available: true, rest: TR(0.9, 'ccrc', 8, { rowsLost: 2, places: 8, fc: 2 }, false, 'overhead'), yAbreast: 9,
   },
   {
     id: 'a35u', name: 'Airbus A350-900ULR', short: 'A35U', family: 'A350', body: 'wide', engines: 2, catalog: 'a35u', art: 'a359ulr', tier: 4,
     cabins: [c('67J/94W', 'two-class', 67, 94, 0), c('42J/24W/187Y', 'three-class', 42, 24, 187)], maxSeats: 440,
-    rangeNm: 9000, cruiseKt: 490, turnMin: 85, cockpitMin: 4, cabinTypical: 8, restClass: 1, etopsMax: 370, minRunwayM: 3000,
+    rangeNm: 9700, cruiseKt: 490, turnMin: 85, cockpitMin: 4, cabinTypical: 8, restClass: 1, etopsMax: 370, minRunwayM: 3000,
     rateBH: 9800, fuelTBH: 6.5, maintBH: 1600, rentMonth: 1_100_000, rentNew: 1_200_000, firstYear: 2018, valueUsed: 120_000_000, hPerCycle: 9.0, cCheck: 1_600_000, insuranceMonth: 28_500,
     aCheckFH: 1200, aCheckHours: 14, cCheckMonths: 36, cCheckDays: 14, pilotsPerAircraft: 28, scarcity: 0.98, available: true, ulr: true, rest: TR(1, 'ccrc', 8, null, false, null), yAbreast: 9,
   },
   {
     id: 'a388', name: 'Airbus A380-800', short: 'A388', family: 'A380', body: 'wide', engines: 4, catalog: 'a388', art: 'a388', tier: 3,
-    cabins: [c('12J/459Y', 'two-class', 12, 0, 459), c('60J/411Y', 'two-class', 60, 0, 411)], maxSeats: 868,
-    rangeNm: 7000, cruiseKt: 490, turnMin: 120, cockpitMin: 2, cabinTypical: 17, restClass: 1, etopsMax: 0, minRunwayM: 3300,
-    rateBH: 12_500, lastYear: 2021, fuelTBH: 12, maintBH: 4000, rentMonth: 450_000, firstYear: 2007, valueUsed: 30_000_000, hPerCycle: 8.5, cCheck: 4_500_000, insuranceMonth: 36_000,
+    // v0.27.6 Emirates' A380 cabins (the player's table): First suites (a short front row of two window
+    // suites, as Emirates has it) and business upstairs, economy on the main deck,
+    // with a main-deck crew rest (MD-CRC) on the long-haul ones; the two-class 615 puts 130 economy seats upstairs too.
+    // Market offers come with any of them (cabinRoll); a refit moves between them.
+    cabins: [
+      { ...c('14F/76J/399Y', 'three-class', 90, 0, 399), f: 14, crc: 'md' }, { ...c('14F/76J/401Y', 'three-class', 90, 0, 401), f: 14, crc: 'md' },
+      { ...c('14F/76J/427Y', 'three-class', 90, 0, 427), f: 14, crc: 'none' }, { ...c('14F/76J/429Y', 'three-class', 90, 0, 429), f: 14, crc: 'none' },
+      { ...c('58J/557Y', 'two-class', 58, 0, 557), crc: 'none' },
+    ], cabinRoll: true, maxSeats: 868,
+    rangeNm: 8100, cruiseKt: 490, turnMin: 120, cockpitMin: 2, cabinTypical: 17, restClass: 1, etopsMax: 0, minRunwayM: 3300,
+    rateBH: 12_500, lastYear: 2021, fuelTBH: 12, maintBH: 4000, rentMonth: 450_000, firstYear: 2007, valueUsed: 30_000_000, hPerCycle: 8.5, cCheck: 4_500_000, insuranceMonth: 36_840,
     aCheckFH: 1000, aCheckHours: 24, cCheckMonths: 24, cCheckDays: 28, pilotsPerAircraft: 20, scarcity: 0.9, available: true, rest: TR(1, 'ccrc', 14, null, false, null), yAbreast: 10, pursers: 2,
   },
   {
@@ -355,7 +376,7 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
     // with a full load, AOG-prone with age. Tier 2: Widebody operations is the only rung (four engines need no ETOPS).
     id: 'b744', name: 'Boeing 747-400', short: 'B744', family: 'B747', body: 'wide', engines: 4, catalog: 'b744', art: 'b744', tier: 2,
     cabins: [c('24J/426Y', 'two-class', 24, 0, 426), c('500Y', 'all-economy', 0, 0, 500)], maxSeats: 660,
-    rangeNm: 7000, cruiseKt: 490, turnMin: 120, cockpitMin: 2, cabinTypical: 13, restClass: 1, etopsMax: 0, minRunwayM: 3200,
+    rangeNm: 7260, cruiseKt: 490, turnMin: 120, cockpitMin: 2, cabinTypical: 13, restClass: 1, etopsMax: 0, minRunwayM: 3200,
     rateBH: 9400, fuelTBH: 10.5, maintBH: 3000, rentMonth: 190_000, firstYear: 1989, lastYear: 2009, valueUsed: 8_000_000, hPerCycle: 8.5, cCheck: 3_200_000, rentFloor: 140_000, insuranceMonth: 29_000,
     aCheckFH: 600, aCheckHours: 24, cCheckMonths: 18, cCheckDays: 28, pilotsPerAircraft: 18, scarcity: 0.55, available: true, aogMult: 1.3, rest: TR(0.9, 'ccrc', 10, { rowsLost: 2, places: 9, fc: 2 }, false, 'overhead'), yAbreast: 10, pursers: 2,
   },
@@ -380,7 +401,7 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
     // A330neo (Trent 7000, 64 m wing), in service since 2018: modern, in demand, 460 seats with its extra exits.
     id: 'a339', name: 'Airbus A330-900', short: 'A339', family: 'A330/340', body: 'wide', engines: 2, catalog: 'a339', art: 'a339', tier: 3,
     cabins: [c('28J/260Y', 'two-class', 28, 0, 260), c('440Y', 'all-economy', 0, 0, 440)], maxSeats: 460,
-    rangeNm: 6500, cruiseKt: 470, turnMin: 80, cockpitMin: 2, cabinTypical: 9, restClass: 1, etopsMax: 285, minRunwayM: 2700,
+    rangeNm: 7200, cruiseKt: 470, turnMin: 80, cockpitMin: 2, cabinTypical: 9, restClass: 1, etopsMax: 285, minRunwayM: 2700,
     rateBH: 7500, fuelTBH: 5.4, maintBH: 1300, rentMonth: 700_000, rentNew: 880_000, firstYear: 2018, valueUsed: 85_000_000, hPerCycle: 6.5, cCheck: 1_600_000, insuranceMonth: 31_500,
     aCheckFH: 1000, aCheckHours: 14, cCheckMonths: 24, cCheckDays: 16, pilotsPerAircraft: 16, scarcity: 0.8, available: true, rest: TR(0.6, 'ldmcr', 7, { rowsLost: 2, places: 7, fc: 2 }, true, 'fcrc'), yAbreast: 8,
   },
@@ -388,7 +409,7 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
     // 28 built 1993–1998, the long-range short A340: by 2027 almost all VIP or government jets. Rare, cheap, thirsty.
     id: 'a342', name: 'Airbus A340-200', short: 'A342', family: 'A330/340', body: 'wide', engines: 4, catalog: 'a342', art: 'a342', tier: 2,
     cabins: [c('30J/231Y', 'two-class', 30, 0, 231), c('300Y', 'all-economy', 0, 0, 300)], maxSeats: 420,
-    rangeNm: 6700, cruiseKt: 470, turnMin: 85, cockpitMin: 2, cabinTypical: 8, restClass: 1, etopsMax: 0, minRunwayM: 3000,
+    rangeNm: 7450, cruiseKt: 470, turnMin: 85, cockpitMin: 2, cabinTypical: 8, restClass: 1, etopsMax: 0, minRunwayM: 3000,
     rateBH: 5600, fuelTBH: 6.6, maintBH: 2500, rentMonth: 70_000, firstYear: 1993, lastYear: 1998, valueUsed: 3_500_000, hPerCycle: 8.0, cCheck: 2_400_000, rentFloor: 50_000, insuranceMonth: 16_500,
     aCheckFH: 800, aCheckHours: 18, cCheckMonths: 24, cCheckDays: 21, pilotsPerAircraft: 16, scarcity: 0.97, available: true, aogMult: 1.4, rest: TR(0.5, 'ldmcr', 6, { rowsLost: 2, places: 7, fc: 2 }, true, 'fcrc'), yAbreast: 8,
   },
@@ -396,7 +417,7 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
     // The ultra-long-range A340 (Singapore–Newark nonstop, 2004–2013), 34 built: none left in airline service.
     id: 'a345', name: 'Airbus A340-500', short: 'A345', family: 'A330/340', body: 'wide', engines: 4, catalog: 'a345', art: 'a345', tier: 3,
     cabins: [c('36J/277Y', 'two-class', 36, 0, 277), c('64J/117W', 'two-class', 64, 117, 0)], maxSeats: 375,
-    rangeNm: 8500, cruiseKt: 475, turnMin: 90, cockpitMin: 4, cabinTypical: 9, restClass: 1, etopsMax: 0, minRunwayM: 3200,
+    rangeNm: 9000, cruiseKt: 475, turnMin: 90, cockpitMin: 4, cabinTypical: 9, restClass: 1, etopsMax: 0, minRunwayM: 3200,
     rateBH: 8500, fuelTBH: 8.4, maintBH: 2900, rentMonth: 110_000, firstYear: 2002, lastYear: 2012, valueUsed: 5_000_000, hPerCycle: 10, cCheck: 2_600_000, rentFloor: 70_000, insuranceMonth: 20_000,
     aCheckFH: 800, aCheckHours: 18, cCheckMonths: 24, cCheckDays: 21, pilotsPerAircraft: 28, scarcity: 0.98, available: true, ulr: true, aogMult: 1.4, rest: TR(1, 'ldmcr', 8, null, true, null), yAbreast: 8,
   },
@@ -404,7 +425,7 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
     // 75 m, the longest A340 (97 built, 2002–2011): 380 seats on four engines; Lufthansa and Iberia retired theirs.
     id: 'a346', name: 'Airbus A340-600', short: 'A346', family: 'A330/340', body: 'wide', engines: 4, catalog: 'a346', art: 'a346', tier: 2,
     cabins: [c('32J/320Y', 'two-class', 32, 0, 320), c('420Y', 'all-economy', 0, 0, 420)], maxSeats: 440,
-    rangeNm: 7000, cruiseKt: 475, turnMin: 100, cockpitMin: 2, cabinTypical: 12, restClass: 1, etopsMax: 0, minRunwayM: 3100,
+    rangeNm: 7800, cruiseKt: 475, turnMin: 100, cockpitMin: 2, cabinTypical: 12, restClass: 1, etopsMax: 0, minRunwayM: 3100,
     rateBH: 8000, fuelTBH: 8.6, maintBH: 2900, rentMonth: 90_000, firstYear: 2002, lastYear: 2011, valueUsed: 4_000_000, hPerCycle: 8.0, cCheck: 2_600_000, rentFloor: 75_000, insuranceMonth: 22_000,
     aCheckFH: 800, aCheckHours: 20, cCheckMonths: 24, cCheckDays: 24, pilotsPerAircraft: 18, scarcity: 0.93, available: true, aogMult: 1.35, rest: TR(0.8, 'ldmcr', 8, { rowsLost: 2, places: 7, fc: 2 }, true, 'fcrc'), yAbreast: 8,
   },
@@ -412,7 +433,7 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
     // Qatar, Cathay, BA, Etihad: the big A350 (since 2018), very few in lessor hands.
     id: 'a35k', name: 'Airbus A350-1000', short: 'A35K', family: 'A350', body: 'wide', engines: 2, catalog: 'a35k', art: 'a35k', tier: 4,
     cabins: [c('40J/330Y', 'two-class', 40, 0, 330), c('36J/24W/290Y', 'three-class', 36, 24, 290)], maxSeats: 480,
-    rangeNm: 7400, cruiseKt: 490, turnMin: 95, cockpitMin: 2, cabinTypical: 12, restClass: 1, etopsMax: 370, minRunwayM: 3000,
+    rangeNm: 8700, cruiseKt: 490, turnMin: 95, cockpitMin: 2, cabinTypical: 12, restClass: 1, etopsMax: 370, minRunwayM: 3000,
     rateBH: 9400, fuelTBH: 7.0, maintBH: 1650, rentMonth: 1_000_000, rentNew: 1_300_000, firstYear: 2018, valueUsed: 140_000_000, hPerCycle: 8.0, cCheck: 1_800_000, insuranceMonth: 43_500,
     aCheckFH: 1200, aCheckHours: 14, cCheckMonths: 36, cCheckDays: 14, pilotsPerAircraft: 20, scarcity: 0.97, available: true, rest: TR(0.95, 'ccrc', 10, { rowsLost: 2, places: 9, fc: 2 }, false, 'overhead'), yAbreast: 9,
   },
@@ -420,7 +441,7 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
     // The first Dreamliner (2011): 248 seats two-class, long range, in demand with lessors.
     id: 'b788', name: 'Boeing 787-8', short: 'B788', family: 'B787', body: 'wide', engines: 2, catalog: 'b788', art: 'b788', tier: 4,
     cabins: [c('24J/224Y', 'two-class', 24, 0, 224), c('330Y', 'all-economy', 0, 0, 330)], maxSeats: 381,
-    rangeNm: 6200, cruiseKt: 490, turnMin: 75, cockpitMin: 2, cabinTypical: 8, restClass: 1, etopsMax: 330, minRunwayM: 2700,
+    rangeNm: 7305, cruiseKt: 490, turnMin: 75, cockpitMin: 2, cabinTypical: 8, restClass: 1, etopsMax: 330, minRunwayM: 2700,
     rateBH: 6600, fuelTBH: 5.0, maintBH: 1300, rentMonth: 560_000, rentNew: 850_000, firstYear: 2011, valueUsed: 62_000_000, hPerCycle: 6.5, cCheck: 1_400_000, insuranceMonth: 26_500,
     aCheckFH: 1100, aCheckHours: 14, cCheckMonths: 36, cCheckDays: 14, pilotsPerAircraft: 20, scarcity: 0.85, available: true, rest: TR(0.85, 'ccrc', 6, { rowsLost: 2, places: 8, fc: 2 }, false, 'overhead'), yAbreast: 9,
   },
@@ -428,7 +449,7 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
     // The stretch Dreamliner (2018), built only in Charleston: more seats, shorter range, medium-long trunk routes.
     id: 'b78x', name: 'Boeing 787-10', short: 'B78X', family: 'B787', body: 'wide', engines: 2, catalog: 'b78x', art: 'b78x', tier: 4,
     cabins: [c('32J/302Y', 'two-class', 32, 0, 302), c('400Y', 'all-economy', 0, 0, 400)], maxSeats: 440,
-    rangeNm: 5600, cruiseKt: 490, turnMin: 85, cockpitMin: 2, cabinTypical: 10, restClass: 1, etopsMax: 330, minRunwayM: 2900,
+    rangeNm: 6330, cruiseKt: 490, turnMin: 85, cockpitMin: 2, cabinTypical: 10, restClass: 1, etopsMax: 330, minRunwayM: 2900,
     rateBH: 8300, fuelTBH: 6.0, maintBH: 1500, rentMonth: 820_000, rentNew: 1_080_000, firstYear: 2018, valueUsed: 100_000_000, hPerCycle: 6.0, cCheck: 1_600_000, insuranceMonth: 36_500,
     aCheckFH: 1100, aCheckHours: 14, cCheckMonths: 36, cCheckDays: 14, pilotsPerAircraft: 20, scarcity: 0.93, available: true, rest: TR(0.9, 'ccrc', 8, { rowsLost: 2, places: 8, fc: 2 }, false, 'overhead'), yAbreast: 9,
   },
@@ -436,7 +457,7 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
     // The 747-8 Intercontinental (2012–2017 passenger deliveries; Lufthansa, Korean, Air China): the last Queen.
     id: 'b748', name: 'Boeing 747-8', short: 'B748', family: 'B747', body: 'wide', engines: 4, catalog: 'b748', art: 'b748', tier: 3,
     cabins: [c('36J/24W/340Y', 'three-class', 36, 24, 340), c('24J/476Y', 'two-class', 24, 0, 476)], maxSeats: 605,
-    rangeNm: 7300, cruiseKt: 495, turnMin: 120, cockpitMin: 2, cabinTypical: 16, restClass: 1, etopsMax: 0, minRunwayM: 3300,
+    rangeNm: 7730, cruiseKt: 495, turnMin: 120, cockpitMin: 2, cabinTypical: 16, restClass: 1, etopsMax: 0, minRunwayM: 3300,
     rateBH: 9500, fuelTBH: 10.2, maintBH: 2900, rentMonth: 420_000, firstYear: 2012, lastYear: 2017, valueUsed: 45_000_000, hPerCycle: 9.0, cCheck: 3_000_000, insuranceMonth: 33_500,
     aCheckFH: 1000, aCheckHours: 24, cCheckMonths: 24, cCheckDays: 28, pilotsPerAircraft: 20, scarcity: 0.96, available: true, aogMult: 1.15, rest: TR(1, 'ccrc', 12, null, false, null), yAbreast: 10, pursers: 2,
   },
@@ -444,7 +465,7 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
     // 777X: first deliveries only around 2027 (Lufthansa first): new-build slots only, almost never offered.
     id: 'b779', name: 'Boeing 777-9', short: 'B779', family: 'B777', body: 'wide', engines: 2, catalog: 'b779', art: 'b779', tier: 3,
     cabins: [c('42J/24W/360Y', 'three-class', 42, 24, 360), c('48J/400Y', 'two-class', 48, 0, 400)], maxSeats: 495,
-    rangeNm: 6900, cruiseKt: 490, turnMin: 105, cockpitMin: 2, cabinTypical: 14, restClass: 1, etopsMax: 330, minRunwayM: 3200,
+    rangeNm: 7285, cruiseKt: 490, turnMin: 105, cockpitMin: 2, cabinTypical: 14, restClass: 1, etopsMax: 330, minRunwayM: 3200,
     rateBH: 12_500, fuelTBH: 7.9, maintBH: 1800, rentMonth: 1_450_000, rentNew: 1_550_000, newOnly: true, firstYear: 2027, valueUsed: 195_000_000, hPerCycle: 8.0, cCheck: 2_400_000, insuranceMonth: 53_500,
     aCheckFH: 1200, aCheckHours: 16, cCheckMonths: 36, cCheckDays: 18, pilotsPerAircraft: 22, scarcity: 0.995, available: true, rest: TR(1, 'ccrc', 12, null, false, null), yAbreast: 10,
   },
@@ -452,7 +473,7 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
     // The ultra-long-range 777X: not in service before about 2030, so it never shows up before then.
     id: 'b778', name: 'Boeing 777-8', short: 'B778', family: 'B777', body: 'wide', engines: 2, catalog: 'b778', art: 'b778', tier: 4,
     cabins: [c('42J/28W/280Y', 'three-class', 42, 28, 280), c('60J/40W/150Y', 'three-class', 60, 40, 150)], maxSeats: 440,
-    rangeNm: 8400, cruiseKt: 490, turnMin: 95, cockpitMin: 4, cabinTypical: 12, restClass: 1, etopsMax: 330, minRunwayM: 3200,
+    rangeNm: 8730, cruiseKt: 490, turnMin: 95, cockpitMin: 4, cabinTypical: 12, restClass: 1, etopsMax: 330, minRunwayM: 3200,
     rateBH: 11_700, fuelTBH: 7.3, maintBH: 1700, rentMonth: 1_350_000, rentNew: 1_450_000, newOnly: true, firstYear: 2030, valueUsed: 175_000_000, hPerCycle: 9.0, cCheck: 2_400_000, insuranceMonth: 46_500,
     aCheckFH: 1200, aCheckHours: 16, cCheckMonths: 36, cCheckDays: 18, pilotsPerAircraft: 28, scarcity: 0.99, available: true, ulr: true, rest: TR(1, 'ccrc', 10, null, false, null), yAbreast: 10,
   },
@@ -462,21 +483,21 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
   {
     id: 'b741', name: 'Boeing 747-100', short: 'B741', family: 'B747', body: 'wide', engines: 4, catalog: 'b741', art: 'b741', tier: 2,
     cabins: [c('32J/360Y', 'two-class', 32, 0, 360), c('480Y', 'all-economy', 0, 0, 480)], maxSeats: 550,
-    rangeNm: 4300, cruiseKt: 480, turnMin: 120, cockpitMin: 2, cabinTypical: 13, restClass: 2, etopsMax: 0, minRunwayM: 3300,
+    rangeNm: 4620, cruiseKt: 480, turnMin: 120, cockpitMin: 2, cabinTypical: 13, restClass: 2, etopsMax: 0, minRunwayM: 3300,
     rateBH: 7000, fuelTBH: 13.0, maintBH: 4800, rentMonth: 40_000, firstYear: 1970, lastYear: 1986, valueUsed: 1_200_000, hPerCycle: 6.5, cCheck: 3_500_000, insuranceMonth: 24_000,
     aCheckFH: 450, aCheckHours: 30, cCheckMonths: 15, cCheckDays: 35, pilotsPerAircraft: 18, scarcity: 0.995, available: true, aogMult: 2.0, rest: TR(0.2, 'ccrc', 6, { rowsLost: 2, places: 9, fc: 2 }, false, null), yAbreast: 10, pursers: 2,
   },
   {
     id: 'b742', name: 'Boeing 747-200', short: 'B742', family: 'B747', body: 'wide', engines: 4, catalog: 'b742', art: 'b742', tier: 2,
     cabins: [c('32J/360Y', 'two-class', 32, 0, 360), c('480Y', 'all-economy', 0, 0, 480)], maxSeats: 550,
-    rangeNm: 5500, cruiseKt: 480, turnMin: 120, cockpitMin: 2, cabinTypical: 13, restClass: 2, etopsMax: 0, minRunwayM: 3300,
+    rangeNm: 6560, cruiseKt: 480, turnMin: 120, cockpitMin: 2, cabinTypical: 13, restClass: 2, etopsMax: 0, minRunwayM: 3300,
     rateBH: 7500, fuelTBH: 12.8, maintBH: 4500, rentMonth: 45_000, firstYear: 1971, lastYear: 1991, valueUsed: 1_500_000, hPerCycle: 7.0, cCheck: 3_500_000, insuranceMonth: 24_000,
     aCheckFH: 450, aCheckHours: 30, cCheckMonths: 15, cCheckDays: 35, pilotsPerAircraft: 18, scarcity: 0.995, available: true, aogMult: 1.9, rest: TR(0.25, 'ccrc', 6, { rowsLost: 2, places: 9, fc: 2 }, false, null), yAbreast: 10, pursers: 2,
   },
   {
     id: 'b743', name: 'Boeing 747-300', short: 'B743', family: 'B747', body: 'wide', engines: 4, catalog: 'b743', art: 'b743', tier: 2,
     cabins: [c('32J/400Y', 'two-class', 32, 0, 400), c('520Y', 'all-economy', 0, 0, 520)], maxSeats: 660,
-    rangeNm: 5600, cruiseKt: 485, turnMin: 120, cockpitMin: 2, cabinTypical: 14, restClass: 2, etopsMax: 0, minRunwayM: 3300,
+    rangeNm: 6700, cruiseKt: 485, turnMin: 120, cockpitMin: 2, cabinTypical: 14, restClass: 2, etopsMax: 0, minRunwayM: 3300,
     rateBH: 8000, fuelTBH: 12.5, maintBH: 4300, rentMonth: 50_000, firstYear: 1983, lastYear: 1990, valueUsed: 1_800_000, hPerCycle: 7.0, cCheck: 3_500_000, insuranceMonth: 26_500,
     aCheckFH: 450, aCheckHours: 30, cCheckMonths: 15, cCheckDays: 35, pilotsPerAircraft: 18, scarcity: 0.995, available: true, aogMult: 1.8, rest: TR(0.25, 'ccrc', 6, { rowsLost: 2, places: 9, fc: 2 }, false, null), yAbreast: 10, pursers: 2,
   },

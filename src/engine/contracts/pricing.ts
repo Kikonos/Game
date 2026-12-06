@@ -1,6 +1,5 @@
 // Pricing per RESEARCH §4 (B1). DESIGN.md §5.1.3–5.1.4.
 
-import { cabinPresets } from '../../data/cabins';
 import { ACMI_TYPES, ACMI_TYPES_LIST } from '../../data/acmiTypes';
 import { BAL } from '../core/balance';
 import { distance } from '../core/geo';
@@ -245,7 +244,7 @@ export function flownTypes(g: GameState): Set<string> {
 
 function refPass(req: RefReq, sectors: [string, string][], noStops: boolean, unloved: boolean, ulr: boolean, flown?: ReadonlySet<string>): string | null {
   let best: { id: string; rate: number } | null = null;
-  // v0.7: accepted layouts (VIP presets when the work wants one) and premium seats.
+  // v0.7: accepted layouts and premium seats.
   const layouts = req.layouts ?? (req.layout ? [req.layout] : null);
   for (const t of ACMI_TYPES_LIST) {
     if (!t.available || (t.ulr && !ulr) || UNLOVED.has(t.id) !== unloved || (flown && !flown.has(t.id))) continue;
@@ -254,7 +253,7 @@ function refPass(req: RefReq, sectors: [string, string][], noStops: boolean, unl
     if (req.body && req.body !== t.body) continue;
     // v0.9 jumbo loads (420+ passengers) price on a 400-seat type (777-300ER, 747-400), never a 440-seat A330 squeeze.
     if (req.minSeats >= JUMBO_SEATS && !isJumboType(t.id)) continue;
-    const fits = (layouts?.includes('vip') ? cabinPresets(t.id) : t.cabins).some((c) => {
+    const fits = t.cabins.some((c) => {
       const seats = c.j + c.w + c.y;
       return seats >= req.minSeats && (!req.maxSeats || seats <= req.maxSeats) && (!layouts || layouts.includes(c.layout)) && (!req.minPremium || c.j + c.w >= req.minPremium);
     });

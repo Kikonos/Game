@@ -479,7 +479,7 @@ describe('v0.12.1 cash forecast: money on the day it moves', () => {
     const g = newGame(5);
     const ac = owned(g);
     const start = g.now + 5 * DAY + 60;
-    const r = bookRefit(g, ac.id, '24J/90Y', 'LIS', start);
+    const r = bookRefit(g, ac.id, '12J/156Y', 'LIS', start);
     if (!r.ok) throw new Error(r.error);
     const m = g.maintenance[r.data!.maintId];
     const fc = cashForecast(g, 30);
@@ -563,9 +563,9 @@ describe('v0.12.1 the cash card names what pulls cash under', () => {
   it('a big refit before the month end: the WHY names the refit', () => {
     const g = newGame(5);
     const ac = owned(g);
-    const r = bookRefit(g, ac.id, '24J/90Y', 'LIS', g.now + 3 * DAY);
+    const r = bookRefit(g, ac.id, '12J/156Y', 'LIS', g.now + 3 * DAY);
     if (!r.ok) throw new Error(r.error);
-    g.company.cash = 500_000;
+    g.company.cash = 20_000;
     const card = cashLowCard(g);
     expect(card?.why).toContain(`${ac.reg}'s cabin refit`);
   });

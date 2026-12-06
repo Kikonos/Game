@@ -1,27 +1,23 @@
-// v0.7 cabin layouts per type (UPDATE-0.7.md §F7.1): the type's presets plus a VIP layout derived from its size.
+// v0.7 cabin layouts per type (UPDATE-0.7.md §F7.1): the type's presets. v0.27.6: the VIP layout is gone (all-economy,
+// two-class and three-class only).
 
-import { ACMI_TYPES, type AcmiType, type CabinPreset } from './acmiTypes';
+import { ACMI_TYPES, type CabinPreset } from './acmiTypes';
 
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-
-/** Seats of the type's all-economy preset (else its largest preset). */
-const allEconomyY = (t: AcmiType) => {
-  const ae = t.cabins.find((c) => c.layout === 'all-economy');
-  return ae ? ae.y : Math.max(...t.cabins.map((c) => c.j + c.w + c.y));
-};
-
-/** VIP: narrowbody 24J (28J above 200 seats) and half the all-economy seats; widebody 9% business (30–48) and 45%. */
-export function vipPreset(t: AcmiType): CabinPreset {
-  const wide = t.body === 'wide';
-  const j = wide ? clamp(Math.round((t.maxSeats * 0.09) / 2) * 2, 30, 48) : t.maxSeats > 200 ? 28 : 24;
-  // To the nearest 10 (the doc's examples: 90, 110, 150 and 180 Y).
-  const y = Math.round((allEconomyY(t) * (wide ? 0.45 : 0.5)) / 10) * 10;
-  return { label: `${j}J/${y}Y`, layout: 'vip', j, w: 0, y };
+/**
+ * v0.27.6 a preset as a cabin (its First seats and crew rest compartment carried when it has them). Every place that
+ * fits a preset uses this, so a new field is never dropped. Pure.
+ */
+export function presetCabin(p: CabinPreset): { j: number; w: number; y: number; total: number; label: string; layout: CabinPreset['layout']; f?: number; crc?: CabinPreset['crc'] } {
+  return { j: p.j, w: p.w, y: p.y, total: p.j + p.w + p.y, label: p.label, layout: p.layout, ...(p.f ? { f: p.f } : {}), ...(p.crc ? { crc: p.crc } : {}) };
 }
 
-/** The type's presets (all-economy, two-class, three-class where listed) plus its VIP preset. */
+/**
+ * v0.27.6 a cabin's label from its seats: '14F/76J/399Y', '58J/557Y', '500Y'. Pure.
+ */
+export const cabinLabel = (c: { f?: number; j: number; w: number; y: number }): string =>
+  [c.f ? `${c.f}F` : '', c.j - (c.f ?? 0) ? `${c.j - (c.f ?? 0)}J` : '', c.w ? `${c.w}W` : '', c.y ? `${c.y}Y` : ''].filter(Boolean).join('/');
+
+/** The type's presets (all-economy, two-class, three-class where listed). */
 export function cabinPresets(typeId: string): CabinPreset[] {
-  const t = ACMI_TYPES[typeId];
-  if (!t) return [];
-  return [...t.cabins, vipPreset(t)];
+  return ACMI_TYPES[typeId]?.cabins ?? [];
 }

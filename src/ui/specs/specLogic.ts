@@ -4,7 +4,7 @@
 import { ACMI_TYPES, artFor, type AcmiType, type CabinPreset } from '../../data/acmiTypes';
 import { AIRCRAFT_BY_ID, type AircraftType } from '../../data/aircraft';
 import { AIRPORT_BY_CODE } from '../../data/airports';
-import { cabinPresets } from '../../data/cabins';
+import { cabinPresets, presetCabin } from '../../data/cabins';
 import { CLIENT_LIVERIES } from '../../data/clientLiveries';
 import { LESSOR_BY_ID } from '../../data/lessors';
 import { MARKET_LIVERY } from '../../data/livery';
@@ -255,7 +255,7 @@ export function specData(g: GameState, subject: SpecSubject): SpecData | null {
   }
   const t = ACMI_TYPES[subject.typeId];
   if (!t) return null;
-  const cab = subject.cabin ?? (() => { const p = cabinPresets(t.id)[0]; return { j: p.j, w: p.w, y: p.y, total: p.j + p.w + p.y, label: p.label, layout: p.layout }; })();
+  const cab = subject.cabin ?? (() => { return presetCabin(cabinPresets(t.id)[0]); })();
   const builtYear = Math.max(t.firstYear ?? yr - 12, Math.min(t.lastYear ?? yr, yr - 12));
   const oc = opCost(g, t.id, builtYear, t.rentMonth, null);
   return {
@@ -322,7 +322,7 @@ export function keyFigures(g: GameState, d: SpecData): KeyFig[] {
   const home = g.company.homeBase;
   const fromHome = Math.round(rangeFromNm(t.id, home) * 1.852 / 10) * 10;
   const out: KeyFig[] = [
-    { k: 'range', label: 'Range, full payload', value: `${km.toLocaleString('en-US')} km`, sub: `${t.rangeNm.toLocaleString('en-US')} nm${fromHome < km * 0.95 ? ` · ${fromHome.toLocaleString('en-US')} km from ${city(home)}` : ''}` },
+    { k: 'range', label: 'Range, full cabin', value: `${km.toLocaleString('en-US')} km`, sub: `${t.rangeNm.toLocaleString('en-US')} nm${fromHome < km * 0.95 ? ` · ${fromHome.toLocaleString('en-US')} km from ${city(home)}` : ''}` },
     { k: 'cruise', label: 'Cruise', value: `${Math.round(t.cruiseKt * 1.852)} km/h`, sub: `${t.cruiseKt} kt` },
     ...(c ? [{ k: 'mtow', label: 'Max take-off weight', value: `${Math.round(c.mtow * 1000).toLocaleString('en-US')} kg`, sub: sp ? `landing ${sp.mlwKg.toLocaleString('en-US')} kg` : undefined }] : []),
     ...(sp ? [{ k: 'cargo', label: 'Cargo hold', value: `${sp.cargoM3} m³`, sub: `${Math.round(sp.cargoM3 * 35.315).toLocaleString('en-US')} cu ft` }] : []),
@@ -341,13 +341,17 @@ export function cabinFigures(d: SpecData, cab: Cabin | CabinPreset): KeyFig[] {
   const sp = TYPE_SPECS[t.id];
   const total = cab.j + cab.w + cab.y;
   const out: KeyFig[] = [];
-  if (cab.j) out.push({ k: 'j', label: 'Business', value: String(cab.j) });
+  if (cab.f) out.push({ k: 'f', label: 'First', value: String(cab.f) });
+  if (cab.j - (cab.f ?? 0) > 0) out.push({ k: 'j', label: 'Business', value: String(cab.j - (cab.f ?? 0)) });
   if (cab.w) out.push({ k: 'w', label: 'Premium economy', value: String(cab.w) });
   if (cab.y) out.push({ k: 'y', label: 'Economy', value: String(cab.y) });
   if (d.rest) {
     // v0.22 the class is named once; v0.23 under the words ('Economy seats' / 'class 3'), so the tile stays short.
     out.push(restFig('fc', 'Pilots rest', d.rest.fc));
     out.push(restFig('cc', 'Cabin crew rest', d.rest.cc));
+  } else if (cab.crc) {
+    // v0.27.6 the A380: the cabin decides the cabin crew's rest (pilots always have their room by the cockpit).
+    out.push({ k: 'fc', label: 'Crew bunks', value: cab.crc === 'md' ? 'Pilots and cabin crew' : 'Pilots only', sub: cab.crc === 'md' ? 'cabin crew on the main deck' : 'cabin crew in business seats' });
   } else if (t.body === 'wide') {
     out.push({ k: 'fc', label: 'Crew bunks', value: t.rest.bunkShare >= 0.95 ? 'On every airframe' : t.rest.bunkShare > 0 ? `On ${Math.round(t.rest.bunkShare * 100)} % of airframes` : 'None', sub: 'class 1 rest' });
   }

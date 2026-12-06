@@ -811,7 +811,7 @@ function adhoc(ctx: Ctx): Draft | null {
 }
 
 /**
- * v0.7 (§F7.3): 55% of sports work wants a premium cabin (two-class, three-class or VIP; NB 12+ / WB 20+ premium
+ * v0.7 (§F7.3): 55% of sports work wants a premium cabin (two-class or three-class; NB 12+ / WB 20+ premium
  * seats) at +10%; with ETOPS 240 held or pending, 30% of widebody tours become nonstop ultra-long-range trips.
  */
 function sports(ctx: Ctx): Draft | null {
@@ -819,7 +819,7 @@ function sports(ctx: Ctx): Draft | null {
   if (!d) return null;
   const r = sideRng(ctx.g, `prem:${ctx.g.seq}:${ctx.g.now}`);
   if (chance(r, 0.55)) {
-    d.req.layouts = ['two-class', 'three-class', 'vip'];
+    d.req.layouts = ['two-class', 'three-class'];
     d.req.minPremium = ctx.wide ? 20 : 12;
     d.mult = (d.mult ?? ARCH_MULT.sports ?? 1) * 1.1;
     d.blurb = `${d.blurb} They want a premium cabin (${d.req.minPremium}+ business seats).`;
@@ -1132,8 +1132,8 @@ const VIP_KINDS = [['government', 0.4], ['corporate', 0.4], ['music', 0.2]] as c
 
 /**
  * v0.7 VIP work (§F7.4): a head-of-state or ministerial delegation, a corporate client or a music act; 1–3 round
- * trips over 2–10 days, 60–140 passengers, 2–4 extra cabin crew. A VIP cabin (corporate: VIP, two- or three-class
- * with 24+ premium seats), +35%. Narrowbody within 3,000 km; widebody long haul when aspirational or unlocked.
+ * trips over 2–10 days, 60–140 passengers, 2–4 extra cabin crew. v0.27.6 a two- or three-class cabin with 12+ business
+ * seats (widebody 20+), +35%. Narrowbody within 3,000 km; widebody long haul when aspirational or unlocked.
  */
 function vip(ctx: Ctx): Draft | null {
   const { g, o } = ctx;
@@ -1166,11 +1166,11 @@ function vip(ctx: Ctx): Draft | null {
   const d: Draft = {
     archetype: 'vip', client,
     title: gov ? `State visit${n > 1 ? 's' : ''}: ${listCities(dests)}` : corporate ? `Roadshow: ${listCities(dests)}` : `VIP tour flights: ${listCities(dests)}`,
-    blurb: `${client.name}: ${what} of ${pax}, ${n === 1 ? `a round trip to ${city(dests[0])}` : `${n} round trips (${listCities(dests)})`} from ${fmtDay(legs[0].dep)}. ${gov || !corporate ? 'A VIP cabin' : 'A VIP or business-heavy cabin (24+ premium seats)'}, ${pick(g, ['silver service', 'a chef on board', 'discreet handling'])}, extra cabin crew.`,
+    blurb: `${client.name}: ${what} of ${pax}, ${n === 1 ? `a round trip to ${city(dests[0])}` : `${n} round trips (${listCities(dests)})`} from ${fmtDay(legs[0].dep)}. ${wide ? 'A business cabin (20+ seats)' : 'A business cabin (12+ seats)'}, ${pick(g, ['silver service', 'a chef on board', 'discreet handling'])}, extra cabin crew.`,
     pattern: { kind: 'legs', legs },
     // v0.8 fix pack: long-haul VIP work wants a widebody (never an A320 with two fuel stops).
     req: {
-      ...(corporate ? { minSeats: pax, layouts: ['vip', 'two-class', 'three-class'] as CabinLayout[], minPremium: 24 } : { minSeats: pax, layouts: ['vip'] as CabinLayout[] }),
+      minSeats: pax, layouts: ['two-class', 'three-class'] as CabinLayout[], minPremium: wide ? 20 : 12,
       extraCabin: int(g, 2, 4), approvals: [], ...(wide && needsWide(legs) ? { body: 'wide' as const } : {}),
     },
     start: legs[0].dep, end: last.dep + 8 * 60,
@@ -1204,8 +1204,8 @@ function weights(g: GameState, ordinary = false): [Archetype, number][] {
     ['repatriation', 0.06 * (standingOf(g) === 0 ? BAL.v016.prestige.stateNewcomer : 1)],
     ['tourSeries', (mo >= 1 && mo <= 5) || mo === 8 || mo === 9 ? 0.13 : 0.08],
     ['troopRotation', 0.06 * (standingOf(g) === 0 ? BAL.v016.prestige.stateNewcomer : 1)],
-    // v0.7: VIP work, twice as often once we fly a VIP cabin. v0.8: not for a Newcomer.
-    ['vip', standingOf(g) === 0 ? 0 : Object.values(g.fleet).some((a) => a.cabin.layout === 'vip') ? 0.08 : 0.04],
+    // v0.7: VIP work. v0.8: not for a Newcomer. v0.27.6: it flies in a business cabin (the VIP layout is gone).
+    ['vip', standingOf(g) === 0 ? 0 : 0.04],
   ];
   // v0.8 more contract types (missions.ts); fuel over $900/t: charter clients wait (× 0.85).
   const all = [...list.map(([a, w]): [Archetype, number] => [a, w * fuelFactor(g, a)]), ...missionWeights(g)];

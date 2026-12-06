@@ -83,7 +83,7 @@ describe('return quote', () => {
     expect(q.ferry.map((l) => `${l.from}-${l.to}`)).toEqual(['LIS-SNN']);
     // White and refitted: no repaint, the cabin goes back.
     ac.livery = 'white';
-    ac.cabin = { j: 24, w: 0, y: 90, total: 114, label: '24J/90Y', layout: 'vip' };
+    ac.cabin = { j: 12, w: 0, y: 156, total: 168, label: '12J/156Y', layout: 'two-class' };
     const q2 = returnQuote(g, ac.id)!;
     expect(q2.lines.map((l) => l.label)).toEqual(['Return check', 'Half-life compensation', 'Cabin back to all-economy']);
     expect(q2.lines[2].amount).toBe(30_000); // v0.7.4 a quick reconfiguration back to 180Y

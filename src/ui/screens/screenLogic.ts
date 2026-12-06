@@ -180,8 +180,7 @@ export function reqChips(r: Requirements, pattern?: SchedulePattern, opts: { sha
   // v0.7: accepted layouts (supersede `layout`) and premium seats.
   if (maxSeats) out.push({ label: `${r.minSeats}+ seats, all economy`, tone: 'warn', tip: 'High-density cabin: every seat in economy' });
   else if (pax && allY) out.push({ label: 'All economy', tone: 'warn', tip: 'Every seat in economy (high density)' });
-  else if (layouts?.length === 1 && layouts[0] === 'vip') out.push({ label: 'VIP cabin', tone: 'warn', tip: 'Needs a VIP layout (refit on the Fleet card)' });
-  else if (layouts && !layouts.includes('all-economy')) out.push({ label: layouts.length === 1 ? layouts[0].replace('-', ' ') : 'Premium cabin', tip: `Cabins: ${layouts.map((l) => (l === 'vip' ? 'VIP' : l)).join(', ')}` });
+  else if (layouts && !layouts.includes('all-economy')) out.push({ label: layouts.length === 1 ? layouts[0].replace('-', ' ') : 'Premium cabin', tip: `Cabins: ${layouts.join(', ')}` });
   if (r.minPremium) out.push({ label: `Premium ${r.minPremium}+`, tip: 'Business and premium-economy seats' });
   if (r.etops) out.push({ label: `ETOPS ${r.etops}`, tone: 'warn', tip: 'Needs ETOPS approval and a capable twin' });
   if (r.minRunwayM && r.minRunwayM < 2400) out.push({ label: `Runway ${r.minRunwayM.toLocaleString('en-US')} m`, tone: 'warn', tip: 'Short runway on the programme' });
@@ -544,8 +543,8 @@ export function markMarketSeen(ids: string[]): void {
   }
 }
 
-/** 'all-economy' / 'two-class' / 'VIP' (cabin layout names as the Fleet card and refit dialog say them). */
-export const layoutLabel = (l: string) => (l === 'vip' ? 'VIP' : l);
+/** 'all-economy' / 'two-class' / 'three-class' (cabin layout names as the Fleet card and refit dialog say them). */
+export const layoutLabel = (l: string) => l;
 
 /**
  * v0.8 fix pack: what an aircraft in the hangar is in, as the status rows say it: 'in refit' for a cabin refit (not

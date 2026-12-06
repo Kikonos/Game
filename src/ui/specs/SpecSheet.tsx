@@ -4,7 +4,7 @@
 // seat map of every standard cabin of the type with this airframe's own highlighted. Also the side-by-side compare
 // of up to three Market offers. Lazy chunk (ui/specs/SpecsLink.tsx opens it); reads the game, changes nothing.
 
-import { Armchair, BedDouble, Columns3, Fan, FileText, Fuel, Gauge, Globe, MonitorPlay, Package, Plug, Route, Ruler, Sofa, Users, Volume2, Weight, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Armchair, BedDouble, Columns3, Crown, Fan, FileText, Fuel, Gauge, Globe, MonitorPlay, Package, Plug, Route, Ruler, Sofa, Users, Volume2, Weight, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import type { CabinPreset } from '../../data/acmiTypes';
@@ -27,7 +27,7 @@ import './specs.css';
 
 const ICON: Record<string, ReactNode> = {
   range: <Globe />, cruise: <Gauge />, mtow: <Weight />, cargo: <Package />, engines: <Fan />, fuel: <Fuel />, etops: <Route />, runway: <Ruler />, noise: <Volume2 />,
-  j: <Sofa />, w: <Armchair />, y: <Armchair />, fc: <BedDouble />, cc: <BedDouble />, ife: <MonitorPlay />, power: <Plug />, crew: <Users />,
+  f: <Crown />, j: <Sofa />, w: <Armchair />, y: <Armchair />, fc: <BedDouble />, cc: <BedDouble />, ife: <MonitorPlay />, power: <Plug />, crew: <Users />,
 };
 
 function Figs({ figs, label }: { figs: KeyFig[]; label: string }) {
@@ -88,12 +88,12 @@ function RangeDiscs({ d }: { d: SpecData }) {
 /** The cabin tabs: every standard cabin of the type; this airframe's own first when it is none of them. */
 function cabinTabs(d: SpecData): { key: string; label: string; cab: Cabin | CabinPreset; own: boolean }[] {
   const own = d.cabin;
-  const tabs = d.presets.map((p) => ({ key: `${p.layout}:${p.label}`, label: p.label, cab: p, own: !!own && own.j === p.j && own.w === p.w && own.y === p.y }));
+  const tabs = d.presets.map((p) => ({ key: `${p.layout}:${p.label}`, label: p.label, cab: p, own: !!own && own.j === p.j && own.w === p.w && own.y === p.y && (own.f ?? 0) === (p.f ?? 0) && (own.crc ?? null) === (p.crc ?? null) }));
   if (own && !tabs.some((t) => t.own)) tabs.unshift({ key: 'own', label: own.label, cab: own, own: true });
   return tabs;
 }
 
-const CLS_NAME = { J: 'Business', W: 'Premium economy', Y: 'Economy', R: 'Crew rest seats' } as const;
+const CLS_NAME = { F: 'First', J: 'Business', W: 'Premium economy', Y: 'Economy', R: 'Crew rest seats' } as const;
 
 function SeatMapSection({ d }: { d: SpecData }) {
   const tabs = cabinTabs(d);
@@ -102,7 +102,7 @@ function SeatMapSection({ d }: { d: SpecData }) {
   const tab = tabs.find((t) => t.key === key) ?? ownTab;
   const [zoom, setZoom] = useState(1);
   const cab = tab.cab;
-  const m = useMemo(() => seatMap(d.typeId, { j: cab.j, w: cab.w, y: cab.y, layout: cab.layout }, { variant: d.variant, restSeats: tab.own ? d.restSeats : 0, bunks: tab.own && d.bunks }), [d.typeId, d.variant, cab, tab.own, d.restSeats, d.bunks]);
+  const m = useMemo(() => seatMap(d.typeId, { j: cab.j, w: cab.w, y: cab.y, layout: cab.layout, f: cab.f, crc: cab.crc }, { variant: d.variant, restSeats: tab.own ? d.restSeats : 0, bunks: tab.own && d.bunks }), [d.typeId, d.variant, cab, tab.own, d.restSeats, d.bunks]);
   const svg = m.ok ? seatMapSvg(m) : '';
   const lopa = lopaOf(d.typeId, d.variant);
   const box = useRef<HTMLDivElement>(null);
@@ -126,7 +126,7 @@ function SeatMapSection({ d }: { d: SpecData }) {
             </div>
           </div>
           <div className="sp-map-side">
-            <ClassCards d={d} m={m} layout={cab.layout} />
+            <ClassCards d={d} m={m} />
             <Legend m={m} bunks={tab.own && d.bunks} />
             <SeatTable m={m} />
             {lopa && <div className="tiny dim">Layout after {lopa.src}. Row 13 is left out, as many airlines do.</div>}
@@ -143,18 +143,18 @@ function SeatMapSection({ d }: { d: SpecData }) {
 }
 
 function mapLabel(d: SpecData, m: SeatMap): string {
-  const parts = m.decks.map((k) => `${k.id === 'upper' ? 'Upper deck' : 'Main deck'}: ${Object.entries(k.abreast).filter(([c]) => c !== 'R').map(([c, a]) => `${k.counts[c as 'J' | 'W' | 'Y']} ${CLS_NAME[c as 'J'].toLowerCase()} ${a}`).join(', ')}, ${k.doors.filter((x) => !x.ow).length} door pairs`);
+  const parts = m.decks.map((k) => `${k.id === 'upper' ? 'Upper deck' : 'Main deck'}: ${Object.entries(k.abreast).filter(([c]) => c !== 'R').map(([c, a]) => `${k.counts[c as 'F' | 'J' | 'W' | 'Y']} ${CLS_NAME[c as 'J'].toLowerCase()} ${a}`).join(', ')}, ${k.doors.filter((x) => !x.ow).length} door pairs`);
   return `Seat map of the ${d.t.name}: ${parts.join('; ')}`;
 }
 
-function ClassCards({ d, m, layout }: { d: SpecData; m: SeatMap; layout: string }) {
-  const classes = (['J', 'W', 'Y'] as const).filter((c) => m.counts[c] > 0);
+function ClassCards({ d, m }: { d: SpecData; m: SeatMap }) {
+  const classes = (['F', 'J', 'W', 'Y'] as const).filter((c) => m.counts[c] > 0);
   return (
     <div className="sp-classes">
       {classes.map((c) => {
         const ab = m.decks.map((k) => k.abreast[c]).filter(Boolean).join(' / ');
         const pitch = m.pitch[c] ?? 30;
-        const a = amenity(d.typeId, c, m.decks.find((k) => k.abreast[c])?.abreast[c] ?? '', pitch, layout);
+        const a = amenity(d.typeId, c, m.decks.find((k) => k.abreast[c])?.abreast[c] ?? '', pitch);
         return (
           <div key={c} className={`sp-class c-${c}`}>
             <div className="row between"><b>{CLS_NAME[c]}</b><span className="num">{m.counts[c]} seats</span></div>
@@ -186,6 +186,8 @@ function Legend({ m, bunks }: { m: SeatMap; bunks: boolean }) {
       {m.decks.some((k) => k.rows.some((r) => r.exit)) && <span><i className="lg exit" />Exit rows</span>}
       <span><i className="lg mon" />Galley <i className="lg wc" />Lavatory</span>
       {m.decks.some((k) => k.rows.some((r) => r.cls === 'R')) && <span><i className="lg rest-seat" />Crew rest seats</span>}
+      {m.decks.some((k) => k.rest.some((r) => r.who === 'cc' && r.where === 'room')) && <span><i className="lg rest room" />Cabin crew rest, main deck</span>}
+      {m.decks.some((k) => k.mons.some((x) => x.kind === 'BAR')) && <span><i className="lg bar" />Bar and lounge</span>}
       {bunks && <span><i className="lg rest" />Crew bunks (dashed: overhead or under the floor)</span>}
     </div>
   );
@@ -197,7 +199,7 @@ function SeatTable({ m }: { m: SeatMap }) {
     <table className="sp-table small">
       <thead><tr><th>Class</th><th>Seats</th><th>Rows</th><th>Abreast</th><th>Pitch</th></tr></thead>
       <tbody>
-        {m.decks.flatMap((k) => (['J', 'W', 'R', 'Y'] as const).filter((c) => k.counts[c] > 0).map((c) => {
+        {m.decks.flatMap((k) => (['F', 'J', 'W', 'R', 'Y'] as const).filter((c) => k.counts[c] > 0).map((c) => {
           const rows = k.rows.filter((r) => r.cls === c);
           return (
             <tr key={`${k.id}${c}`}>
@@ -219,7 +221,8 @@ function SeatCounts({ cab }: { cab: Cabin | CabinPreset }) {
     <table className="sp-table small">
       <thead><tr><th>Class</th><th>Seats</th></tr></thead>
       <tbody>
-        {cab.j > 0 && <tr><td>Business</td><td className="num">{cab.j}</td></tr>}
+        {(cab.f ?? 0) > 0 && <tr><td>First</td><td className="num">{cab.f}</td></tr>}
+        {cab.j - (cab.f ?? 0) > 0 && <tr><td>Business</td><td className="num">{cab.j - (cab.f ?? 0)}</td></tr>}
         {cab.w > 0 && <tr><td>Premium economy</td><td className="num">{cab.w}</td></tr>}
         {cab.y > 0 && <tr><td>Economy</td><td className="num">{cab.y}</td></tr>}
       </tbody>

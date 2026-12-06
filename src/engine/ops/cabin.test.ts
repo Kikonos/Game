@@ -3,28 +3,25 @@
 import { describe, expect, it } from 'vitest';
 import { BAL } from '../core/balance';
 import { flightsOf } from '../core/entities';
-import { cabinMinimum, isPilot } from '../core/perf';
+import { isPilot } from '../core/perf';
 import { demoFlights } from '../dev';
 import { DAY, fmtDay } from '../core/time';
 import type { GameState } from '../core/types';
+import { ACMI_TYPES, type CabinLayout } from '../../data/acmiTypes';
 import { acceptOffer, feasibility } from '../contracts';
 import { addAircraft, hamBase, legsOffer, newGame, owned, run } from '../contracts/testkit';
 import { cancelCheck } from './maintenance';
-import { bookRefit, loadRefits, restAfterRefit, bookRestSeats, cabinOptions, REST_SEATS, refitQuote, refitSlots, refitStations, refitTerms, restRefitOptions, restSeatsQuote, twoClassInstead } from './cabin';
+import { bookRefit, loadRefits, restAfterRefit, bookRestSeats, cabinOptions, REST_SEATS, refitQuote, refitSlots, refitStations, refitTerms, restRefitOptions, restSeatsQuote } from './cabin';
 import { leased } from '../contracts/testkit';
 
 const line = (g: GameState, cat: 'refit') => [g.finance.current, ...g.finance.history].reduce((s, st) => s + (st.lines[cat] ?? 0), 0);
 
 describe('cabin layouts', () => {
-  it('every type keeps its presets and gains a VIP layout (A320 24J/90Y, A321 28J/110Y, A330-200 36J/150Y, 777-200ER 40J/180Y)', () => {
-    const vip = (t: string) => cabinOptions(t).find((p) => p.layout === 'vip')!.label;
-    expect(vip('a320ceo')).toBe('24J/90Y');
-    expect(vip('a321ceo')).toBe('28J/110Y');
-    expect(vip('a332')).toBe('36J/150Y');
-    expect(vip('b772')).toBe('40J/180Y');
-    expect(cabinOptions('a320ceo').map((p) => p.label)).toEqual(['180Y', '12J/156Y', '24J/90Y']);
-    // A VIP A320 still needs 3 cabin crew by the seats.
-    expect(cabinMinimum('a320ceo', 114)).toBe(3);
+  it('v0.27.6 every type has only its own presets: no VIP layout', () => {
+    expect(cabinOptions('a320ceo').map((p) => p.label)).toEqual(['180Y', '12J/156Y']);
+    for (const t of Object.keys(ACMI_TYPES)) expect(cabinOptions(t).every((p) => (p.layout as string) !== 'vip')).toBe(true);
+    expect(refitTerms('a320ceo', 'two-class')).toMatchObject({ days: 2, cost: 40_000, kind: 'quick' });
+    expect(BAL.refit.leadDays).toBe(0);
   });
 });
 
@@ -35,31 +32,27 @@ describe('refits', () => {
     expect(nb).toEqual([{ code: 'LIS', name: `${g.company.name} hangar, Lisbon`, ferryBlock: 0 }]);
     const wb = addAircraft(g, 'a332');
     expect(refitStations(g, wb.id).map((s) => s.code)).toEqual(['LIS']);
-    const q = refitQuote(g, wb.id, '36J/150Y', 'VNO', g.now + 10 * DAY);
+    const q = refitQuote(g, wb.id, '330Y', 'VNO', g.now + 10 * DAY);
     expect(q.ok).toBe(false);
     expect(q.why).toBe('Cabin work is done in our own hangar at home base');
     expect(refitQuote(g, wb.id, '18J/282Y', 'LIS', g.now + 10 * DAY).why).toBe('Already 18J/282Y');
-    expect(refitQuote(g, wb.id, '36J/150Y', 'LIS', g.now - 2 * 60).why).toMatch(/^Hangar slots from /);
+    expect(refitQuote(g, wb.id, '330Y', 'LIS', g.now - 2 * 60).why).toMatch(/^Hangar slots from /);
   });
 
   it('quote: days and cost by layout and body, seats and crew minimum, what it opens and closes, reinstatement on a lease', () => {
     const g = newGame(3);
     const ac = leased(g);
-    const q = refitQuote(g, ac.id, '24J/90Y', 'LIS', g.now + 10 * DAY);
-    // v0.7.4 VIP is the full retrofit with new premium seats; the standard layouts are a quick 48 h reconfiguration.
-    // v0.12.1 priced by the seats fitted: 24 × $30K + $120K engineering, 5 days + 1 per 6 seats (was 21 days, $1.6M flat).
-    expect(q).toMatchObject({ ok: true, kind: 'full', days: 9, cost: 840_000, seatsFrom: 180, seatsTo: 114, cabinMinFrom: 4, cabinMinTo: 3, reinstateAtReturn: 30_000, ferryIn: [] });
-    expect(q.opens).toContain('VIP and state work');
+    const q = refitQuote(g, ac.id, '12J/156Y', 'LIS', g.now + 10 * DAY);
+    // v0.7.4 the standard layouts are a quick 48 h reconfiguration (v0.27.6 the VIP retrofit is gone).
+    expect(q).toMatchObject({ ok: true, kind: 'quick', days: 2, cost: 40_000, seatsFrom: 180, seatsTo: 168, cabinMinFrom: 4, cabinMinTo: 4, reinstateAtReturn: 30_000, ferryIn: [] });
+    expect(q.opens).toContain('VIP, state and premium sports');
     // the business seats bring class 2 crew rest with them (economy seats were class 3)
     expect(q.opens).toContain('crew rest in business seats (class 2)');
-    expect(q.closes).toEqual(['troop rotations (150+)', 'pilgrimage (180+)']);
-    expect(q.end - q.start).toBe(9 * DAY);
-    expect(q.parts).toEqual(['24 business seats × $30K = $720K', 'Engineering, LOPA and approval $120K', '5 days + 4 (1 per 6 seats)']);
-    expect(refitQuote(g, ac.id, '12J/156Y', 'LIS', g.now + 10 * DAY)).toMatchObject({ kind: 'quick', days: 2, cost: 40_000 });
-    // v0.12.1 a widebody: 40 lie-flat seats × $85K + $300K, 10 days + 1 per 4 seats (was 28 days, $4M flat).
-    expect(refitQuote(g, addAircraft(g, 'b772').id, '40J/180Y', 'LIS', g.now + 10 * DAY)).toMatchObject({ kind: 'full', days: 20, cost: 3_700_000 });
+    expect(q.closes).toEqual(['pilgrimage (180+)']);
+    expect(q.end - q.start).toBe(2 * DAY);
+    expect(q.parts).toEqual([]);
     expect(refitQuote(g, addAircraft(g, 'b772').id, '400Y', 'LIS', g.now + 10 * DAY)).toMatchObject({ kind: 'quick', days: 2, cost: 80_000 });
-    expect(refitQuote(g, owned(g).id, '24J/90Y', 'LIS', g.now + 10 * DAY).reinstateAtReturn).toBeNull();
+    expect(refitQuote(g, owned(g).id, '12J/156Y', 'LIS', g.now + 10 * DAY).reinstateAtReturn).toBeNull();
   });
 
   it('booked away from base: ferries in, posts the refit once at the start, changes the cabin at the end and re-rosters for the new complement', () => {
@@ -67,29 +60,29 @@ describe('refits', () => {
     const ac = owned(g);
     ac.at = 'HAM';
     const start = g.now + 10 * DAY;
-    const r = bookRefit(g, ac.id, '24J/90Y', 'LIS', start);
+    const r = bookRefit(g, ac.id, '12J/156Y', 'LIS', start);
     if (!r.ok) throw new Error(r.error);
     const m = g.maintenance[r.data!.maintId];
-    expect(m).toMatchObject({ kind: 'refit', at: 'LIS', start, end: start + 9 * DAY, cost: 840_000, refit: { cabin: { label: '24J/90Y', layout: 'vip', total: 114 } } });
+    expect(m).toMatchObject({ kind: 'refit', at: 'LIS', start, end: start + 2 * DAY, cost: 40_000, refit: { cabin: { label: '12J/156Y', layout: 'two-class', total: 168 } } });
     expect(m.ferryIds?.length).toBeGreaterThan(0);
     expect(g.flights[m.ferryIds![m.ferryIds!.length - 1]]).toMatchObject({ kind: 'ferry', purpose: 'refit', to: 'LIS' });
-    expect(g.messages[0].title).toBe(`Refit booked: ${ac.reg} to 24J/90Y`);
+    expect(g.messages[0].title).toBe(`Refit booked: ${ac.reg} to 12J/156Y`);
     run(g, start + 60);
     expect(m.status).toBe('inWork');
-    expect(line(g, 'refit')).toBe(-840_000);
+    expect(line(g, 'refit')).toBe(-40_000);
     run(g, m.end + 60);
     expect(m.status).toBe('done');
-    expect(line(g, 'refit')).toBe(-840_000);
-    expect(ac.cabin).toMatchObject({ label: '24J/90Y', layout: 'vip', total: 114 });
+    expect(line(g, 'refit')).toBe(-40_000);
+    expect(ac.cabin).toMatchObject({ label: '12J/156Y', layout: 'two-class', total: 168 });
     expect(ac.at).toBe('LIS');
     expect(g.stats.refits).toBe(1);
-    expect(g.messages.some((x) => x.title === `${ac.reg} refitted: 24J/90Y VIP` && /Cabin crew minimum 3 \(was 4\)/.test(x.body))).toBe(true);
-    // New flying is crewed for 114 seats: 3 cabin crew at the minimum (was 4).
+    expect(g.messages.some((x) => x.title === `${ac.reg} refitted: 12J/156Y`)).toBe(true);
+    // New flying is crewed for 168 seats: 4 cabin crew at the minimum.
     demoFlights(g, ['FAO'], 1, 'revenue');
     run(g, g.now + 60);
     const f = flightsOf(g, ac.id).find((x) => x.status === 'scheduled' && x.kind === 'revenue' && x.dutyId)!;
     const p = g.pairings[g.duties[f.dutyId!].pairingId];
-    expect(p.slots.filter((x) => !isPilot(x.role) && !x.above && !x.extra).length).toBe(3);
+    expect(p.slots.filter((x) => !isPilot(x.role) && !x.above && !x.extra).length).toBe(4);
   });
 
   it('a refit that would shrink the cabin below signed work after it is refused and names the contract', () => {
@@ -104,7 +97,7 @@ describe('refits', () => {
     expect(q.ok).toBe(false);
     expect(q.breaks).toEqual(['Troop rotation to Mogadishu needs 174+ seats (refit gives 168)']);
     expect(q.why).toBe('Troop rotation to Mogadishu needs 174+ seats (refit gives 168)');
-    expect(bookRefit(g, ac.id, '24J/90Y', 'LIS', g.now + 10 * DAY).ok).toBe(false);
+    expect(bookRefit(g, ac.id, '12J/156Y', 'LIS', g.now + 10 * DAY).ok).toBe(false);
     // After the last leg the same refit is fine.
     expect(refitQuote(g, ac.id, '12J/156Y', 'LIS', t + 3 * DAY)).toMatchObject({ ok: true, breaks: [] });
   });
@@ -131,69 +124,82 @@ describe('refits', () => {
   });
 });
 
-describe('v0.12.1 the premium retrofit by seats (round E: "1 million something and 21 days for a few premium seats")', () => {
-  it('scales with the seats fitted (narrow recliners, wide lie-flats); the two-class option is named when the need allows it', () => {
-    expect(refitTerms('a320ceo', 'vip', { j: 24, w: 0 })).toMatchObject({ days: 9, cost: 840_000, kind: 'full' });
-    expect(refitTerms('a320ceo', 'vip', { j: 12, w: 0 })).toMatchObject({ days: 7, cost: 480_000 });
-    expect(refitTerms('a321ceo', 'vip', { j: 28, w: 0 })).toMatchObject({ days: 10, cost: 960_000 });
-    expect(refitTerms('a332', 'vip', { j: 36, w: 0 })).toMatchObject({ days: 19, cost: 3_360_000 });
-    // The quick layouts are unchanged.
-    expect(refitTerms('a320ceo', 'two-class')).toMatchObject({ days: 2, cost: 40_000, kind: 'quick' });
-    // European business (middle seat blocked, no new seats): offered for a need of up to 12 premium seats, never for VIP work.
-    expect(twoClassInstead('a320ceo')).toEqual({ label: '12J/156Y', days: 2, cost: 40_000 });
-    expect(twoClassInstead('a320ceo', { minPremium: 12 })).not.toBeNull();
-    expect(twoClassInstead('a320ceo', { minPremium: 24 })).toBeNull();
-    expect(twoClassInstead('a320ceo', { layouts: ['vip'] })).toBeNull();
+
+describe('v0.27.6 load: the VIP layout is gone', () => {
+  const VIP = 'vip' as CabinLayout;
+  it('a VIP cabin becomes the two-class cabin, free, with a message', () => {
+    const g = newGame(12);
+    const ac = owned(g);
+    ac.cabin = { j: 24, w: 0, y: 90, total: 114, label: '24J/90Y', layout: VIP };
+    loadRefits(g);
+    expect(ac.cabin).toMatchObject({ label: '12J/156Y', layout: 'two-class', total: 168 });
+    expect(g.messages[0].title).toBe(`${ac.reg} cabin now 12J/156Y`);
+    const n = g.messages.length;
+    loadRefits(g);
+    expect(g.messages.length).toBe(n);
   });
 
-  it('load: a VIP refit booked at the old flat price is re-priced; one in work ends sooner and the difference comes back once', () => {
+  it('a VIP refit: not started takes the quick two-class terms; in work, the difference comes back once', () => {
     const g = newGame(12);
     const ac = owned(g);
     const start = g.now + 5 * DAY;
-    const r = bookRefit(g, ac.id, '24J/90Y', 'LIS', start);
+    const r = bookRefit(g, ac.id, '12J/156Y', 'LIS', start);
     if (!r.ok) throw new Error(r.error);
     const m = g.maintenance[r.data!.maintId];
     // As an older version booked it.
-    m.cost = 1_600_000;
-    m.end = m.start + 21 * DAY;
+    const old = () => { m.refit!.cabin = { j: 24, w: 0, y: 90, total: 114, label: '24J/90Y', layout: VIP }; m.cost = 840_000; m.end = m.start + 9 * DAY; };
+    old();
     loadRefits(g);
-    expect(m.cost).toBe(840_000);
-    expect(m.end - m.start).toBe(9 * DAY);
-    expect(g.messages[0].title).toBe(`${ac.reg} refit re-priced: $840K, 9 days`);
-    // In work, paid at the old price: refunded on the refit line, out of the hangar 12 days sooner.
-    m.cost = 1_600_000;
-    m.end = m.start + 21 * DAY;
+    expect(m.refit!.cabin.label).toBe('12J/156Y');
+    expect(m.cost).toBe(40_000);
+    expect(m.end - m.start).toBe(2 * DAY);
+    old();
     run(g, start + 60);
     expect(m.status).toBe('inWork');
-    expect(line(g, 'refit')).toBe(-1_600_000);
+    expect(line(g, 'refit')).toBe(-840_000);
     const cash = g.company.cash;
     loadRefits(g);
-    expect(g.company.cash).toBe(cash + 760_000);
-    expect(line(g, 'refit')).toBe(-840_000);
-    expect(m.end - m.start).toBe(9 * DAY);
+    expect(g.company.cash).toBe(cash + 800_000);
+    expect(line(g, 'refit')).toBe(-40_000);
+    expect(m.end - m.start).toBe(2 * DAY);
     loadRefits(g);
-    expect(g.company.cash).toBe(cash + 760_000);
-    run(g, m.start + 9 * DAY + 60);
+    expect(g.company.cash).toBe(cash + 800_000);
+    run(g, m.start + 2 * DAY + 60);
     expect(m.status).toBe('done');
-    expect(ac.cabin.label).toBe('24J/90Y');
+    expect(ac.cabin.label).toBe('12J/156Y');
+  });
+
+  it('work that asked for VIP seats asks for a two-class or three-class cabin', () => {
+    const g = newGame(8);
+    const t = g.now + 40 * DAY;
+    const o = legsOffer(g, [['LIS', 'NCE', t], ['NCE', 'LIS', t + 3 * DAY]], 80);
+    o.requirements.layouts = [VIP];
+    loadRefits(g);
+    expect(o.requirements).toMatchObject({ layouts: ['two-class', 'three-class'], minPremium: 12 });
+    const p = legsOffer(g, [['LIS', 'MAD', t], ['MAD', 'LIS', t + DAY]], 80);
+    p.requirements.layouts = ['two-class', 'three-class', VIP];
+    p.requirements.minPremium = 24;
+    loadRefits(g);
+    expect(p.requirements).toMatchObject({ layouts: ['two-class', 'three-class'], minPremium: 24 });
   });
 });
 
 describe('the cabin rules in feasibility', () => {
-  it('a VIP job on a 180Y A320: layout "no" with the cheapest refit as the tip and a Plan refit action; a planned refit before the start counts', () => {
+  it('a state visit on a 180Y A320: layout "no" with the quick two-class refit as the tip and a Plan refit action; a planned refit before the start counts', () => {
     const g = newGame(8);
     const ac = owned(g);
     const t = g.now + 40 * DAY;
     const o = legsOffer(g, [['LIS', 'NCE', t], ['NCE', 'LIS', t + 3 * DAY]], 80);
-    o.requirements.layouts = ['vip'];
+    o.requirements.layouts = ['two-class', 'three-class'];
+    o.requirements.minPremium = 12;
     const rep = feasibility(g, o.id, ac.id);
     const c = rep.checks.find((x) => x.id === 'layout')!;
-    expect(c).toMatchObject({ level: 'no', label: `Needs a VIP cabin; ${ac.reg} is 180Y`, action: { kind: 'refit', layout: 'vip' } });
-    expect(c.detail).toBe('Refit to 24J/90Y in our hangar: 9 days, $840K');
-    expect(bookRefit(g, ac.id, '24J/90Y', 'LIS', g.now + 10 * DAY).ok).toBe(true);
+    expect(c).toMatchObject({ level: 'no', action: { kind: 'refit', layout: 'two-class' } });
+    expect(c.detail).toBe('Quick reconfiguration to 12J/156Y in our hangar: 2 days, $40K');
+    expect(bookRefit(g, ac.id, '12J/156Y', 'LIS', g.now + 10 * DAY).ok).toBe(true);
     const after = feasibility(g, o.id, ac.id).checks.find((x) => x.id === 'layout')!;
     expect(after.level).toBe('ok');
-    expect(after.label).toMatch(/^Cabin 24J\/90Y after the refit /);
+    expect(after.label).toMatch(/^Cabin 12J\/156Y after the refit /);
   });
 
   it('premium seats: 12J/156Y meets 12+, 180Y does not; a troop rotation (174+) fails seats on a two-class A320', () => {
@@ -201,7 +207,7 @@ describe('the cabin rules in feasibility', () => {
     const ac = owned(g);
     const t = g.now + 40 * DAY;
     const o = legsOffer(g, [['LIS', 'MAD', t], ['MAD', 'LIS', t + DAY]], 120);
-    o.requirements.layouts = ['two-class', 'three-class', 'vip'];
+    o.requirements.layouts = ['two-class', 'three-class'];
     o.requirements.minPremium = 12;
     expect(feasibility(g, o.id, ac.id).checks.find((x) => x.id === 'layout')!.action).toEqual({ kind: 'refit', layout: 'two-class' });
     ac.cabin = { j: 12, w: 0, y: 156, total: 168, label: '12J/156Y', layout: 'two-class' };

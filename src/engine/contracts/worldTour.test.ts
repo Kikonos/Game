@@ -75,7 +75,7 @@ describe('v0.12.1 world tours: the itinerary', () => {
       // The tour holds its aircraft; any widebody with business seats; augmented work's extras; presidential delay standards.
       expect(o.pattern.kind === 'legs' && o.pattern.hold).toBe(true);
       expect(o.requirements.body).toBe('wide');
-      expect(o.requirements.layouts).toEqual(['two-class', 'three-class', 'vip']);
+      expect(o.requirements.layouts).toEqual(['two-class', 'three-class']);
       expect(o.requirements.extraCabin).toBeGreaterThanOrEqual(2);
       expect(o.requirements.extraCabin).toBeLessThanOrEqual(4);
       expect(o.requirements.standards).toBe('vip');
@@ -328,7 +328,11 @@ describe('v0.12.1 world tours: one crew', () => {
     const all = new Set(flown.flatMap((x) => x.crew));
     expect(all.size).toBeLessThanOrEqual(first.length + 2);
     const pilots = (ids: string[]) => ids.filter((id) => g.crew[id] && ['CPT', 'FO'].includes(g.crew[id].role));
-    for (const x of flown) expect(pilots(x.crew)).toEqual(pilots(first));
+    // v0.27.6 a leg short enough for two pilots (the published ranges took a fuel stop out) flies with two of the
+    // tour's own pilots; the third rides along. Never anyone else's.
+    const tourPilots = new Set(flown.flatMap((x) => pilots(x.crew)));
+    expect(tourPilots.size).toBe(Math.max(...flown.map((x) => pilots(x.crew).length)));
+    for (const x of flown) expect(pilots(x.crew).length).toBeGreaterThanOrEqual(2);
     expect(k.status).toBe('completed');
     expect(k.legsFlown).toBe(legs.length);
     expect(g.fleet[acId].at).toBe(home);

@@ -5,7 +5,7 @@
 import { leavesBy, returnStart } from './leaving';
 import type { CabinLayout, CabinPreset } from '../../data/acmiTypes';
 import { AIRPORT_BY_CODE } from '../../data/airports';
-import { cabinPresets } from '../../data/cabins';
+import { cabinPresets, presetCabin } from '../../data/cabins';
 import { MRO_STATIONS } from '../../data/market';
 import { BAL } from '../core/balance';
 import { flightsOf } from '../core/entities';
@@ -51,33 +51,43 @@ export interface RefitSlot { start: Minute; end: Minute; ok: boolean; why: strin
 /** v0.7.2 the label refitSlots takes for fitting or removing crew rest seats; v0.7.3 also 'rest:<RestRefitId>'. */
 export const REST_SEATS = 'restSeats';
 
-const LAYOUT_NAME: Record<CabinLayout, string> = { 'all-economy': 'all-economy', 'two-class': 'two-class', 'three-class': 'three-class', vip: 'VIP' };
+const LAYOUT_NAME: Record<CabinLayout, string> = { 'all-economy': 'all-economy', 'two-class': 'two-class', 'three-class': 'three-class' };
 export const layoutName = (l: CabinLayout) => LAYOUT_NAME[l];
 
-/** The type's cabin presets (all-economy, two-class, three-class where listed) plus a VIP preset. Pure. */
+/** The type's cabin presets (all-economy, two-class, three-class where listed). Pure. */
 export function cabinOptions(typeId: string): CabinPreset[] {
   return cabinPresets(typeId);
 }
 
-export const cabinOf = (p: CabinPreset): Cabin => ({ j: p.j, w: p.w, y: p.y, total: p.j + p.w + p.y, label: p.label, layout: p.layout });
+export const cabinOf = (p: CabinPreset): Cabin => presetCabin(p);
 
 /**
  * Days and cost of a refit to a layout (narrowbody / widebody table, docs/acmi/RESEARCH.md §13). v0.7.4: the type's
- * standard layouts are a QUICK reconfiguration (about 48 h, tens of thousands); VIP is a full retrofit with new
- * premium seats (weeks, millions).
+ * standard layouts are a QUICK reconfiguration (about 48 h, tens of thousands). v0.27.6: First suites in or out (the
+ * A380) are a full retrofit (weeks, millions). The VIP layout is gone.
  */
-export function refitTerms(typeId: string, layout: CabinLayout, cabin?: Pick<Cabin, 'j' | 'w'>): RefitTerms | null {
+export function refitTerms(typeId: string, layout: CabinLayout, cabin?: Pick<Cabin, 'j' | 'w' | 'f'> & { y?: number }, from?: Pick<Cabin, 'j' | 'f'> & { y?: number }): RefitTerms | null {
   const wide = typeOf(typeId).body === 'wide';
-  if (layout === 'vip') {
-    // v0.12.1 new premium seats × their installed price + the fixed engineering; days by the seats (was flat).
-    const P = BAL.refit.premium[wide ? 'wb' : 'nb'];
-    const c = cabin ?? cabinPresets(typeId).find((p) => p.layout === 'vip');
-    if (!c) return null;
-    const seats = c.j + c.w;
-    const extraDays = Math.ceil(seats / P.seatsPerDay);
+  // v0.27.6 First suites where the cabin has fewer (A380 58J/557Y to 14F/76J): a full retrofit, the new suites and
+  // any new business seats bought and fitted. Suites taken out (14F/76J to 58J/557Y): a full retrofit too, the new
+  // economy seats bought. Only economy moved: the layout's quick reconfiguration.
+  const addF = cabin?.f && from ? cabin.f - (from.f ?? 0) : 0;
+  if (cabin && from && (from.f ?? 0) > (cabin.f ?? 0)) {
+    const P = BAL.refit.premium.wb;
+    const addY = Math.max(0, (cabin.y ?? 0) - (from.y ?? 0));
+    const extraDays = Math.ceil(addY / P.ySeatsPerDay);
     return {
-      days: P.baseDays + extraDays, cost: seats * P.seat + P.engineering, kind: 'full',
-      parts: { seats, seatWord: wide ? 'lie-flat' : 'business', perSeat: P.seat, engineering: P.engineering, baseDays: P.baseDays, extraDays, seatsPerDay: P.seatsPerDay },
+      days: P.baseDays + extraDays, cost: addY * P.ySeat + P.engineering, kind: 'full',
+      parts: { seats: addY, seatWord: 'economy', perSeat: P.ySeat, engineering: P.engineering, baseDays: P.baseDays, extraDays, seatsPerDay: P.ySeatsPerDay },
+    };
+  }
+  if (cabin && from && addF > 0) {
+    const P = BAL.refit.premium.wb;
+    const addJ = Math.max(0, cabin.j - (cabin.f ?? 0) - (from.j - (from.f ?? 0)));
+    const extraDays = Math.ceil((addF + addJ) / P.seatsPerDay);
+    return {
+      days: P.baseDays + extraDays, cost: addF * P.firstSeat + addJ * P.seat + P.engineering, kind: 'full',
+      parts: { seats: addJ, seatWord: 'lie-flat', perSeat: P.seat, engineering: P.engineering, baseDays: P.baseDays, extraDays, seatsPerDay: P.seatsPerDay, first: addF, perFirst: P.firstSeat },
     };
   }
   const t = BAL.refit[wide ? 'wb' : 'nb'][layout];
@@ -87,7 +97,7 @@ export function refitTerms(typeId: string, layout: CabinLayout, cabin?: Pick<Cab
 /** v0.12.1 a refit's days and cost, with the premium retrofit's breakdown (seats × price + engineering). */
 export interface RefitTerms {
   days: number; cost: number; kind: RefitKind;
-  parts?: { seats: number; seatWord: string; perSeat: number; engineering: number; baseDays: number; extraDays: number; seatsPerDay: number };
+  parts?: { seats: number; seatWord: string; perSeat: number; engineering: number; baseDays: number; extraDays: number; seatsPerDay: number; first?: number; perFirst?: number };
 }
 
 /** v0.12.1 the breakdown in words: ['24 business seats × $30K = $720K', 'Engineering, LOPA and approval $120K', '5 days + 4 (1 per 6 seats)']. */
@@ -95,24 +105,11 @@ export function refitParts(t: RefitTerms): string[] {
   const p = t.parts;
   if (!p) return [];
   return [
-    `${p.seats} ${p.seatWord} seats × ${usd(p.perSeat)} = ${usd(p.seats * p.perSeat)}`,
+    ...(p.first && p.perFirst ? [`${p.first} First suites × ${usd(p.perFirst)} = ${usd(p.first * p.perFirst)}`] : []),
+    ...(p.seats || !p.first ? [`${p.seats} ${p.seatWord} seats × ${usd(p.perSeat)} = ${usd(p.seats * p.perSeat)}`] : []),
     `Engineering, LOPA and approval ${usd(p.engineering)}`,
     `${p.baseDays} days + ${p.extraDays} (1 per ${p.seatsPerDay} seats)`,
   ];
-}
-
-/**
- * v0.12.1 the cheaper cabin a premium need may take instead of the VIP retrofit: the two-class preset (European
- * business: economy seats with the middle one blocked, no new seats, about 48 h) when it meets the work's rules
- * (none given: always worth a mention). Null when there is none or the work needs more. Pure.
- */
-export function twoClassInstead(typeId: string, req?: Pick<Requirements, 'layout' | 'layouts' | 'minPremium'> & Partial<Pick<Requirements, 'minSeats' | 'maxSeats'>>): { label: string; days: number; cost: number } | null {
-  const p = cabinPresets(typeId).find((x) => x.layout === 'two-class');
-  const t = p ? refitTerms(typeId, 'two-class') : null;
-  if (!p || !t) return null;
-  const n = p.j + p.w + p.y;
-  if (req && (!cabinFits(p, req) || n < (req.minSeats ?? 0) || (req.maxSeats && n > req.maxSeats))) return null;
-  return { label: p.label, days: t.days, cost: t.cost };
 }
 
 /** v0.7.4 'Quick reconfiguration · 2 days' / 'Full retrofit, new seats · 28 days'. */
@@ -155,8 +152,7 @@ export function refitStations(g: GameState, aircraftId: string): { code: string;
 function workOf(typeId: string, c: Pick<Cabin, 'j' | 'w' | 'total' | 'layout'>): string[] {
   const wide = typeOf(typeId).body === 'wide';
   const out: string[] = [];
-  if (c.layout === 'vip') out.push('VIP and state work');
-  if (c.layout !== 'all-economy' && c.j + c.w >= (wide ? 20 : 12)) out.push('premium sports');
+  if (c.layout !== 'all-economy' && c.j + c.w >= (wide ? 20 : 12)) out.push('VIP, state and premium sports');
   // v0.8 fix pack: troop rotations need a seat for each soldier (narrowbody contingents from 150, widebody from 250).
   if (c.total >= (wide ? 250 : 150)) out.push(`troop rotations (${wide ? 250 : 150}+)`);
   if (c.layout === 'all-economy' && c.total >= (wide ? 300 : 180)) out.push(`pilgrimage (${wide ? 300 : 180}+)`);
@@ -186,7 +182,7 @@ export function refitQuote(g: GameState, aircraftId: string, label: string, stat
   const preset = cabinOptions(ac.typeId).find((p) => p.label === label);
   if (!preset) return { ...base, why: `No ${label} layout for the ${typeOf(ac.typeId).short}` };
   const cabin = cabinOf(preset);
-  const terms = refitTerms(ac.typeId, preset.layout, preset);
+  const terms = refitTerms(ac.typeId, preset.layout, preset, ac.cabin);
   if (!terms) return { ...base, why: `No ${layoutName(preset.layout)} refit for the ${typeOf(ac.typeId).short}` };
   const end = start + terms.days * DAY;
   const fromW = workOf(ac.typeId, ac.cabin);
@@ -407,7 +403,7 @@ export function onRefitEnd(g: GameState, m: MaintenanceEvent): void {
   const minFrom = cabinMinimum(ac.typeId, was.total);
   const minTo = cabinMinimum(ac.typeId, ac.cabin.total);
   pushMessage(g, {
-    tone: 'good', cat: 'tech', title: `${ac.reg} refitted: ${ac.cabin.label}${ac.cabin.layout === 'vip' ? ' VIP' : ''}`,
+    tone: 'good', cat: 'tech', title: `${ac.reg} refitted: ${ac.cabin.label}`,
     body: `Out of the hangar (${stationName(g, m.at)}) after ${Math.round((m.end - m.start) / DAY)} day${Math.round((m.end - m.start) / DAY) === 1 ? '' : 's'} (${usd(m.cost)}). Cabin crew minimum ${minTo}${minTo !== minFrom ? ` (was ${minFrom})` : ''}.${restNow.cc?.kind !== restWas.cc?.kind ? ` Crew rest now in ${restShort(restNow.cc)} (was ${restShort(restWas.cc)}).` : ''}${opens.length ? ` It can now bid for ${opens.join(' and ')}.` : ''}${closes.length ? ` No longer: ${closes.join(', ')}.` : ''}`,
     ref: { kind: 'aircraft', id: ac.id },
   });
@@ -468,7 +464,7 @@ export function refitTip(g: GameState, ac: Aircraft, req: Pick<Requirements, 'la
     // v0.8 fix pack: only a cabin that also seats the passengers (never a refit that still can't fly the job).
     const n = p.j + p.w + p.y;
     if (p.label === ac.cabin.label || !cabinFits(p, req) || n < (req.minSeats ?? 0) || (req.maxSeats && n > req.maxSeats)) continue;
-    const t = refitTerms(ac.typeId, p.layout, p);
+    const t = refitTerms(ac.typeId, p.layout, p, ac.cabin);
     if (t && (!best || t.cost < best.cost)) best = { p, ...t };
   }
   if (!best) return null;
@@ -479,43 +475,73 @@ export function refitTip(g: GameState, ac: Aircraft, req: Pick<Requirements, 'la
 }
 
 /**
- * v0.12.1 load: VIP retrofits booked at the old flat price (21 days / $1.6M narrow, 28 / $4M wide) take the price by
- * seats. Not started: the new cost and length. In work (already paid): the end comes forward when the new length is
- * shorter, never later (the work runs on its own clock), and the difference is refunded on the refit line with a
- * message saying why. Idempotent (once re-priced, the terms match).
+ * v0.27.6 load: the VIP layout is gone. A VIP cabin becomes the type's two-class cabin (no charge, a message). A VIP
+ * refit not started takes the two-class quick reconfiguration's days and cost; one in work (already paid) ends as
+ * two-class and the difference comes back on the refit line. Work that asked for VIP seats asks for a two-class or
+ * three-class cabin instead. Idempotent (no 'vip' left).
  */
 export function loadRefits(g: GameState): void {
+  const VIP = 'vip' as string;
+  const two = (typeId: string): Cabin | null => {
+    const p = cabinPresets(typeId).find((x) => x.layout === 'two-class') ?? cabinPresets(typeId).find((x) => x.layout !== 'all-economy') ?? cabinPresets(typeId)[0];
+    return p ? presetCabin(p) : null;
+  };
+  for (const ac of Object.values(g.fleet)) {
+    if (ac.ownership.kind !== 'owned' && ac.ownership.deliveredLayout === VIP) ac.ownership.deliveredLayout = 'two-class';
+    if (ac.cabin.layout !== VIP) continue;
+    const c = two(ac.typeId);
+    if (!c) continue;
+    const was = ac.cabin.label;
+    ac.cabin = c;
+    pushMessage(g, {
+      tone: 'info', cat: 'tech', title: `${ac.reg} cabin now ${c.label}`,
+      body: `VIP cabins are gone. ${ac.reg} (was ${was} VIP) now flies the ${typeOf(ac.typeId).short} two-class cabin, ${c.label}. No charge. It still takes VIP and state work.`,
+      ref: { kind: 'aircraft', id: ac.id },
+    });
+  }
   for (const m of Object.values(g.maintenance)) {
-    if (m.kind !== 'refit' || !m.refit || m.restFit || m.refit.restSeats !== undefined || m.refit.cabin.layout !== 'vip') continue;
-    if (m.status !== 'planned' && m.status !== 'inWork') continue;
+    if (m.kind !== 'refit' || !m.refit || m.refit.cabin.layout !== VIP) continue;
     const ac = g.fleet[m.aircraftId];
-    const t = ac ? refitTerms(ac.typeId, 'vip', m.refit.cabin) : null;
-    if (!ac || !t || t.cost >= m.cost) continue;
-    const was = { cost: m.cost, end: m.end };
+    const c = ac ? two(ac.typeId) : null;
+    if (!ac || !c) continue;
+    m.refit.cabin = c;
+    if (m.status !== 'planned' && m.status !== 'inWork') continue;
+    const t = refitTerms(ac.typeId, c.layout, c, ac.cabin);
+    if (!t || t.cost >= m.cost) continue;
     if (m.status === 'planned') {
       m.cost = t.cost;
       m.end = m.start + t.days * DAY;
-      pushMessage(g, {
-        tone: 'good', cat: 'tech', title: `${ac.reg} refit re-priced: ${usd(t.cost)}, ${t.days} days`,
-        body: `VIP refits are now priced by the seats fitted: ${refitParts(t).join('; ')}. Was ${usd(was.cost)} and ${Math.round((was.end - m.start) / DAY)} days. Still paid when the work starts.`,
-        ref: { kind: 'maint', id: m.id },
-      });
       continue;
     }
     const refund = m.cost - t.cost;
-    const end = Math.max(g.now + 60, m.start + t.days * DAY);
     m.cost = t.cost;
     post(g, 'refit', refund);
+    const end = Math.max(g.now + 60, m.start + t.days * DAY);
     if (end < m.end) {
       m.end = end;
       m.ev++;
       schedule(g, m.end, 'maint.end', m.id, m.ev);
     }
     pushMessage(g, {
-      tone: 'good', cat: 'tech', title: `${ac.reg} refit re-priced: ${usd(refund)} refunded`,
-      body: `VIP refits are now priced by the seats fitted: ${refitParts(t).join('; ')}. The ${usd(refund)} paid over that came back on the refit line${m.end < was.end ? `, and ${ac.reg} leaves the hangar ${fmtDay(m.end)} instead of ${fmtDay(was.end)}` : ''}.`,
+      tone: 'good', cat: 'tech', title: `${ac.reg} refit: ${usd(refund)} back`,
+      body: `VIP cabins are gone. The refit now fits the two-class cabin, ${c.label}, and the ${usd(refund)} paid over that came back.`,
       ref: { kind: 'maint', id: m.id },
     });
+  }
+  const fix = (r: Requirements, wide: boolean) => {
+    const ls = r.layouts ?? (r.layout ? [r.layout] : null);
+    if (!ls?.includes(VIP as CabinLayout)) return;
+    const keep = ls.filter((l) => l !== VIP);
+    r.layouts = [...new Set<CabinLayout>([...keep, 'two-class', 'three-class'])];
+    delete r.layout;
+    r.minPremium ??= wide ? 20 : 12;
+  };
+  const wideOf = (r: Requirements) => r.body === 'wide' || r.minSeats > 220;
+  for (const o of Object.values(g.offers)) fix(o.requirements, wideOf(o.requirements));
+  for (const k of Object.values(g.contracts)) fix(k.requirements, wideOf(k.requirements));
+  for (const r of Object.values(g.network?.routes ?? {})) {
+    for (const s of r.series) if (s.layout === VIP) s.layout = 'two-class';
+    if (r.plan?.layout === VIP) r.plan.layout = 'two-class';
   }
 }
 

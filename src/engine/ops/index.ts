@@ -77,7 +77,7 @@ export {
   setUpEtopsMx, waitingFor, type EtopsMxState,
   type AircraftGate, type ApprovalDef, type ApprovalReq, type LadderNode, type LadderRung, type NodeState,
 } from './company';
-export { addRestToCCheck, bookRefit, bookRestRefit, bookRestSeats, cabinOptions, refitKindText, refitQuote, refitSlots, refitParts, refitStations, refitTerms, twoClassInstead, restAfterRefit, restRefitLabel, restRefitOptions, restRefitQuote, restSeatsQuote, type RefitKind, type RefitQuote, type RefitSlot, type RefitTerms, type RestRefitOption } from './cabin';
+export { addRestToCCheck, bookRefit, bookRestRefit, bookRestSeats, cabinOptions, refitKindText, refitQuote, refitSlots, refitParts, refitStations, refitTerms, restAfterRefit, restRefitLabel, restRefitOptions, restRefitQuote, restSeatsQuote, type RefitKind, type RefitQuote, type RefitSlot, type RefitTerms, type RestRefitOption } from './cabin';
 export { clientCabinSlot, dailyClientCabin } from './clientCabin';
 // v0.7.2 (UPDATE-0.7.2.md §12).
 export { opsStripFacts, type OpsStripFacts } from './strip';
@@ -216,7 +216,7 @@ export const opsModule: SimModule = {
     loadLeasing(g);
     // v0.11 delivery ferries planned straight across an ocean before the ETOPS rule: the legal way from the next leg.
     loadEtopsFerries(g);
-    // v0.12.1 VIP refits booked at the old flat price: priced by the seats fitted (a refund when already paid).
+    // v0.27.6 the VIP layout is gone: VIP cabins, refits and the work asking for them move to two-class.
     loadRefits(g);
     // v0.12.1 legs a closure no longer holds are released, orphan out-and-backs dropped; one way out planned from now.
     for (const id of healStranded(g)) relinkPositioning(g, id);

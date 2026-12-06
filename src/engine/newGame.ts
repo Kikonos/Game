@@ -1,6 +1,7 @@
 // New game: the "Startup" scenario (BRIEF v0.5) — two A320ceo at a European base, one owned and
 // older, one dry-leased in, ~5 crew sets per aircraft, starting cash. DESIGN.md §2.3.
 
+import { presetCabin } from '../data/cabins';
 import { ACMI_TYPES, ageFactor, rentForAge, type CabinPreset } from '../data/acmiTypes';
 import { AIRPORT_BY_CODE } from '../data/airports';
 import { COUNTRIES } from '../data/countries';
@@ -43,7 +44,7 @@ export interface NewGameOptions {
 }
 
 export function cabinFrom(p: CabinPreset): Cabin {
-  return { j: p.j, w: p.w, y: p.y, total: p.j + p.w + p.y, label: p.label, layout: p.layout };
+  return presetCabin(p);
 }
 
 /** Registrations like 'CS-TQA': prefix + 3 letters (2 letters after 1-char prefixes like 'G-' get 4). */

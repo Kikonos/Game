@@ -30,10 +30,10 @@ function chainOf(typeId: string, from: string, to: string, std: number): ChainSh
 }
 
 describe('§W bestSlip', () => {
-  it('Madrid–Singapore on an A330 without rest on board changes crews at Dubai (v0.12.1: the fuel stop midway)', () => {
+  it('Lisbon–Singapore on an A330 without rest on board changes crews at Dubai (the fuel stop midway; v0.27.6 Madrid–Singapore flies nonstop at the published range)', () => {
     const g = fixtureGame(51);
     const std = Math.floor(g.now / DAY) * DAY + 3 * DAY + 9 * 60;
-    const c = chainOf('a332', 'MAD', 'SIN', std);
+    const c = chainOf('a332', 'LIS', 'SIN', std);
     expect(c.legs.map((l) => l.to)).toEqual(['DXB', 'SIN']);
     const s = bestSlip(g, 'a332', NO_REST, c)!;
     expect(s).not.toBeNull();
@@ -181,7 +181,10 @@ describe('§W round 4: a stop hours from home, the second crew set, the lines', 
     expect(restNeed(g, o, 'a332', rest, [c1, chainOf('a332', 'LIS', 'PER', o.start)]).extraSets).toBe(2);
     // A 4-pilot day (Lisbon–Bangkok by Baku on business-seat rest; v0.12.1 Madrid–Singapore stops midway at Dubai now,
     // too long a day for one crew) is not hidden by the slip line.
-    const c3 = chainOf('a332', 'LIS', 'BKK', o.start + 5 * DAY);
+    // v0.27.6 the A330-200 flies Lisbon–Bangkok nonstop at its published range: the day by Baku is built leg by leg.
+    const a = chainOf('a332', 'LIS', 'GYD', o.start + 5 * DAY);
+    const b = chainOf('a332', 'GYD', 'BKK', a.legs[a.legs.length - 1].sta + 60);
+    const c3: ChainShape = { from: 'LIS', std: a.std, legs: [...a.legs, ...b.legs] };
     expect(dutyNeed(g, 'a332', rest, c3).mode).toBe('aug2');
     const mixed = restNeed(g, o, 'a332', rest, [c1, c3]);
     expect(mixed.line).toBe('Crew change at MAA (fresh crew flies in)');

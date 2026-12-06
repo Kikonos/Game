@@ -17,7 +17,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 
 /** The type's standard preset for a layout ('12J/156Y' for an A320 two-class), else null. Pure. */
 export function cabinTarget(typeId: string, layout: CabinLayout) {
-  return cabinPresets(typeId).find((p) => p.layout === layout && layout !== 'vip') ?? null;
+  return cabinPresets(typeId).find((p) => p.layout === layout) ?? null;
 }
 
 /** Quick reconfiguration terms for a type and layout (BAL.refit). */
@@ -75,7 +75,7 @@ export function rollCabin(game: GameState, o: ContractOffer, ref: string, force?
   };
 }
 
-const LAYOUT_WORDS: Record<CabinLayout, string> = { 'all-economy': 'an all-economy cabin', 'two-class': 'a two-class cabin (business and economy)', 'three-class': 'a three-class cabin', vip: 'a VIP cabin' };
+const LAYOUT_WORDS: Record<CabinLayout, string> = { 'all-economy': 'an all-economy cabin', 'two-class': 'a two-class cabin (business and economy)', 'three-class': 'a three-class cabin' };
 
 /** One plain line for the blurb and the offer card: 'They want a two-class cabin (12J/156Y on an A320) for the contract: …'. */
 export function cabinTermsText(t: CabinTerms, typeId?: string): string {
@@ -102,7 +102,7 @@ export function cabinQuote(t: CabinTerms, typeId: string, fromLayout: CabinLayou
   const target = cabinTarget(typeId, t.layout);
   if (!target || fromLayout === t.layout) return { cost: 0, back: 0, reimbursed: 0, days: 0, label: target?.label ?? null };
   const q = quickTerms(typeId, t.layout) ?? { days: t.days, cost: t.cost };
-  const b = t.revert && fromLayout !== 'vip' ? quickTerms(typeId, fromLayout) : null;
+  const b = t.revert ? quickTerms(typeId, fromLayout) : null;
   const back = b?.cost ?? 0;
   return { cost: q.cost, back, reimbursed: Math.round((q.cost + back) * t.clientShare), days: q.days, label: target.label };
 }

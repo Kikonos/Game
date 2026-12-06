@@ -55,7 +55,7 @@
 .sp-map-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .sp-classes { display: flex; flex-direction: column; gap: 10px; }
 .sp-class { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel-2); border-left: 4px solid var(--sm-y); }
-.sp-class.c-J { border-left-color: var(--sm-j); } .sp-class.c-W { border-left-color: var(--sm-w); }
+.sp-class.c-F { border-left-color: var(--sm-f); } .sp-class.c-J { border-left-color: var(--sm-j); } .sp-class.c-W { border-left-color: var(--sm-w); }
 .sp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .sp-chip { font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-2); background: var(--panel-solid); white-space: nowrap; }
 .sp-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--text-2); }
@@ -65,6 +65,7 @@
 .lg.exit { border: 2px solid var(--sm-exit); background: var(--sm-y); }
 .lg.mon { background: var(--sm-mon); } .lg.wc { background: var(--sm-wc); margin-left: 6px; }
 .lg.rest { border: 2px dashed var(--sm-rest); } .lg.rest-seat { background: var(--sm-r); }
+.lg.rest.room { border-style: solid; background: rgba(245, 196, 81, 0.12); } .lg.bar { border: 1.5px solid var(--sm-mon-t); }
 .sp-table { width: 100%; border-collapse: collapse; }
 .sp-table th, .sp-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .sp-table th { font-weight: 600; color: var(--text-3); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }

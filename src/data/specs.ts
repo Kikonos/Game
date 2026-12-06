@@ -85,12 +85,14 @@ export interface ClassAmenity {
  * 12 in screens; economy 9-10 in screens and USB, the A330-200's economy streamed to phones). Widths from the seat
  * makers' figures for the abreast (A320 3-3 18 in, 737 17 in, 777 3-3-3 18.5 in, 3-4-3 17.2 in, A350 18 in).
  */
-export function amenity(typeId: string, cls: 'J' | 'W' | 'Y', abreast: string, pitch: number, layout: string): ClassAmenity {
+export function amenity(typeId: string, cls: 'F' | 'J' | 'W' | 'Y', abreast: string, pitch: number): ClassAmenity {
+  // v0.27.6 A380 First: private suites with doors, a flat bed and a 32 in screen (Emirates).
+  if (cls === 'F') return { seat: 'Private suite, flat bed', width: 23, recline: 'flat', screen: 32, power: 'ac' };
   const sp = TYPE_SPECS[typeId];
   const wide = !['a320ceo', 'a320neo', 'a321ceo', 'a321neo', 'b738', 'b739', 'b752', 'b753'].includes(typeId);
   const pw = sp?.power ?? 'none';
   if (cls === 'J') {
-    if (!wide) return { seat: layout === 'vip' ? 'Wide recliner' : 'Recliner', width: 21, recline: layout === 'vip' ? '9 in' : '7 in', screen: null, power: pw === 'none' ? 'usb' : pw };
+    if (!wide) return { seat: 'Recliner', width: 21, recline: '7 in', screen: null, power: pw === 'none' ? 'usb' : pw };
     if (abreast === '2-2' && (typeId === 'b741' || typeId === 'b742' || typeId === 'b743')) return { seat: 'Recliner', width: 21, recline: '10 in', screen: null, power: 'usb' };
     const modern = ['a359', 'a35u', 'a35k', 'b788', 'b789', 'b78x', 'a339', 'a388', 'b748', 'b77w'].includes(typeId);
     return { seat: modern ? 'Full-flat (78 in bed)' : 'Lie-flat (76 in bed)', width: modern ? 21 : 20.5, recline: 'flat', screen: modern ? 18 : typeId === 'b763' ? 15 : 16, power: 'ac' };

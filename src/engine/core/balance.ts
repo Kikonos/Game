@@ -329,15 +329,16 @@ export const BAL = {
     nb: { 'all-economy': [2, 30_000], 'two-class': [2, 40_000] } as Record<string, [number, number]>,
     wb: { 'all-economy': [2, 80_000], 'two-class': [2, 95_000], 'three-class': [3, 140_000] } as Record<string, [number, number]>,
     /**
-     * v0.12.1 the VIP cabin (new premium seats) scales with the seats installed (was a flat 21 days / $1.6M narrow,
-     * 28 days / $4M wide, whatever the layout). Per seat installed: a narrowbody recliner business seat $25–35K, a
+     * v0.12.1 a full retrofit with new premium seats scales with the seats installed (v0.27.6 only the A380's First
+     * suites; the VIP layout is gone). Per seat installed: a narrowbody recliner business seat $25–35K, a
      * widebody lie-flat $70–100K (seat, track and PSU work, wiring, dressing); fixed: engineering, the LOPA, weight and
      * balance and the authority's approval (about $120K narrow, $300K wide); days: 5 + 1 per 6 seats narrow, 10 + 1 per
      * 4 wide. Taking them out again is a quick reconfiguration (the table above). RESEARCH.md §13.
      */
     premium: {
-      nb: { seat: 30_000, engineering: 120_000, baseDays: 5, seatsPerDay: 6 },
-      wb: { seat: 85_000, engineering: 300_000, baseDays: 10, seatsPerDay: 4 },
+      // v0.27.6 an A380 First suite (sliding doors, minibar, the shower spas' share): about three business seats.
+      // Economy seats when the suites come out: about $3,500 each fitted, 30 a day.
+      wb: { seat: 85_000, engineering: 300_000, baseDays: 10, seatsPerDay: 4, firstSeat: 250_000, ySeat: 3_500, ySeatsPerDay: 30 },
     },
   },
   /** v0.7.4 client cabin requests (CabinTerms): chances by archetype and term, required share, client share weights, decline cut, change back. */
@@ -458,8 +459,8 @@ export const BAL = {
     asFo: { freePerMonth: 2, morale: -3 },
     /** Crew rest seats (last economy row): refit days and cost; passengers offloaded when a duty becomes augmented. */
     restSeats: { days: 2, cost: 30_000, offloadPerPax: 350 },
-    /** Aircraft sale: days to close, quick-sale discount, broker, a first-year cap (share of the price paid), utilisation norms [narrow, wide], VIP cabin adjustment, C-check life share priced in. */
-    sale: { daysMin: 10, daysMax: 20, discount: 0.06, broker: 0.02, firstYearCap: 0.97, fhYear: [3_000, 4_500] as [number, number], cyclesYear: [1_500, 700] as [number, number], vipAdj: -0.08, cLifeShare: 0.5 },
+    /** Aircraft sale: days to close, quick-sale discount, broker, a first-year cap (share of the price paid), utilisation norms [narrow, wide], C-check life share priced in. */
+    sale: { daysMin: 10, daysMax: 20, discount: 0.06, broker: 0.02, firstYearCap: 0.97, fhYear: [3_000, 4_500] as [number, number], cyclesYear: [1_500, 700] as [number, number], cLifeShare: 0.5 },
     /** Early lease return: notice, minimum lease left, fee (share of the months left, at least feeMinMonths of rent). */
     earlyReturn: { noticeDays: 30, minLeftDays: 90, feeShare: 0.5, feeMinMonths: 3 },
     /** C-check hubs: the ferry home leaves this long after the check ends (minutes). */

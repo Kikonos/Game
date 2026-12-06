@@ -20,7 +20,7 @@ export type Dir = 'out' | 'back';
 
 /** The seats a type and layout offer (the type's preset for that layout; else its first). */
 export function cabinFor(typeId: string, layout: CabinLayout): { j: number; y: number; total: number; label: string } {
-  const list = cabinPresets(typeId).filter((p) => p.layout !== 'vip');
+  const list = cabinPresets(typeId);
   const p = list.find((x) => x.layout === layout) ?? list[0];
   if (!p) return { j: 0, y: 150, total: 150, label: '150Y' };
   return { j: p.j + p.w, y: p.y, total: p.j + p.w + p.y, label: p.label };

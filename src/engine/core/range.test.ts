@@ -96,11 +96,11 @@ describe('v0.12.1 runway performance', () => {
     // Still weight-limited up there, and La Paz stays a short-hop field for a widebody.
     expect(runwayFit('b789', 'ADD')).toBe('limited');
     expect(runwayFit('a332', 'BOG')).toBe('limited');
-    expect(nonstop('b763', 'LPB', 'MIA')).toBe(false);
+    expect(nonstop('b763', 'LPB', 'MAD')).toBe(false);
   });
 
   it('fuel stops lie on the way: never further from the destination than the start, no short hop when a midway stop fits', () => {
-    for (const [t, a, b] of [['a320ceo', 'AMS', 'MBJ'], ['a320ceo', 'MBJ', 'AMS'], ['a321ceo', 'AMS', 'CUR'], ['b738', 'LGW', 'CUN'], ['b772', 'LIS', 'HKG'], ['a320ceo', 'LIS', 'GRU']] as const) {
+    for (const [t, a, b] of [['a320ceo', 'AMS', 'MBJ'], ['a320ceo', 'MBJ', 'AMS'], ['a321ceo', 'AMS', 'CUR'], ['b738', 'LGW', 'CUN'], ['b763', 'LIS', 'HKG'], ['a320ceo', 'LIS', 'GRU']] as const) {
       const p = planSector(t, a, b);
       expect(p.ok, `${t} ${a}-${b}`).toBe(true);
       expect(p.techStops.length, `${t} ${a}-${b}`).toBeGreaterThan(0);

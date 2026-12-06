@@ -2,7 +2,7 @@
 // Shared contract between the engine modules and the UI: see docs/acmi/DESIGN.md §2.
 // Builders may ADD optional fields in their own domain section; renames/removals go through the architect.
 
-import type { CabinLayout, RatingFamily } from '../../data/acmiTypes';
+import type { CabinCrc, CabinLayout, RatingFamily } from '../../data/acmiTypes';
 import type { FlightSched, NetworkState } from '../network/types';
 // v0.19 scheduled routes (engine/network, docs/UPDATE-0.19.md §R).
 export type * from '../network/types';
@@ -339,6 +339,10 @@ export interface Cabin {
   /** '180Y', '16J/251Y'… */
   label: string;
   layout: CabinLayout;
+  /** v0.27.6 First class suites, inside `j` (CabinPreset.f). */
+  f?: number;
+  /** v0.27.6 the layout's cabin crew rest where it differs by cabin (CabinPreset.crc). */
+  crc?: CabinCrc;
 }
 
 export interface MaintCounters {

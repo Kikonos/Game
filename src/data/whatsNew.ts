@@ -16,6 +16,20 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.27.6',
+    name: 'A380 First class, real ranges, no VIP cabins',
+    features: [
+      'The A380 now comes with the Emirates cabins: First suites and business upstairs with a bar, economy on the main deck. 489, 491, 517, 519 or 615 seats.',
+      'An A380 on the market comes with one of them at random. A refit moves it to another. Adding First suites is a full retrofit.',
+      'Cabins with a main deck crew rest give the cabin crew bunks. The others rest in business seats. Pilots always have their room.',
+      'The seat map draws First suites, the bar and the crew rest.',
+      'VIP cabins are gone. VIP and state work now flies in a normal business and economy cabin. Any VIP cabin you had becomes two-class, free.',
+    ],
+    improvements: [
+      'Widebody ranges now match what the makers publish. The A380 flies Dubai to Auckland and Dubai to Los Angeles nonstop, the A350 Singapore to San Francisco.',
+    ],
+  },
+  {
     version: 'v0.27.5',
     name: 'Where the cash came from, quieter crew alarms',
     features: [

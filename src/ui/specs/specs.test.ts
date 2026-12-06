@@ -25,10 +25,10 @@ describe('seat map', () => {
         }
         expect(m.ok).toBe(true);
         if (!m.ok) return;
-        expect(m.counts).toEqual({ J: c.j, W: c.w, Y: c.y });
+        expect(m.counts).toEqual({ F: c.f ?? 0, J: c.j - (c.f ?? 0), W: c.w, Y: c.y });
         // Every seat drawn once, inside the cabin floor and clear of the other seats of its row.
         for (const d of m.decks) {
-          expect(d.seats.length).toBe(d.counts.J + d.counts.W + d.counts.Y + d.counts.R);
+          expect(d.seats.length).toBe(d.counts.F + d.counts.J + d.counts.W + d.counts.Y + d.counts.R);
           for (const s of d.seats) {
             expect(s.x).toBeGreaterThanOrEqual(0);
             expect(s.x + s.w).toBeLessThanOrEqual(d.width + 0.01);
@@ -90,18 +90,38 @@ describe('seat map', () => {
   });
 
   it('two-deck types put the decks side by side, the upper deck with its share of the seats', () => {
-    const m = seatMap('a388', { j: 60, w: 0, y: 411, layout: 'two-class' });
+    const m = seatMap('a388', { j: 40, w: 0, y: 431, layout: 'two-class' });
     expect(m.ok).toBe(true);
     if (!m.ok) return;
     expect(m.decks.map((d) => d.id)).toEqual(['main', 'upper']);
-    expect(m.decks[1].counts.J).toBe(60);
+    expect(m.decks[1].counts.J).toBe(40);
     expect(m.decks[0].abreast.Y).toBe('3-4-3');
     expect(m.decks[1].abreast.Y).toBe('2-4-2');
   });
 
+  it('v0.27.6 the Emirates A380: First and business upstairs with the bar, economy downstairs, the main-deck crew rest', () => {
+    const p = cabinPresets('a388');
+    expect(p.map((x) => [x.label, x.j + x.w + x.y])).toEqual([['14F/76J/399Y', 489], ['14F/76J/401Y', 491], ['14F/76J/427Y', 517], ['14F/76J/429Y', 519], ['58J/557Y', 615]]);
+    const m = seatMap('a388', p[0]);
+    if (!m.ok) throw new Error('no map');
+    const [main, upper] = m.decks;
+    expect(upper.counts).toMatchObject({ F: 14, J: 76, Y: 0 });
+    expect(upper.abreast).toEqual({ F: '1-2-1', J: '1-2-1' });
+    expect(upper.mons.some((x) => x.kind === 'BAR')).toBe(true);
+    expect(main.counts).toMatchObject({ F: 0, J: 0, Y: 399 });
+    expect(main.rest).toEqual([expect.objectContaining({ who: 'cc', where: 'room' })]);
+    // No crew rest compartment in the 517-seat cabin: the space is economy seats.
+    const n = seatMap('a388', p[2]);
+    expect(n.ok && n.decks[0].rest).toEqual([]);
+    // 615 seats: 58 business and 128 economy upstairs (2-4-2), the main deck full.
+    const two = seatMap('a388', p[4]);
+    expect(two.ok && two.decks[1].counts).toMatchObject({ J: 58, Y: 128 });
+    expect(seatMapSvg(m)).toContain('sm-suite');
+  });
+
   it('crew rest recliners are drawn on top of the cabin; bunks as compartments', () => {
     const m = seatMap('a332', { j: 18, w: 0, y: 268, layout: 'two-class' }, { restSeats: 7, bunks: true });
-    expect(m.ok && m.counts).toEqual({ J: 18, W: 0, Y: 268 });
+    expect(m.ok && m.counts).toEqual({ F: 0, J: 18, W: 0, Y: 268 });
     expect(m.ok && m.decks[0].counts.R).toBe(7);
     expect(m.ok && m.decks[0].rest.map((r) => r.where).sort()).toEqual(['lower', 'room']);
   });
@@ -109,7 +129,7 @@ describe('seat map', () => {
   it('odd cabins still seat exactly (a short last row loses window seats)', () => {
     for (const [id, j, w, y] of [['a320ceo', 0, 0, 175], ['b77w', 42, 0, 361], ['a359', 33, 0, 287], ['b744', 25, 0, 401]] as const) {
       const m = seatMap(id, { j, w, y, layout: j ? 'two-class' : 'all-economy' });
-      expect(m.ok && m.counts).toEqual({ J: j, W: w, Y: y });
+      expect(m.ok && m.counts).toEqual({ F: 0, J: j, W: w, Y: y });
     }
     expect(capPattern([3, 4, 3], 6)).toEqual([2, 2, 2]);
   });
@@ -147,7 +167,7 @@ describe('data completeness', () => {
       expect(t.cruiseKt).toBeGreaterThan(400);
       expect(t.minRunwayM).toBeGreaterThan(1500);
       expect(lopaOf(t.id), 'cabin geometry').toBeDefined();
-      for (const c of ['J', 'W', 'Y'] as const) expect(amenity(t.id, c, '3-3', 30, 'two-class').width).toBeGreaterThan(15);
+      for (const c of ['J', 'W', 'Y'] as const) expect(amenity(t.id, c, '3-3', 30).width).toBeGreaterThan(15);
       const ln = lineNumber(t.id, t.firstYear ?? 2010, 'x');
       expect(ln.n).toBeGreaterThan(0);
     });

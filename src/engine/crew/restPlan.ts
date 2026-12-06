@@ -2,7 +2,7 @@
 // airframe (migrated from the v0.7.2 {bunks, seats}), the deterministic rest plan of a duty (who rests when, where
 // and for how long), the "longest day" an airframe allows and the plain-language rest lines. Pure.
 
-import { ACMI_TYPES } from '../../data/acmiTypes';
+import { ACMI_TYPES, type CabinCrc } from '../../data/acmiTypes';
 import { BAL } from '../core/balance';
 import { cabinMinimum } from '../core/perf';
 import { fmtDuration } from '../core/time';
@@ -61,10 +61,13 @@ const better = (fitted: RestFacility | null, seats: RestFacility | null): RestFa
  * v0.7.4 what the crew can actually rest in: per side the better of the fitted facility (bunks, recliners) and the
  * curtained seats of the current cabin. Every aircraft has rest for both crews (at worst class 3). Pure.
  */
-export function effectiveRest(typeId: string, cabin: { j: number }, fitted: AcRest): AcRest {
+export function effectiveRest(typeId: string, cabin: { j: number; crc?: CabinCrc }, fitted: AcRest): AcRest {
   if (!ACMI_TYPES[typeId]) return fitted;
   const s = seatRest(typeId, cabin);
-  return { fc: better(fitted.fc, s.fc), cc: better(fitted.cc, s.cc) };
+  // v0.27.6 a cabin laid out without the cabin crew compartment (A380 517 / 519 / 615 seats): its space is seats, so
+  // the cabin crew rest in curtained business seats; the pilots keep their room by the cockpit.
+  const cc = cabin.crc === 'none' && fitted.cc?.kind === 'ccrc' ? null : fitted.cc;
+  return { fc: better(fitted.fc, s.fc), cc: better(cc, s.cc) };
 }
 
 /**
@@ -237,14 +240,14 @@ export const restWhere = (k: RestKind): string => (k === 'fcrc' || k === 'ccrc' 
 export const restWords = (k: RestKind): string => (k === 'fcrc' || k === 'ccrc' ? 'bunks' : k === 'ldmcr' ? 'lower-deck bunks' : k === 'jSeats' ? 'business seats' : k === 'ySeats' ? 'economy seats' : 'recliners');
 
 /**
- * 'bunks by the cockpit (class 1, 2 bunks)', 'overhead bunks (class 1, 8 bunks)', 'lower-deck bunks (class 1, 14
+ * 'bunks by the cockpit (class 1, 2 bunks)', 'overhead bunks (class 1, 8 bunks)', 'main-deck bunks (class 1, 14
  * bunks)' (A380), 'lower-deck crew rest module (class 1, 7 bunks)', 'business seats, curtained (class 2, 4 seats)',
  * 'crew rest recliners (class 3, 3 seats)', 'none'. `typeId` only picks the A380's lower-deck words. Pure.
  */
 export function restText(f: RestFacility | null, _side: 'fc' | 'cc', typeId?: string): string {
   if (!f) return 'none';
   const [what, unit] = KIND_TEXT[f.kind];
-  const name = f.kind === 'ccrc' && typeId === 'a388' ? 'lower-deck bunks' : what;
+  const name = f.kind === 'ccrc' && typeId === 'a388' ? 'main-deck bunks' : what;
   return `${name} (class ${f.cls}, ${f.places} ${unit}${f.places === 1 ? '' : 's'})`;
 }
 
