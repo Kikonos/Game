@@ -79,10 +79,11 @@
 .occ-ring-in { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-mono); font-size: 15px; }
 
 /* ---- the panels ---- */
-/* A masonry of panels (columns): a tall panel never leaves a hole beside it. Wide panels sit outside it. */
-.occ-grid { column-width: 340px; column-gap: var(--occ-gap); }
-.occ-grid > .occ-panel { break-inside: avoid; margin-bottom: var(--occ-gap); }
-.occ-grid > .occ-panel:last-child { margin-bottom: 0; }
+/* A masonry of panels (Ops.tsx Masonry: columns of 340px or more, each panel in the shortest): a tall panel never
+   leaves a hole beside it. Wide panels sit outside it. */
+.occ-grid { display: flex; gap: var(--occ-gap); align-items: flex-start; }
+.occ-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--occ-gap); }
+.occ-cell { min-width: 0; }
 .occ-panel { position: relative; min-width: 0; border-radius: var(--r); background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
 .occ-panel.red { border-color: rgba(var(--bad-rgb), 0.45); }
 .occ-panel.red::before, .occ-panel.red::after { border-color: var(--bad); }

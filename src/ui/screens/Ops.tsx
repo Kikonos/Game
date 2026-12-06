@@ -7,7 +7,7 @@ import {
   Ban, CalendarClock, ChevronDown, Clock, Coins, Globe, GraduationCap, Hourglass, MapPin, MonitorDot, Plane, PlaneLanding, PlaneTakeoff,
   ShieldCheck, Siren, Thermometer, TreePalm, TriangleAlert, Users, Warehouse, Wrench,
 } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { Children, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { DAY, fmtDate, fmtDayShort, fmtMonth, fmtTime } from '../../engine/core/time';
 import type { GameState, MaintenanceEvent, Minute, PmLevel, TechCause } from '../../engine/core/types';
 import { PM_LABEL, PM_LEVELS, pmLevel, pmProgress, pmQuote, setPmLevel, setPolicies } from '../../engine/ops';
@@ -134,6 +134,58 @@ export function OpsScreen() {
   );
 }
 
+/** Narrowest column of the panel grid, and the gap (v0274ops.css --occ-gap). */
+const COL_MIN = 340;
+const COL_GAP = 12;
+
+/**
+ * v0.27.4 the panels in as many columns of at least COL_MIN as fit, each next panel in the shortest column (heights
+ * measured). CSS columns did this in Chrome, but iPad Safari stacked every panel under the tall departures board and
+ * left the space beside it empty (the player saw the crew and alerts only after scrolling).
+ */
+function Masonry({ children }: { children: ReactNode }) {
+  const items = Children.toArray(children);
+  const ref = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState(1);
+  const [hs, setHs] = useState<number[]>([]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const read = () => {
+      setCols(Math.max(1, Math.floor((el.clientWidth + COL_GAP) / (COL_MIN + COL_GAP))));
+      const next = items.map((_, i) => Math.round(el.querySelector<HTMLElement>(`[data-cell="${i}"]`)?.offsetHeight ?? 0));
+      setHs((prev) => (prev.length === next.length && prev.every((h, i) => Math.abs(h - next[i]) < 2) ? prev : next));
+    };
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    for (const c of el.querySelectorAll('[data-cell]')) ro.observe(c);
+    read();
+    return () => ro.disconnect();
+  });
+  const n = Math.min(cols, Math.max(1, items.length));
+  const lanes: { i: number; node: ReactNode }[][] = Array.from({ length: n }, () => []);
+  const tall = new Array<number>(n).fill(0);
+  items.forEach((node, i) => {
+    let k = 0;
+    for (let j = 1; j < n; j++) if (tall[j] < tall[k]) k = j;
+    lanes[k].push({ i, node });
+    tall[k] += (hs[i] || 200) + COL_GAP;
+  });
+  return (
+    <div className="occ-grid" ref={ref}>
+      {lanes.map((lane, k) => (
+        <div className="occ-col" key={k}>
+          {lane.map(({ i, node }) => (
+            <div className="occ-cell" data-cell={i} key={i}>
+              {node}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ---------- OCC ----------
 
 function Occ({ g }: { g: GameState }) {
@@ -141,13 +193,13 @@ function Occ({ g }: { g: GameState }) {
     <>
       <Wall g={g} />
       <FleetPanel g={g} />
-      <div className="occ-grid">
+      <Masonry>
         <BoardPanel g={g} />
         <CrewPanel g={g} />
         <AlertPanel g={g} />
         <BasesPanel g={g} />
         <WorldPanel g={g} />
-      </div>
+      </Masonry>
     </>
   );
 }
@@ -394,12 +446,12 @@ function Mcc({ g }: { g: GameState }) {
       <HangarWall g={g} />
       <ChecksPanel g={g} />
       <TimelinePanel g={g} />
-      <div className="occ-grid">
+      <Masonry>
         <ProgrammePanel g={g} />
         <ReliabilityPanel g={g} />
         <SpendPanel g={g} />
         <HubsPanel g={g} />
-      </div>
+      </Masonry>
     </>
   );
 }
