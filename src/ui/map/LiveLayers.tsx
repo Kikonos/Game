@@ -608,7 +608,7 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
 /** An airline leg on the map: icon group, rotating glyph and path. */
 interface CmEl { /** v0.14 half its largest dimension as built (px). */ r: number; el: SVGGElement; glyph: SVGGElement; no: SVGTextElement; /** v0.15.1 (perf) the transforms last written */ tf: string; gtf: string; side: 1 | -1; pref: 1 | -1; sideK: number; sideAps: LiveShared['aps'] | null; at: string; hide: boolean[]; hidden: boolean; path: SVGPathElement | null; gi: (t: number) => [number, number]; cf: CommercialFlight }
 
-export function AircraftLayer({ ctx, g, shared, selected, selectedFlight }: { ctx: MapLayerCtx; g: GameState; shared: LiveShared; selected?: string; selectedFlight?: string }) {
+export function AircraftLayer({ ctx, g, shared, selected, selectedFlight, alerts }: { ctx: MapLayerCtx; g: GameState; shared: LiveShared; selected?: string; selectedFlight?: string; /** v0.27.7 Needs you on the map: a ring and a tag (opsLog.ts aircraftMarks) */ alerts?: Map<string, { tone: 'bad' | 'warn' | 'good'; tag: string; fade: number }> }) {
   const ref = useRef<SVGGElement>(null);
   const ids = Object.keys(g.fleet);
   const idsKey = ids.join(',');
@@ -1258,6 +1258,8 @@ export function AircraftLayer({ ctx, g, shared, selected, selectedFlight }: { ct
               <rect x={-4} y={-8} width={26} height={16} rx={8} />
               <text x={9} y={4} />
             </g>
+            {/* v0.27.7 Needs you where it happens: a ring round the aircraft and a tag above it (green once solved, fading). */}
+            {alerts?.get(id) && <AlertMark a={alerts.get(id)!} />}
             {/* v0.14 always shown: the mark without our registry prefix ('TTL'), under the icon. */}
             <text className="reg">{regMark(ac.reg, g.company.regPrefix)}</text>
             <text className="tag" y={-16}>FERRY</text>
@@ -1268,6 +1270,21 @@ export function AircraftLayer({ ctx, g, shared, selected, selectedFlight }: { ct
           </g>
         );
       })}
+    </g>
+  );
+}
+
+/** v0.27.7 an aircraft's alert: ring (a need) and a tag on a short stem above it, in screen pixels. */
+function AlertMark({ a }: { a: { tone: 'bad' | 'warn' | 'good'; tag: string; fade: number } }) {
+  const w = Math.round(a.tag.length * 6.6 + 18);
+  const y = -44;
+  return (
+    <g className={`ac-alert t-${a.tone}`} opacity={a.fade}>
+      {a.tone !== 'good' && <circle className="halo" r={21} />}
+      {a.tone !== 'good' && <circle className="ring" r={19} />}
+      <line x1={0} y1={a.tone === 'good' ? -14 : -20} x2={0} y2={y + 11} />
+      <rect x={-w / 2} y={y - 11} width={w} height={22} rx={11} />
+      <text x={0} y={y}>{a.tag}</text>
     </g>
   );
 }

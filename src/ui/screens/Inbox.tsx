@@ -3,21 +3,19 @@
 // (money / passengers / lateness) and an Explain button that unfolds the four-line card in place.
 
 import type { RatingFamily } from '../../data/acmiTypes';
-import { Banknote, Briefcase, Building2, CheckCheck, ChevronDown, ChevronRight, ChevronUp, Flag, Globe2, HelpCircle, History, Hourglass, Inbox as InboxIcon, PencilLine, Plane, Route, ShieldAlert, Tag, TimerOff, TrendingUp, Trophy, Users, Wrench, X } from 'lucide-react';
+import { Banknote, Briefcase, Building2, CheckCheck, ChevronDown, ChevronRight, ChevronUp, Flag, Globe2, HelpCircle, Hourglass, Inbox as InboxIcon, PencilLine, Plane, Route, ShieldAlert, Tag, TimerOff, TrendingUp, Trophy, Users, Wrench, X } from 'lucide-react';
 import { HEAD_DEFS } from '../../data/heads';
 import type { HeadId } from '../../engine/core/types';
 import { NamedIcon } from '../components/NamedIcon';
-import { type ComponentType, useEffect, useMemo, useState } from 'react';
-import { fmtDateTime, fmtTime } from '../../engine/core/time';
+import { type ComponentType, useMemo, useState } from 'react';
+import { fmtDateTime } from '../../engine/core/time';
 import type { GameState, Message } from '../../engine/core/types';
 import { hurtBadges, messageBadges, problemAt, problemFor, problems, usdShort } from '../../engine/problems';
 import { markRead } from '../../engine/core/messages';
 import { reopenLatePayment } from '../../engine/ops';
 import { HurtBadges, ProblemCardView } from '../components/ProblemCard';
 import { Empty, Tabs } from '../components/ui';
-import { store, useGame, useStore } from '../store';
-import { openToast } from '../game/Toasts';
-import type { ToastLogEntry } from '../toastLogic';
+import { store, useGame } from '../store';
 import { Dot, ScreenHead, useRenderCount } from './common';
 import { expiryLabel, filterMessages, isOpportunity, isProblemMessage, messageGoLabel, MSG_CATS, offerModal, PROBLEM_RECENT, refTarget, type MsgFilter } from './screenLogic';
 import { ScreenHint } from '../components/ScreenHint';
@@ -196,43 +194,10 @@ function ProblemsNow({ g }: { g: GameState }) {
   );
 }
 
-/**
- * v0.12.1 Recent pop-ups: the toasts of this session, newest first (UI state, not the save), each with its time in UTC
- * and at the home base; a tap opens what it was about, as the toast would have.
- */
-function PopupLog({ g, log }: { g: GameState; log: ToastLogEntry[] }) {
-  if (!log.length) return <Empty icon={<History />} title="No pop-ups yet" />;
-  const home = g.company.homeBase;
-  return (
-    <div className="card sc-list">
-      {log.map((t) => (
-        <div key={t.id} className="sc-msg-wrap">
-          <div className="sc-msg-line">
-            <button className="sc-msg read" onClick={() => openToast(t)} disabled={!t.ref && !t.msgId}>
-              <Dot tone={t.kind === 'achievement' ? 'good' : t.kind} />
-              <span className="grow col gap-4" style={{ minWidth: 0 }}>
-                <b className="sc-clamp">{t.title}</b>
-                <span className="tiny dim sc-popup-time">{fmtDateTime(t.at)} UTC · {fmtTime(t.at, home)} {home}</span>
-                {t.body && <span className="small muted sc-clamp">{t.body}</span>}
-              </span>
-              {(t.ref || t.msgId) && <ChevronRight className="sc-ico-s dim" />}
-            </button>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function InboxScreen() {
   useRenderCount('inbox');
   const g = useGame();
-  const st = useStore();
-  // v0.12.1 the toast stack's clock button opens the pop-up log (nav view 'popups').
-  const [cat, setCat] = useState<MsgFilter>(st.nav.view === 'popups' ? 'popups' : 'all');
-  useEffect(() => {
-    if (st.nav.view === 'popups') setCat('popups');
-  }, [st.nav]);
+  const [cat, setCat] = useState<MsgFilter>('all');
   const [more, setMore] = useState(false);
   const [explain, setExplain] = useState<string | null>(null);
   // v0.24 the message unfolded (one at a time).
@@ -263,7 +228,6 @@ export function InboxScreen() {
     ...(msgs.some((m) => m.topic === 'world') ? [{ id: 'world' as const, label: 'World' }] : []),
     // v0.19 scheduled routes' notes.
     ...(msgs.some((m) => m.topic === 'network') ? [{ id: 'network' as const, label: 'Routes' }] : []),
-    { id: 'popups' as const, label: 'Recent pop-ups' },
   ];
   return (
     <div className="screen sc-inbox">
@@ -276,7 +240,7 @@ export function InboxScreen() {
         <Tabs<MsgFilter> value={cat} onChange={(v) => { setCat(v); setMore(false); }} tabs={cats.map((c) => ({ id: c.id, label: c.label, count: c.id === 'all' ? unread || undefined : counts.get(c.id) }))} />
       </div>
       {cat === 'problems' && <ProblemsNow g={g} />}
-      {cat === 'popups' ? <PopupLog g={g} log={st.toastLog} /> : !list.length ? (
+      {!list.length ? (
         cat === 'problems' && problems(g).length > 0 ? null : <Empty icon={<InboxIcon />} title={cat === 'problems' ? 'No problems' : 'No messages'} />
       ) : (
         <div className="card sc-list">

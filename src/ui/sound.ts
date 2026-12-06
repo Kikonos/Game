@@ -520,6 +520,16 @@ class Sound {
     this.render(id);
   }
 
+  /**
+   * v0.27.7 the sound diet's pick for a batch of events (store.playDiet): one sound, through the merge window, with the
+   * sound on. Which kind may sound, and when, is the diet's call (opsLog.ts), not the old categories'.
+   */
+  play(id: SoundId) {
+    if (!this.unlocked || !this.cfg.on || CAT_OF[id] === 'ui') return;
+    this.pending.push(id);
+    this.timer ??= setTimeout(() => this.flush(), MERGE_MS);
+  }
+
   /** v0.15 the welcome card's low chime, as the card appears (the card is its notification): with the sound and chimes on. */
   welcomeChime() {
     if (!this.unlocked || !this.cfg.on || !this.cfg.cats.chimes) return;

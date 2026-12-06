@@ -22,6 +22,7 @@ import { SCENARIO_BY_ID } from '../../engine/scenario';
 import { ScenarioModal, ScenarioResultModal } from '../modals/ScenarioModals';
 import { Modal, Seg, Toggle } from '../components/ui';
 import { Help } from '../components/Help';
+import { DietRows, OpsLogSheet } from '../shell/OpsLog';
 import { KeyBindings, KeysModal } from './KeyBindings';
 import { DecisionModal } from '../modals/DecisionModal';
 import { CheckModal } from '../modals/CheckModal';
@@ -272,9 +273,8 @@ function SoundSettings() {
       <div className="set-head upper dim">Sound</div>
       <div className="set-row"><div><b>Sound</b> <Help title="Sound">Real cabin chimes: HI-LO for a new offer, HI when something needs you, LO for calm news. The urgent alarm is only for crew. Test sounds, below, plays each one.</Help></div><Toggle on={st.sound} onChange={(v) => store.setSettings({ sound: v })} label="Sound" /></div>
       <div className={`set-row ${off ? 'v9-dim' : ''}`}><div><b>Volume</b></div><input type="range" min={0} max={1} step={0.05} value={st.volume} aria-label="Volume" style={{ width: 200, ['--fill' as string]: `${st.volume * 100}%` }} onChange={(e) => store.setSettings({ volume: Number(e.target.value) })} /></div>
-      <div className={`set-row ${off ? 'v9-dim' : ''}`}><div><b>Alerts</b> <Help title="Alerts">Two and three HI chimes for emergencies. The urgent alarm for a crew shortage and crew out of hours.</Help></div><Toggle on={st.soundCats.alerts} onChange={(v) => cats('alerts', v)} label="Alerts" /></div>
-      <div className={`set-row ${off ? 'v9-dim' : ''}`}><div><b>Chimes</b><div className="tiny dim">Messages, offers, decisions, achievements</div></div><Toggle on={st.soundCats.chimes} onChange={(v) => cats('chimes', v)} label="Chimes" /></div>
-      <div className={`set-row ${off ? 'v9-dim' : ''}`}><div><b>Flight chimes</b><div className="tiny dim">One LO chime at every departure and landing</div></div><Toggle on={st.soundCats.flights} onChange={(v) => cats('flights', v)} label="Flight chimes" /></div>
+      {/* v0.27.7 the sound diet: one sound per kind of event (also from the speaker in the Ops log). */}
+      <div className={`set-row set-col ${off ? 'v9-dim' : ''}`}><div><b>Event sounds</b> <Help title="Event sounds">One sound per kind of event. Tap a sound to try the next one. Needs you always sounds. The rest wait 2 minutes between repeats and stay quiet at 4×.</Help></div><DietRows /></div>
       <div className={`set-row ${off ? 'v9-dim' : ''}`}><div><b>UI clicks</b></div><Toggle on={st.soundCats.ui} onChange={(v) => cats('ui', v)} label="UI clicks" /></div>
       <div className={`set-row ${off ? 'v9-dim' : ''}`}><div><b>Music</b><div className="tiny dim">{TRACKS.length} pieces</div></div><Toggle on={st.music} onChange={(v) => store.setSettings({ music: v })} label="Music" /></div>
       <MusicNowPlaying dim={off || !st.music} />
@@ -344,10 +344,8 @@ function SettingsModal() {
         <div className="set-row"><div><b>Pause for network news</b><div className="tiny dim">A route study done, a route launched</div></div><Toggle on={st.autoPause.network} onChange={(v) => store.setSettings({ autoPause: { ...st.autoPause, network: v } })} /></div>
         <div className="set-row"><div><b>Pause when a contract starts</b></div><Toggle on={st.autoPause.contractStart} onChange={(v) => store.setSettings({ autoPause: { ...st.autoPause, contractStart: v } })} /></div>
         <div className="set-row"><div><b>Pause at month end</b></div><Toggle on={st.autoPause.monthEnd} onChange={(v) => store.setSettings({ autoPause: { ...st.autoPause, monthEnd: v } })} /></div>
-        <div className="set-row"><div><b>Pop-up notifications</b></div><Toggle on={st.toasts} onChange={(v) => store.setSettings({ toasts: v })} /></div>
         <SoundSettings />
         <div className="set-head upper dim">Display</div>
-        <div className="set-row"><div><b>Appearance</b> <Help title="Appearance">On an iPhone or iPad home-screen app, the status bar (clock, battery) changes to match the next time you open the app.</Help><div className="tiny dim">{st.theme === 'system' ? `Follows your device (now ${s.theme})` : st.theme === 'light' ? 'Light, for daylight' : 'Dark, the original look'}</div></div><Seg value={st.theme} onChange={(v) => store.setSettings({ theme: v })} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }]} /></div>
         <div className="set-row"><div><b>Map animations</b><div className="tiny dim">Flying aircraft on maps</div></div><Toggle on={st.mapAnimations} onChange={(v) => store.setSettings({ mapAnimations: v })} /></div>
         {/* v0.15 the Map's 3D globe: Off hides its button (and puts the flat map back). */}
         <div className="set-row"><div><b>3D globe</b><div className="tiny dim">Button on the Map</div></div><Toggle on={st.globe} onChange={(v) => store.setSettings(v ? { globe: true } : { globe: false, globeView: false })} /></div>
@@ -392,6 +390,8 @@ export function GlobalModals() {
   if (!m) return null;
   switch (m.kind) {
     case 'menu': return <MenuModal />;
+    // v0.27.7 the phone's Ops log, full screen.
+    case 'opsLog': return s.game ? <OpsLogSheet /> : null;
     case 'bugReports': return <BugReportsModal />;
     case 'scenario': return s.game ? <ScenarioModal /> : null;
     case 'saves': return <SavesModal mode={m.mode} />;

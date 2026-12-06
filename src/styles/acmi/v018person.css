@@ -22,21 +22,6 @@
   --ps-line-soft: rgba(var(--line-rgb), 0.16);
   --ps-today: var(--accent);
 }
-:root[data-theme='light'] .ps-modal {
-  --ps-trip: #5c66d3;
-  --ps-trip-2: #6871da;
-  --ps-off: #2e8b3a;
-  --ps-away: #1f8f80;
-  --ps-hotel: #c77a12;
-  --ps-res: #64748b;
-  --ps-leave: #7c5cd6;
-  --ps-sick: #c94a45;
-  --ps-train: #2f74c8;
-  --ps-join: #6b7088;
-  --ps-tile: rgba(15, 23, 42, 0.018);
-  --ps-line: rgba(15, 23, 42, 0.2);
-  --ps-line-soft: rgba(15, 23, 42, 0.1);
-}
 
 @media (min-width: 700px) and (min-height: 500px) { .ps-modal.modal.xwide { width: min(1120px, 100%); } }
 .ps-modal .modal-head { align-items: center; }

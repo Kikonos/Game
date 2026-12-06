@@ -1,7 +1,6 @@
 /* v0.15 the 3D globe (loaded with the globe's chunk). The space behind the Earth follows the theme: a deep night blue
    on dark, a pale sky on light. Labels are HTML over the canvas, in the flat map's label style. */
 .globe-view { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse 75% 85% at 50% 48%, #0d1a33 0%, #070d1c 55%, #04070f 100%); }
-:root[data-theme='light'] .globe-view { background: radial-gradient(ellipse 75% 85% at 50% 48%, #f4f7fb 0%, #e6ecf4 60%, #d8e0eb 100%); }
 .globe-stage { position: absolute; inset: 0; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .globe-stage:active { cursor: grabbing; }
 .globe-canvas { display: block; width: 100%; height: 100%; }

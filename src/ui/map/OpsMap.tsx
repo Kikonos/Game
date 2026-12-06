@@ -23,7 +23,8 @@ import { DAY, fmtTime } from '../../engine/core/time';
 import type { GameState, Ref } from '../../engine/core/types';
 import { slipsOfAircraft } from '../../engine/crew';
 import { commercialFlightsBetween, FLIGHT_TYPE_HINT, FLIGHT_TYPE_LABEL, worldEventPins, worldZones } from '../../engine/ops';
-import { store, useClock, useGame, useTheme } from '../store';
+import { store, useClock, useGame, useStore, useTheme } from '../store';
+import { aircraftMarks } from '../opsLog';
 import { COMPACT_SHORT, useTouch } from '../useMedia';
 import { AircraftLayer, ArcsLayer, CommercialLayer, DiversionLayer, divMarks, HIT_R, type LiveShared, NightLayer, newShared, PathsLayer, PinsLayer, pinOffset, SlipArcsLayer, SlipMarksLayer, WeatherLayer, WX_OFF } from './LiveLayers';
 import { SpotterPanel } from './Spotter';
@@ -66,7 +67,7 @@ const FULL_CHIPS = 5;
  * departure, on the ground, leased out or delivering). Was: a fixed row whose last chips ran under the controls and
  * could not be reached.
  */
-function FleetStrip({ g, sel, panelOpen }: { g: GameState; sel?: Ref; panelOpen: boolean }) {
+function FleetStrip({ g, sel, panelOpen, marks }: { g: GameState; sel?: Ref; panelOpen: boolean; marks: ReturnType<typeof aircraftMarks> }) {
   const list = Object.values(g.fleet);
   const row = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ over: false, left: false, hidden: 0 });
@@ -131,8 +132,12 @@ function FleetStrip({ g, sel, panelOpen }: { g: GameState; sel?: Ref; panelOpen:
           {list.map((ac) => {
             const ci = chipInfo(g, ac, g.now, short.get(ac.id));
             const on = sel?.kind === 'aircraft' && sel.id === ac.id;
+            // v0.27.7 Needs you on its card: a glow and a short badge (CREW, HOURS, AOG).
+            const mk = marks.get(ac.id);
+            const alert = mk && mk.tone !== 'good' ? mk : null;
             return (
-              <button key={ac.id} data-ac={ac.id} role="listitem" className={`ops-chip ${on ? 'on' : ''}`} title={`${ac.reg} · ${ci.line}`} onClick={() => store.select(on ? undefined : { kind: 'aircraft', id: ac.id })}>
+              <button key={ac.id} data-ac={ac.id} role="listitem" className={`ops-chip ${on ? 'on' : ''} ${alert ? `alert t-${alert.tone}` : ''}`} title={`${ac.reg} · ${alert ? `${alert.tag} · ` : ''}${ci.line}`} onClick={() => store.select(on ? undefined : { kind: 'aircraft', id: ac.id })}>
+                {alert?.badge && <span className="ops-chip-badge" aria-hidden>{alert.badge}</span>}
                 <span className={`op-dot ${ci.tone}`} aria-hidden />
                 <span className="ops-chip-t">
                   <b className="mono">{ac.reg}</b>
@@ -320,6 +325,10 @@ export function OpsMap() {
   const touch = useTouch();
   const g = useGame();
   const theme = useTheme();
+  // v0.27.7 Needs you on the map and the cards (and problems just solved, a green tag that fades).
+  const st = useStore();
+  const tagStep = Math.floor(g.now / 10);
+  const acMarks = useMemo(() => aircraftMarks(st.needs, st.solved, g.now), [st.needs, st.solved, tagStep]); // eslint-disable-line react-hooks/exhaustive-deps
   const sel = store.nav.sel;
   // v0.12 spotter mode (a view only: never touches the game or its clock).
   const [spot, setSpot] = useState<Spot | null>(null);
@@ -624,7 +633,7 @@ export function OpsMap() {
             <DiversionLayer marks={divs} proj={ctx.proj} unit={ctx.unit} />
             <WeatherLayer marks={wx} proj={ctx.proj} unit={ctx.unit} />
             <CommercialLayer shared={shared} />
-            <AircraftLayer ctx={ctx} g={g} shared={shared} selected={selAc ?? (spot?.id || undefined)} selectedFlight={selCm} />
+            <AircraftLayer ctx={ctx} g={g} shared={shared} selected={selAc ?? (spot?.id || undefined)} selectedFlight={selCm} alerts={acMarks} />
             {/* v0.25 r2 our scheduled routes' faint dashes above the aircraft: a block parked at the route's end no longer hides them. */}
             {routeLines.length > 0 && <RouteLinesLayer lines={routeLines} proj={ctx.proj} selected={routeCard ?? undefined} />}
           </>
@@ -633,7 +642,7 @@ export function OpsMap() {
       )}
       <GlobeNote show={globe.failed} />
       <UpNext g={g} />
-      <FleetStrip g={g} sel={sel} panelOpen={panelOpen} />
+      <FleetStrip g={g} sel={sel} panelOpen={panelOpen} marks={acMarks} />
       {spot && <SpotWatch id={spot.id} onMove={nextSpot} />}
       {spot ? <SpotterPanel g={g} id={spot.id} onNext={nextSpot} onClose={() => setSpot(null)} canNext={spotList(g).length > 1} /> : !sel && routeCard ? <RouteCard g={g} routeIds={routeCard} onClose={() => setRouteCard(null)} /> : <MapPanel g={g} sel={sel} />}
       {!spot && <button className="btn btn-icon ops-spot-btn" onClick={startSpot} aria-label="Spotter: watch the planes" title="Spotter: watch the planes"><Binoculars /></button>}

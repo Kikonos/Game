@@ -126,7 +126,7 @@ const colourOf = (s: string, dflt: RGBA = [1, 1, 1, 1]): RGBA => {
 };
 
 function readInk(theme: Theme): GlobeInk {
-  const dark = theme !== 'light';
+  const dark = theme === 'dark';
   const nightRgb = parseColour(cssVar('--map-night-rgb'), [0.01, 0.02, 0.06, 1]);
   const nightA = Number.parseFloat(cssVar('--map-night-a'));
   const coast = colourOf('var(--map-coast)', [0.47, 0.63, 0.9, 0.28]);
@@ -488,7 +488,7 @@ export default function Globe(props: GlobeProps) {
         inked = p.theme;
         ink = readInk(p.theme);
         inkEarth(earth.material, ink);
-        inkAtmosphere(atmo.material, ink, p.theme !== 'light');
+        inkAtmosphere(atmo.material, ink, p.theme === 'dark');
         aps.material.uniforms.uRing.value.set(...ink.halo);
         // Airline greys and route colours are theme tokens too. v0.19 (perf) read once per theme (was per frame and
         // per aircraft: each read forced a style pass after the frame's label writes).

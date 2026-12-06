@@ -22,7 +22,7 @@ import { NetworkScreen } from '../screens/Network';
 import { OpsScreen } from '../screens/Ops';
 import { ScheduleScreen } from '../screens/Schedule';
 import { refTarget } from '../screens/screenLogic';
-import { OpsStrip } from './OpsStrip';
+import { OpsBoard, OpsLogColumn } from './OpsLog';
 import { ScenarioChip } from '../modals/ScenarioModals';
 import { profitPerDay } from './cashRate';
 import { shortFlights } from '../../engine/crew';
@@ -210,14 +210,17 @@ function Alerts() {
 
 function TopBar({ compact }: { compact: boolean }) {
   const s = useStore();
-  const badgeKey = s.blocked ? 'decision' : s.paused ? s.pauseReason ?? '' : '';
   return (
     <header className="topbar">
       <CompanyPill />
       <div className="tb-sep" />
       <Clock />
       <SpeedControl />
-      <OpsStrip badge={<PauseBadge />} badgeKey={badgeKey} compact={compact} />
+      {/* v0.27.7 the pause badge, then the departure board: the newest event (no pop-ups). */}
+      <div className="tb-strip">
+        <PauseBadge />
+        <OpsBoard compact={compact} />
+      </div>
       <div className="tb-right">
         {/* v0.12 a scenario's stars so far and its days left (a tap: the goals). */}
         {s.game?.scen && <ScenarioChip g={s.game} />}
@@ -306,7 +309,7 @@ export function Shell() {
 
   const tab = s.nav.tab;
   return (
-    <div className={`shell acmi ${tier === 'compact' ? 'compact-acmi' : 'medium'}`}>
+    <div className={`shell acmi ${tier === 'compact' ? 'compact-acmi' : 'medium'} ${s.settings.opsLogOpen && tier !== 'compact' ? 'log-open' : ''}`}>
       <TopBar compact={tier === 'compact'} />
       <Rail />
       <main className={`main ${tab === 'map' ? 'no-scroll' : ''}`}>
@@ -326,6 +329,10 @@ export function Shell() {
         {tab === 'inbox' && <InboxScreen />}
         </ErrorBoundary>
       </main>
+      {/* v0.27.7 the Ops log: folded to a strip of dots on the right edge, or open as its own column. */}
+      <ErrorBoundary scope="screen" resetKey="oplog">
+        <OpsLogColumn compact={tier === 'compact'} />
+      </ErrorBoundary>
       <ErrorBoundary scope="modal" resetKey={s.modal}>
         <GameModals />
         <GlobalModals />

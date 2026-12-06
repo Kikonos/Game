@@ -16,6 +16,22 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.27.7',
+    name: 'The Ops log, no more pop-ups',
+    features: [
+      'No more pop-ups in the corner. Every event now goes to the Ops log, a strip on the right. Tap it to open it as its own column.',
+      'A flip board in the top bar shows the latest event. Tap it to open the log.',
+      'Needs you: crew short, aircraft on the ground and open decisions sit at the top of the log with a Fix button. They cross out once solved.',
+      'The map rings the aircraft that needs you and shows a short tag. Its card in the fleet strip glows.',
+      'A day line closes each day: legs, on time and cash.',
+      'Event sounds: pick a sound per kind, or none. Urgent things always sound. The rest wait at least 2 minutes between sounds and stay quiet at top speed.',
+      'iPhone: the strip stays on the right. The log opens full screen.',
+    ],
+    improvements: [
+      'Dark mode only. Light mode is gone.',
+    ],
+  },
+  {
     version: 'v0.27.6',
     name: 'A380 First class, real ranges, no VIP cabins',
     features: [

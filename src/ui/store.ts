@@ -7,7 +7,8 @@ import { startTransition, useEffect, useState, useSyncExternalStore } from 'reac
 import { clearPause, takePause, type PauseReason } from '../engine/core/pause';
 import { addItem, CREW_REASONS, holdFromSave, holdToSave, pauseKeys, pendingItems, subjectsOf, topReason, type Hold } from './autoResume';
 import { pausingRuleKeys } from '../engine/ops/heads';
-import { CLOCK_STEP, type GameSpeed, minutesPerMs, monthKey } from '../engine/core/time';
+import { CLOCK_STEP, dayStart, type GameSpeed, minutesPerMs, monthKey, SPEEDS } from '../engine/core/time';
+import { safe } from './map/safe';
 import type { CabinLayout, RatingFamily } from '../data/acmiTypes';
 import type { ActionResult, ApprovalId, Archetype, CrewFix, GameState, Message, PaintKind, ProblemRef, Ref, RestRefitId, Role } from '../engine/core/types';
 import { HINTS, type TermId } from '../data/glossary';
@@ -40,7 +41,8 @@ import { type Ambience, sound, type SoundEvent } from './sound';
 import { activeTheme, applyTheme, type Theme, type ThemePref } from './theme';
 import { deviceNow, type DevicePref, onDeviceChange, setDevicePrefs, type UiSizePref } from './device';
 import { cue, takeCueEvents, takeCues, type CueEvent } from '../engine/core/cues';
-import { logToast, pushStack, resumeAfterPause, resumeMs, stickyCue, toastMs, toastsFreeze, TOAST_MS as TOAST_TONE_MS, type ToastLogEntry } from './toastLogic';
+import { pushStack, resumeAfterPause, resumeMs, toastMs, toastsFreeze, TOAST_MS as TOAST_TONE_MS } from './toastLogic';
+import { addToLog, catOfCue, catOfMessage, dayLine, dietFrom, dietPick, keyOf, needsYou, solvedWord, soundKindOf, TAG_MIN, toneOfCue, trophyCue, type LogCat, type LogEntry, type LogTone, type Need, type Solved, type SoundDiet, type SoundKind } from './opsLog';
 import type { HeadId } from '../engine/core/types';
 import { devAchievement, devCrewHours, devJumbo, devPeak, devPosition, devRestAtDeparture, devRoster, devSlipOffer, devUnlockHead } from '../engine/dev';
 import type { OohLimit, Pace } from '../engine/core/types';
@@ -112,6 +114,10 @@ export interface Settings {
   globeSpin: boolean;
   /** v0.24.1 Settings › Key bindings: the key of every shortcut on this device (keymap.ts). */
   keys: KeyMap;
+  /** v0.27.7 the sound diet: one sound per kind of event (opsLog.ts). */
+  diet: SoundDiet;
+  /** v0.27.7 the Ops log open on the right (its own column) or folded to its strip. */
+  opsLogOpen: boolean;
 }
 
 export interface ScenarioBest { stars: number; value: number; at: number }
@@ -135,7 +141,7 @@ const DEFAULT_SETTINGS: Settings = {
   screenHintsSeen: [],
   screenHintsFolded: [],
   whatsNewCatchUp: '',
-  theme: 'system',
+  theme: 'dark',
   pace: 'normal',
   device: 'auto',
   uiSize: 'auto',
@@ -144,6 +150,8 @@ const DEFAULT_SETTINGS: Settings = {
   globeView: false,
   globeSpin: false,
   keys: { ...DEFAULT_KEYS },
+  diet: dietFrom(undefined),
+  opsLogOpen: false,
 };
 
 export interface Nav {
@@ -254,7 +262,9 @@ export type ModalSpec =
   /** v0.26 the route edit sheet: every change to a live route, its forecast and one confirm. */
   | { kind: 'routeEdit'; routeId: string; back?: ModalSpec }
   /** v0.24.1 Settings › Key bindings on its own (the '?' key). */
-  | { kind: 'keys' };
+  | { kind: 'keys' }
+  /** v0.27.7 the Ops log full screen (a phone). */
+  | { kind: 'opsLog' };
 
 export interface Toast {
   id: number;
@@ -271,7 +281,7 @@ export interface Toast {
 }
 
 /** v0.12.1 what a toast may carry besides its words. */
-export interface ToastExtra { sticky?: boolean; ref?: Ref; msgId?: string }
+export interface ToastExtra { sticky?: boolean; ref?: Ref; msgId?: string; /** v0.27.7 the Ops log's filter and live problem */ cat?: LogCat; key?: string; tone?: LogTone }
 
 const SETTINGS_KEY = 'contrail-acmi:settings';
 /** v0.9.1 how long a toast stays; v0.12.1 by tone (toastLogic.ts: news 8 s, warnings 15 s, alarms until closed). */
@@ -319,7 +329,8 @@ export function settingsFrom(s: Partial<Settings>): Settings {
   // v0.12 settings saved before folded hints: none folded yet.
   out.screenHintsFolded ??= [];
   // v0.11 settings saved before themes: the dark look they have played with.
-  if (s.theme !== 'light' && s.theme !== 'dark' && s.theme !== 'system') out.theme = 'dark';
+  // v0.27.7 dark only: a stored Light or System choice shows dark.
+  out.theme = 'dark';
   // v0.11 settings saved before Pace: Normal.
   if (s.pace !== 'calm' && s.pace !== 'normal' && s.pace !== 'busy') out.pace = 'normal';
   // v0.12 settings saved before devices: detect the device, size from the screen.
@@ -335,17 +346,10 @@ export function settingsFrom(s: Partial<Settings>): Settings {
   if (typeof out.globeSpin !== 'boolean') out.globeSpin = DEFAULT_SETTINGS.globeSpin;
   // v0.24.1 settings saved before key bindings: the defaults (and any stored map checked: every action, no key twice).
   out.keys = keymapFrom(s.keys);
+  // v0.27.7 settings saved before the Ops log: the default sound diet, the log folded.
+  out.diet = dietFrom(s.diet);
+  if (typeof out.opsLogOpen !== 'boolean') out.opsLogOpen = false;
   return out;
-}
-
-/** Saved games in this browser (a player from before themes, even with no settings stored). */
-function hasSaves(): boolean {
-  try {
-    for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)?.startsWith('contrail-acmi:save:')) return true;
-  } catch {
-    // storage unavailable
-  }
-  return false;
 }
 
 function loadSettings(): Settings {
@@ -355,7 +359,7 @@ function loadSettings(): Settings {
   } catch {
     // storage unavailable
   }
-  return { ...DEFAULT_SETTINGS, autoPause: { ...DEFAULT_SETTINGS.autoPause }, soundCats: { ...DEFAULT_SETTINGS.soundCats }, theme: hasSaves() ? 'dark' : DEFAULT_SETTINGS.theme };
+  return { ...DEFAULT_SETTINGS, autoPause: { ...DEFAULT_SETTINGS.autoPause }, soundCats: { ...DEFAULT_SETTINGS.soundCats }, diet: dietFrom(undefined), theme: 'dark' };
 }
 
 class GameStore {
@@ -382,9 +386,22 @@ class GameStore {
    */
   private gestureAt = 0;
   private gestureEmit = false;
+  /** v0.27.7 pop-ups only outside a game (the title screen); in a game everything goes to the Ops log. */
   toasts: Toast[] = [];
-  /** v0.12.1 the last pop-ups, newest first (Inbox › Recent pop-ups); UI state only, never saved. */
-  toastLog: ToastLogEntry[] = [];
+  /** v0.27.7 the Ops log: every event, newest first (UI state only, never saved). */
+  log: LogEntry[] = [];
+  /** The newest log line the player has seen (the strip's unread count). */
+  logSeen = 0;
+  /** v0.27.7 what needs the player right now (live), and problems solved a moment ago (their map tags). */
+  needs: Need[] = [];
+  solved: Solved[] = [];
+  private needsAt = -1;
+  private needsDirty = true;
+  /** The day being counted for its day line (the cash at its start when the session saw that start). */
+  private dayMark: { day: number; cash: number; whole: boolean } | null = null;
+  /** Wall-clock time each sound kind last played (the 2-minute gap). */
+  private dietLast: Partial<Record<SoundKind, number>> = {};
+  private logId = 0;
   /** v0.12.1 running timers: when each toast goes, or how long it has left while held. */
   private toastTimers = new Map<number, { timer?: ReturnType<typeof setTimeout>; due: number; left: number }>();
   /** v0.24 the toasts' clocks are stopped while the game is paused (they stay on screen; resumed, they carry on). */
@@ -435,6 +452,7 @@ class GameStore {
     this.gestureEmit = false;
     // v0.9 §S.1: the engine's sound cues since the last look (advance, actions, dev scenes) go to the sound set.
     this.drainCues();
+    this.refreshNeeds();
     // v0.15 whatever path answered it (the card, the Inbox, Crew Control, operations), the hold sees it here.
     this.reviewHold();
     this.syncToastClock();
@@ -461,59 +479,115 @@ class GameStore {
   }
 
   /**
-   * v0.9.1 (§S.6) every chime says what it is for: a cue that will sound shows its note as a toast (the Inbox holds the
-   * message too when it came with one) and only then plays; a cue the settings silence follows the quiet toast rules.
-   * A counter-offer reply opens its pop-up and a delivery its celebration card either way.
+   * v0.9.1 (§S.6) every chime says what it is for. v0.27.7 no pop-ups: every cue goes to the Ops log (the top bar's
+   * board shows the newest) and the whole batch makes at most one sound, by the sound diet (opsLog.ts dietPick).
+   * A counter-offer reply, a delivery, network news and a phone call still open their own cards.
    */
   private drainCues(): number {
     let shown = 0;
+    const kinds: SoundKind[] = [];
     for (const e of takeCueEvents()) {
+      const body = e.body ? (e.body.length > 160 ? e.body.slice(0, 157) + '…' : e.body) : undefined;
+      const logIt = () => {
+        if (e.msgId) this.cueToasted.add(e.msgId);
+        this.logEvent({ tone: toneOfCue(e), cat: catOfCue(e.cue), trophy: trophyCue(e.cue), title: e.title, body, ref: e.ref, msgId: e.msgId, key: keyOf(e.cue, e.ref) });
+        shown++;
+      };
       if (e.cue === 'counterReply' && (e.ref?.kind === 'offer' || e.ref?.kind === 'contract')) {
         this.queuePop({ kind: 'counterReply', ...(e.ref.kind === 'offer' ? { offerId: e.ref.id } : { contractId: e.ref.id }), title: e.title, body: e.body ?? '' }, true);
       }
-      // v0.12 the welcome card: once per handover, never for the fleet a new game starts with (deliveryCardFor). Its
-      // chime rings when the card opens (flushLadder), not while another dialog (a phone call) still has the screen.
-      // v0.23.1 network news: its pop-up is the note (and the chime rings as it opens); the clock stops by the engine's
-      // 'network' pause (Settings). A cue about no route we have falls through to the usual toast.
+      // v0.23.1 network news: its pop-up is the note; the clock stops by the engine's 'network' pause (Settings).
       if ((e.cue === 'routeStudy' || e.cue === 'routeLaunched') && e.ref?.kind === 'route' && this.game?.network?.routes[e.ref.id]) {
         this.queuePop({ kind: 'routeNews', routeId: e.ref.id, what: e.cue === 'routeStudy' ? 'study' : 'launched', title: e.title, body: e.body ?? '' }, true);
-        // v0.27.1 (the player: "when a market study is complete, pause the game and pop up") the clock stops as the
-        // pop-up comes, not a few frames later when the engine's split midnight hands its request over.
+        // v0.27.1 the clock stops as the pop-up comes, not a few frames later.
         if (this.settings.autoPause.network) this.autoPause('network');
-        if (e.msgId) this.cueToasted.add(e.msgId);
-        if (sound.audible(e.cue)) sound.event(e.cue);
-        shown++;
+        logIt();
+        kinds.push(soundKindOf(e.cue));
         continue;
       }
+      // v0.12 the welcome card: once per handover (its chime rings when the card opens, flushLadder).
       if (e.cue === 'delivered') {
         const id = this.game ? deliveryCardFor(this.game, e, this.welcomed) : null;
         if (id) {
           this.welcomed.add(id);
           this.queuePop({ kind: 'delivered', aircraftId: id }, true);
-          if (e.msgId) this.cueToasted.add(e.msgId);
+          logIt();
           continue;
         }
-        // No card (no aircraft named, or already welcomed): the usual toast, then the chime.
       }
-      // v0.10.2 a phone call: the clock stops whatever the auto-pause settings say; its pop-up is the note and rings
-      // while it shows (CallModal) when its turn in the queue comes. Closed unanswered, the Inbox line rings it again.
+      // v0.10.2 a phone call: the clock stops whatever the auto-pause settings say; its pop-up rings (CallModal).
       if (e.cue === 'offerCall' && e.ref?.kind === 'offer') {
-        if (e.msgId) this.cueToasted.add(e.msgId);
         this.queuePop({ kind: 'offerCall', offerId: e.ref.id }, true);
-        // v0.15 held until the call is answered (accepted or declined); with the clock already stopped, it joins that hold.
         this.autoPause('urgentOffer', [e.ref.id]);
+        logIt();
         continue;
       }
-      if (!sound.audible(e.cue)) continue;
-      if (e.msgId) this.cueToasted.add(e.msgId);
-      // Its own pop-up (a counter reply) is the note; anything else shows a toast.
-      const pop = e.cue === 'counterReply' && (e.ref?.kind === 'offer' || e.ref?.kind === 'contract');
-      if (!pop) this.pushToast(cueToastKind(e), e.title, e.body ? (e.body.length > 140 ? e.body.slice(0, 137) + '…' : e.body) : undefined, { sticky: stickyCue(e.cue), ref: e.ref, msgId: e.msgId });
-      sound.event(e.cue);
-      shown++;
+      logIt();
+      kinds.push(soundKindOf(e.cue));
     }
+    this.playDiet(kinds);
     if (this.ladderQueue.length && !this.modal) this.flushLadder();
     return shown;
+  }
+
+  /** v0.27.7 the one sound a batch of events makes (the sound diet: urgent always, the rest by its rules). */
+  private playDiet(kinds: SoundKind[]) {
+    if (!kinds.length) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : 0;
+    const pick = dietPick(kinds, this.settings.diet, this.dietLast, now, this.speed === SPEEDS[SPEEDS.length - 1] && !this.paused);
+    if (!pick) return;
+    this.dietLast[pick.kind] = now;
+    sound.play(pick.id);
+  }
+
+  /** v0.27.7 a line in the Ops log (the board flips to it). */
+  private logEvent(e: Omit<LogEntry, 'id' | 'at' | 'n'>) {
+    if (!e.title?.trim()) return;
+    this.log = addToLog(this.log, { ...e, id: ++this.logId, at: this.game?.now ?? 0, n: 1 });
+    if (e.key) this.needsDirty = true;
+    // The log open on the right is being read: nothing in it is unread.
+    if (this.settings.opsLogOpen && this.log[0]) this.logSeen = this.log[0].id;
+  }
+
+  /**
+   * v0.27.7 what needs the player now (every 5 game minutes, and after anything that may change it). A problem that
+   * leaves the list was solved: its log lines cross out and its aircraft gets a green tag for a while. Each new day
+   * adds the day line (legs, on time, cash) for the one before.
+   */
+  private refreshNeeds() {
+    const g = this.game;
+    if (!g) return;
+    const day = dayStart(g.now);
+    if (this.dayMark && day > this.dayMark.day) {
+      const prev = this.dayMark;
+      const line = dayLine(g, day - DAY, prev.whole && day - prev.day === DAY ? g.company.cash - prev.cash : undefined);
+      this.log = addToLog(this.log, { id: ++this.logId, tone: 'dim', cat: 'other', title: '', at: day, n: 1, day: line });
+      this.dayMark = { day, cash: g.company.cash, whole: true };
+    } else if (!this.dayMark) this.dayMark = { day, cash: g.company.cash, whole: g.now === day };
+    if (!this.needsDirty && this.needsAt >= 0 && Math.abs(g.now - this.needsAt) < 5) return;
+    this.needsDirty = false;
+    this.needsAt = g.now;
+    const fresh = safe(() => needsYou(g), this.needs);
+    const keys = new Set(fresh.map((n) => n.key));
+    for (const n of this.needs) {
+      if (keys.has(n.key)) continue;
+      this.solved = [{ key: n.key, word: solvedWord(g, n.key), aircraftId: n.aircraftId, at: g.now }, ...this.solved.filter((x) => x.key !== n.key && g.now - x.at <= TAG_MIN)].slice(0, 40);
+    }
+    this.needs = fresh;
+  }
+
+  /** v0.27.7 opens or folds the Ops log (its own column on the right; the strip when folded). */
+  setLogOpen(open: boolean) {
+    if (open && this.log[0]) this.logSeen = this.log[0].id;
+    this.setSettings({ opsLogOpen: open });
+  }
+
+  /** v0.27.7 the log has been looked at (the phone's full-screen log). */
+  markLogSeen() {
+    if (this.log[0] && this.logSeen !== this.log[0].id) {
+      this.logSeen = this.log[0].id;
+      this.emit();
+    }
   }
 
   /** v0.9.1 a pop-up waits its turn behind an open dialog (`first`: ahead of the cards already waiting). */
@@ -589,6 +663,17 @@ class GameStore {
     this.decisionDeferred = null;
     this.lastMsgId = this.game?.messages[0]?.id ?? null;
     takeCues(); // what loading and the first settle raised is old news
+    // v0.27.7 a fresh Ops log for this game (the problems already open show as Needs you).
+    this.log = [];
+    this.logSeen = 0;
+    this.needs = [];
+    this.solved = [];
+    this.needsAt = -1;
+    this.needsDirty = true;
+    this.dayMark = null;
+    for (const t of this.toasts) this.clearToastTimer(t.id);
+    this.toasts = [];
+    if (this.game) this.needs = safe(() => needsYou(this.game!), []);
     this.ladderQueue = [];
     this.ladderSeen = new Set();
     this.hintShown = new Set();
@@ -939,37 +1024,34 @@ class GameStore {
     if (p) this.autoPause(p);
   }
 
-  /** Quiet toasts for important new messages only. Returns whether anything new arrived. */
+  /** v0.27.7 new messages go to the Ops log (silently: only cues sound). Returns whether anything new arrived. */
   private surfaceMessages(): boolean {
     this.drainCues();
     const fresh = this.takeFresh();
     for (const m of fresh) {
-      // v0.9.1 its cue already showed it (and chimed).
-      if (this.cueToasted.delete(m.id)) {
-        this.queueHint(m);
-        if (m.topic === 'ladder') this.queueLadder(m.id);
-        else this.queueHead(m);
-        continue;
-      }
+      // v0.9.1 its cue already logged it (and made its sound).
+      const cued = this.cueToasted.delete(m.id);
       // v0.7.1: the first warning of each kind of problem gets its one-time hint (never over another dialog).
       this.queueHint(m);
-      // v0.7: ladder steps get the celebration card instead of a toast; market offers a quiet info toast (alerts on).
       if (m.topic === 'ladder') this.queueLadder(m.id);
-      else if (this.queueHead(m)) continue;
-      else if (m.topic === 'crewRed' || m.topic === 'crewHours') {
-        // v0.7.1 the red crew stage (v0.9: shortage or out of hours; the urgent alarm comes from its cue): the banner as the toast title.
-        if (this.settings.toasts && !this.modal) this.toast('bad', crewRedTitle(m), m.body.length > 140 ? m.body.slice(0, 137) + '…' : m.body, { sticky: true, ref: m.ref, msgId: m.id });
-      } else if (!this.settings.toasts || this.modal) continue; // news waits in the Inbox while a dialog is open
-      else if (m.topic === 'achievement') {
-        // v0.9 §14.1 a calm trophy toast; an achievement that earns a head is followed by the head's card instead.
-        if (!fresh.some((x) => x.topic === 'head' && HEAD_EARNED.test(x.title))) this.toast('achievement', m.title.replace(/^Achievement: /, ''), m.body);
-      } else if (m.topic === 'head') continue; // a head's quiet note waits in the Inbox
-      else if (m.topic === 'market') {
-        if (this.settings.marketAlerts) this.toast('info', m.title.replace(/^Market: /, ''), marketToastBody(m));
-      } else if (m.tone === 'bad' || m.cat === 'goal') this.toast(m.tone === 'bad' ? 'bad' : 'good', m.title, m.body.length > 140 ? m.body.slice(0, 137) + '…' : m.body, { ref: m.ref, msgId: m.id });
+      else this.queueHead(m);
+      if (!cued) this.logMessage(m);
     }
     this.flushLadder();
+    this.refreshNeeds();
     return fresh.length > 0;
+  }
+
+  /** v0.27.7 an Inbox message as a log line (hidden market alerts stay out). */
+  private logMessage(m: Message) {
+    if (!this.shows(m)) return;
+    const red = m.topic === 'crewRed' || m.topic === 'crewHours';
+    const title = red ? crewRedTitle(m) : m.topic === 'market' ? m.title.replace(/^Market: /, 'Market: ') : m.title;
+    const body = m.topic === 'market' ? marketToastBody(m) : m.body.length > 160 ? m.body.slice(0, 157) + '…' : m.body;
+    this.logEvent({
+      tone: red ? 'bad' : m.tone === 'info' ? (m.topic === 'world' ? 'dim' : 'info') : m.tone, cat: catOfMessage(m), trophy: m.topic === 'achievement' || m.topic === 'ladder',
+      title, body, ref: m.ref, msgId: m.id, key: keyOf(undefined, m.ref, m.topic),
+    });
   }
 
   /** Messages since the last look, oldest first. */
@@ -1031,7 +1113,7 @@ class GameStore {
       if (m.kind === 'offerCall' && !(this.game.offers[m.offerId]?.status === 'open' && this.game.offers[m.offerId].expires > this.game.now)) return this.flushLadder();
       this.modal = m;
       // v0.12 the delivery chime rings with its card (the card is its note; the Inbox keeps the message).
-      if (m.kind === 'delivered' && sound.audible('delivered')) sound.event('delivered');
+      if (m.kind === 'delivered') this.playDiet(['good']);
       this.toasts = this.toasts.filter((t) => !t.leaving);
       return;
     }
@@ -1107,11 +1189,13 @@ class GameStore {
     for (const m of this.takeFresh()) {
       const cueShown = this.cueToasted.delete(m.id);
       if (m.topic === 'ladder') this.queueLadder(m.id);
-      else if (m.topic === 'achievement' && this.settings.toasts && !cueShown) this.toast('achievement', m.title.replace(/^Achievement: /, ''), m.body);
       else this.queueHead(m);
+      // v0.27.7 the action's own messages go to the log too (the player likes to know everything).
+      if (!cueShown) this.logMessage(m);
       this.queueHint(m);
     }
     this.flushLadder();
+    this.needsDirty = true;
     this.emit();
     return res;
   }
@@ -1281,17 +1365,20 @@ class GameStore {
   }
 
   /**
-   * v0.9.1 a toast stays a while (lower right), then fades; a tap dismisses it (dismissToast). v0.12.1 news 8 s, warnings
-   * and bad news 15 s, the urgent alarms until closed; hovering or touching one holds it (holdToast); every toast also
-   * goes to the log (Inbox › Recent pop-ups).
+   * v0.27.7 in a game a toast is a line in the Ops log (the board in the top bar flips to it; no pop-up). Outside a
+   * game (the title screen) it is the short notice at the top it always was.
    */
   private pushToast(kind: Toast['kind'], title: string, body?: string, extra: ToastExtra = {}) {
+    if (this.game) {
+      const tone: LogTone = extra.tone ?? (kind === 'achievement' ? 'good' : kind);
+      this.logEvent({ tone, cat: extra.cat ?? 'other', trophy: kind === 'achievement', title, body, ref: extra.ref, msgId: extra.msgId, key: extra.key });
+      return;
+    }
     const id = ++this.toastId;
     const t: Toast = { id, kind, title, body, ...extra };
     const kept = pushStack(this.toasts, t);
     for (const x of this.toasts) if (!kept.includes(x)) this.clearToastTimer(x.id);
     this.toasts = kept;
-    this.toastLog = logToast(this.toastLog, { id, kind, title, body, at: this.game?.now ?? 0, ...(extra.ref ? { ref: extra.ref } : {}), ...(extra.msgId ? { msgId: extra.msgId } : {}) });
     const ms = toastMs(kind, extra.sticky);
     if (ms !== null) this.armToast(id, ms);
   }
@@ -1899,7 +1986,7 @@ const HEAD_EARNED = /^You['’]ve earned /;
 const HEADS_AVAILABLE = /department heads? (?:is|are) available/i;
 
 function configureSound(s: Settings) {
-  sound.configure({ on: s.sound, volume: s.volume, cats: s.soundCats, ambience: s.ambience, music: s.music, musicVolume: s.musicVolume });
+  sound.configure({ on: s.sound, volume: s.volume, cats: { alerts: true, chimes: true, flights: true, ui: s.soundCats.ui }, ambience: s.ambience, music: s.music, musicVolume: s.musicVolume });
 }
 
 /** v0.9 §S.3 soft UI clicks: any button taps; toggles, segmented controls and speed buttons tick (capture, no React). */

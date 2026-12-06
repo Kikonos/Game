@@ -50,7 +50,6 @@
 
 /* ---------- Light theme ---------- */
 /* The pause button: its dark sign sat on the light theme's dark amber. White reads. */
-:root[data-theme='light'] .speed .sp-pause.on { color: #fff; }
 
 /* ---------- A phone held upright: rows that ran past their card ---------- */
 @media (max-width: 699.98px) {

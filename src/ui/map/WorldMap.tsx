@@ -4,8 +4,7 @@ import { memo, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, u
 import { AIRPORT_BY_CODE, AIRPORTS, type Airport } from '../../data/airports';
 import { REGIONS } from '../../data/regions';
 import { PLANE_PATH } from '../components/Logo';
-import { store, useTheme } from '../store';
-import { paleOnLight } from '../theme';
+import { store } from '../store';
 import { isTouch, useTouch } from '../useMedia';
 import { MAP_H, MAP_W, basePaths, projection } from './mapData';
 import { HIT_ROUTE, type LabelBox, placeLabels, segDist2 } from './mapLogic';
@@ -399,9 +398,7 @@ export function WorldMap({
   const offRef = useRef(0);
   const landId = `bh-land${useId().replace(/[^\w-]/g, '')}`;
   const touch = useTouch();
-  // v0.11 a pale livery colour (white, cream) would vanish on the light map: the theme accent there instead.
-  const theme = useTheme();
-  const accent = theme === 'light' && paleOnLight(accentIn) ? 'var(--accent)' : accentIn;
+  const accent = accentIn;
   const wrapRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<SVGGElement>(null);
   const planesRef = useRef<SVGGElement>(null);
@@ -652,10 +649,6 @@ export function WorldMap({
     placeLand(live.current, true);
     return () => { l.destroy(); landLayer.current = null; };
   }, [tiled]); // eslint-disable-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    const el = landRef.current;
-    if (el && landLayer.current) landLayer.current.setInk(readLandInk(el));
-  }, [theme]);
   // v0.15 the tilt follows its setting and the system's reduced motion (no tilt then).
   useEffect(() => {
     const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;

@@ -7,14 +7,10 @@
   border: 1px solid var(--border); box-shadow: var(--shadow-sm); pointer-events: none; text-align: center;
 }
 /* v0.15 Depth: subtle 3D touches, all 2D (CSS transforms and small pre-rendered sprites; no WebGL). */
-:root, :root[data-theme='dark'] {
+:root {
   /* aircraft shadows on the map, and the horizon haze over the far edge of the tilted map */
   --map-shade-a: 1;
   --map-haze-rgb: 7, 12, 24;
-}
-:root[data-theme='light'] {
-  --map-shade-a: 0.4;
-  --map-haze-rgb: 222, 232, 243;
 }
 
 /* Map: each of our aircraft casts a soft shadow of its own shape (LiveLayers; offset and softness by height). */
@@ -53,7 +49,6 @@
 .hg-grid line { stroke: rgba(var(--line-rgb), 0.09); stroke-width: 1; }
 .hg-item .hg-art { transform: scale(var(--hg-s, 1)); transform-origin: 50% 100%; opacity: var(--hg-f, 1); }
 .hg-item .hg-art svg { -webkit-box-reflect: below 1px linear-gradient(180deg, transparent 0%, transparent 70%, rgba(255, 255, 255, 0.2) 100%); }
-:root[data-theme='light'] .hg-item .hg-art svg { -webkit-box-reflect: below 1px linear-gradient(180deg, transparent 0%, transparent 70%, rgba(255, 255, 255, 0.28) 100%); }
 .hg-item .hg-art::after { left: 20%; right: 20%; bottom: -3px; height: 7px; background: radial-gradient(closest-side, rgba(var(--shade-rgb), calc(0.5 * var(--shade-k))), transparent); }
 .hg-item .hg-tag { margin-top: 10px; }
 
@@ -73,8 +68,7 @@
   background-repeat: repeat, no-repeat, repeat, repeat, repeat, repeat, repeat;
   background-position: center top, center, 0 0, 0 0, 0 0, 0 0, 0 0;
 }
-:root, :root[data-theme='dark'] { --hg-lamp-rgb: 160, 190, 235; --hg-lamp-a: 0.08; }
-:root[data-theme='light'] { --hg-lamp-rgb: 255, 255, 255; --hg-lamp-a: 0.55; }
+:root { --hg-lamp-rgb: 160, 190, 235; --hg-lamp-a: 0.08; }
 
 /* v0.15 the welcome card of a new game: a short list of plain points, one button; readable on an iPhone in landscape
    (the compact tier's bottom sheet scrolls its body). */

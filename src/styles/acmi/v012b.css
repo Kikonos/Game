@@ -24,7 +24,6 @@
   --rank-wing-gold: var(--rank-gold); --rank-wing-silver: var(--rank-silver);
   flex-shrink: 0; display: inline-block; vertical-align: middle; overflow: visible;
 }
-:root[data-theme='light'] .rank-mark { --rank-gold: #dcb86a; --rank-board: #1b2847; --rank-edge: transparent; --rank-wing-gold: #a97f2a; --rank-wing-silver: #7c879a; }
 .rank-ep-body { fill: var(--rank-board); stroke: var(--rank-edge); stroke-width: 1; stroke-linejoin: round; }
 .rank-mark .rank-bar { stroke-linecap: round; fill: none; }
 .rank-ep .rank-bar { stroke: var(--rank-gold); }
@@ -41,7 +40,7 @@
   display: flex; max-width: 420px; border-radius: 10px; overflow: hidden; background: var(--bp-paper); color: var(--bp-ink);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 4px 14px rgba(var(--shade-rgb), calc(0.18 * var(--shade-k)));
 }
-:root[data-theme='dark'] .bp { --bp-paper: #e9e6dc; --bp-line: #c9c4b6; }
+:root .bp { --bp-paper: #e9e6dc; --bp-line: #c9c4b6; }
 .bp .muted, .bp .tiny.muted { color: var(--bp-dim); }
 .bp-main { flex: 1 1 auto; min-width: 0; padding: 8px 12px 9px; display: flex; flex-direction: column; gap: 6px; }
 .bp-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -106,9 +105,9 @@
 .sky[data-phase='dawn'] { background: linear-gradient(180deg, #5d77a8 0%, #b9a7c6 48%, #f2c39b 82%, #f7dcb8 100%); }
 .sky[data-phase='dusk'] { background: linear-gradient(180deg, #3d4f86 0%, #9a6f99 46%, #e79a6e 80%, #f2b98a 100%); }
 .sky[data-phase='night'] { background: linear-gradient(180deg, #0a1124 0%, #142247 70%, #1f2f58 100%); }
-:root[data-theme='dark'] .sky[data-phase='day'] { background: linear-gradient(180deg, #5f97c4 0%, #8fbadb 62%, #b6d2e6 100%); }
-:root[data-theme='dark'] .sky[data-phase='dawn'] { background: linear-gradient(180deg, #3b4f7c 0%, #8b7c9e 50%, #d9a57f 84%, #e6c19c 100%); }
-:root[data-theme='dark'] .sky[data-phase='dusk'] { background: linear-gradient(180deg, #27355f 0%, #775878 48%, #c97d58 82%, #d99c72 100%); }
+:root .sky[data-phase='day'] { background: linear-gradient(180deg, #5f97c4 0%, #8fbadb 62%, #b6d2e6 100%); }
+:root .sky[data-phase='dawn'] { background: linear-gradient(180deg, #3b4f7c 0%, #8b7c9e 50%, #d9a57f 84%, #e6c19c 100%); }
+:root .sky[data-phase='dusk'] { background: linear-gradient(180deg, #27355f 0%, #775878 48%, #c97d58 82%, #d99c72 100%); }
 .sky-stars { position: absolute; inset: 0; z-index: 0; }
 .sky-stars circle { fill: #f4f1e6; opacity: 0.8; }
 .sky-art { position: relative; z-index: 1; height: 100%; display: flex; align-items: center; justify-content: center; }

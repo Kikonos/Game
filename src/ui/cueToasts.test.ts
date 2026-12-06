@@ -1,56 +1,157 @@
-// v0.9.1 (§S.6): chimes always mean something. Every cue kind arrives with its note and shows it as a toast before it
-// plays; a cue without a note never reaches the sound set.
+// v0.9.1 (§S.6): chimes always mean something. v0.27.7 no pop-ups in a game: every cue lands in the Ops log with its
+// note, and a batch makes at most one sound, by the sound diet. Outside a game (the title screen) the few notices
+// still come and go as before.
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CUES, cue, takeCueEvents } from '../engine/core/cues';
+import { fixtureGame } from '../engine/crew/fixtures';
+import { addToLog, DEFAULT_DIET, dietFrom, dietPick, GAP_MS, LOG_MAX, soundKindOf, type LogEntry } from './opsLog';
 import { sound } from './sound';
-import { store, TOAST_MS } from './store';
-import { LOG_MAX, logToast, pushStack, resumeAfterPause, shownToasts, stickyCue, toastMs, toastsFreeze, withoutClosedOffers, withoutOpenSubject, type ToastLogEntry } from './toastLogic';
+import { settingsFrom, store, TOAST_MS } from './store';
+import { pushStack, resumeAfterPause, shownToasts, toastMs, toastsFreeze, withoutClosedOffers, withoutOpenSubject } from './toastLogic';
 
-describe('v0.9.1 every cue comes with its message', () => {
-  it('each cue kind shows a toast naming it, and only then plays', () => {
+describe('v0.27.7 every cue lands in the Ops log, never a pop-up', () => {
+  beforeAll(() => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    store.loadGame(fixtureGame(5));
+    store.modal = null;
+  });
+  afterAll(() => {
+    store.quitToTitle();
+    vi.unstubAllGlobals();
+  });
+
+  it('each cue kind logs a line naming it; no toast shows', () => {
     takeCueEvents();
-    sound.configure({ on: true, cats: { alerts: true, chimes: true, flights: true, ui: true } });
-    const played: string[] = [];
-    const spy = vi.spyOn(sound, 'event').mockImplementation((e) => void played.push(e));
+    const spy = vi.spyOn(sound, 'play').mockImplementation(() => {});
     for (const c of CUES) {
-      store.toasts = [];
-      played.length = 0;
+      if (c === 'offerCall' || c === 'counterReply' || c === 'routeStudy' || c === 'routeLaunched' || c === 'delivered') continue;
       cue(c, { title: `What it is: ${c}`, tone: 'info' });
       store.emit();
-      expect(store.toasts.map((t) => t.title), c).toContain(`What it is: ${c}`);
-      expect(played, c).toEqual([c]);
+      expect(store.log[0]?.title, c).toBe(`What it is: ${c}`);
+      expect(store.toasts, c).toEqual([]);
     }
     spy.mockRestore();
   });
 
-  it('a cue without a title is dropped: no toast, no sound', () => {
+  it('a batch of events makes one sound at most: its most urgent kind', () => {
     takeCueEvents();
-    const spy = vi.spyOn(sound, 'event').mockImplementation(() => {});
-    store.toasts = [];
+    const played: string[] = [];
+    const spy = vi.spyOn(sound, 'play').mockImplementation((id) => void played.push(id));
+    (store as unknown as { dietLast: object }).dietLast = {};
+    cue('paymentIn', { title: 'Ryanair paid' });
+    cue('offerNew', { title: 'New offer: Summer peak' });
+    cue('crewShortage', { title: 'Crew short: JQ5120' });
+    cue('delayPenalty', { title: 'Delay penalty' });
+    store.emit();
+    expect(played).toEqual([DEFAULT_DIET.kinds.needs]);
+    spy.mockRestore();
+  });
+
+  it('a cue without a title is dropped: no line, no sound', () => {
+    takeCueEvents();
+    const spy = vi.spyOn(sound, 'play').mockImplementation(() => {});
+    const n = store.log.length;
     cue('aog', { title: '' });
     cue('offerNew', { title: '   ' });
     store.emit();
-    expect(store.toasts).toEqual([]);
+    expect(store.log.length).toBe(n);
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
 
-  it('a cue the settings silence plays nothing (its toast follows the quiet rules)', () => {
+  it('departures and landings are quiet grey lines (silent by default)', () => {
     takeCueEvents();
-    sound.configure({ on: true, cats: { alerts: true, chimes: true, flights: false, ui: true } });
-    const spy = vi.spyOn(sound, 'event').mockImplementation(() => {});
-    store.toasts = [];
-    cue('flightDep', { title: 'TP1 departed' });
+    const spy = vi.spyOn(sound, 'play').mockImplementation(() => {});
+    cue('flightDep', { title: 'TP1 departed Lisbon', ref: { kind: 'flight', id: 'x' } });
     store.emit();
+    expect(store.log[0].title).toBe('TP1 departed Lisbon');
+    expect(store.log[0].tone).toBe('dim');
     expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('a toast in a game is a log line (the board shows it), with its tone', () => {
+    store.toast('bad', 'Not possible', 'The aircraft is in a check.');
     expect(store.toasts).toEqual([]);
+    expect(store.log[0]).toMatchObject({ title: 'Not possible', tone: 'bad', body: 'The aircraft is in a check.' });
+  });
+
+  it('the phone call still opens its card and stops the clock; the ring is the card’s', async () => {
+    const { offer } = await import('../engine/contracts/testkit');
+    const g = store.game!;
+    const o = offer(g, 'aogCover', { start: g.now + 24 * 60 });
+    takeCueEvents();
+    const spy = vi.spyOn(sound, 'play').mockImplementation(() => {});
+    store.paused = false;
+    store.modal = null;
+    cue('offerCall', { title: `Phone call: ${o.title}`, ref: { kind: 'offer', id: o.id } });
+    store.emit();
+    expect(store.modal).toEqual({ kind: 'offerCall', offerId: o.id });
+    expect(store.paused).toBe(true);
+    expect(store.log[0].title).toBe(`Phone call: ${o.title}`);
+    expect(spy).not.toHaveBeenCalled();
+    store.closeModal();
     spy.mockRestore();
   });
 });
 
-describe('v0.9.1 toasts', () => {
-  it('stay a while (v0.12.1: news 8 s), and a tap dismisses one at once', () => {
+describe('v0.27.7 the sound diet', () => {
+  const d = DEFAULT_DIET;
+  it('urgent ones always sound, at 4× and right after another, 20 s apart at most', () => {
+    expect(dietPick(['needs'], d, {}, 0, true)).toEqual({ kind: 'needs', id: d.kinds.needs });
+    expect(dietPick(['needs'], d, { needs: 0 }, 5_000, false)).toBeNull();
+    expect(dietPick(['needs'], d, { needs: 0 }, 21_000, true)?.kind).toBe('needs');
+  });
+
+  it('the rest: silent at 4×, the same kind waits 2 minutes, small news and flights silent', () => {
+    expect(dietPick(['problem'], d, {}, 0, true)).toBeNull();
+    expect(dietPick(['problem'], d, {}, 0, false)).toEqual({ kind: 'problem', id: 'hi2' });
+    expect(dietPick(['problem'], d, { problem: 0 }, GAP_MS - 1, false)).toBeNull();
+    expect(dietPick(['problem'], d, { problem: 0 }, GAP_MS + 1, false)?.id).toBe('hi2');
+    expect(dietPick(['small', 'flights'], d, {}, 0, false)).toBeNull();
+    expect(dietPick(['good', 'offer'], d, {}, 0, false)?.kind).toBe('offer');
+    // Rules off: every time, any speed.
+    const loose = { ...d, gap: false, quiet4x: false };
+    expect(dietPick(['problem'], loose, { problem: 0 }, 10, true)?.kind).toBe('problem');
+  });
+
+  it('every cue has a kind; the urgent ones are the crew alarms and emergencies', () => {
+    for (const c of CUES) expect(['needs', 'problem', 'offer', 'good', 'small', 'flights']).toContain(soundKindOf(c));
+    expect(soundKindOf('crewShortage')).toBe('needs');
+    expect(soundKindOf('cashNegative')).toBe('needs');
+    expect(soundKindOf('paymentIn')).toBe('small');
+    expect(soundKindOf('flightArr')).toBe('flights');
+  });
+
+  it('old settings get the default diet; Needs you can never be silent', () => {
+    expect(settingsFrom({}).diet).toEqual(DEFAULT_DIET);
+    expect(settingsFrom({}).opsLogOpen).toBe(false);
+    expect(dietFrom({ kinds: { ...d.kinds, needs: 'off', small: 'lo' } }).kinds).toMatchObject({ needs: d.kinds.needs, small: 'lo' });
+    expect(dietFrom({ kinds: { ...d.kinds, problem: 'boing' as never } }).kinds.problem).toBe(d.kinds.problem);
+  });
+});
+
+describe('v0.27.7 the log', () => {
+  const line = (id: number, title: string, at: number): LogEntry => ({ id, tone: 'warn', cat: 'flights', title, at, n: 1 });
+  it('the same news again soon is one line (×N, moved to the top); the log keeps LOG_MAX lines', () => {
+    let log: LogEntry[] = [];
+    log = addToLog(log, line(1, 'Delay at LIS', 0));
+    log = addToLog(log, line(2, 'Other news', 10));
+    log = addToLog(log, line(3, 'Delay at LIS', 20));
+    expect(log.map((x) => `${x.title}×${x.n}`)).toEqual(['Delay at LIS×2', 'Other news×1']);
+    expect(log[0].at).toBe(20);
+    // Hours later it is news again.
+    log = addToLog(log, line(4, 'Delay at LIS', 600));
+    expect(log.map((x) => x.n)).toEqual([1, 2, 1]);
+    for (let i = 0; i < LOG_MAX + 10; i++) log = addToLog(log, line(10 + i, `T${i}`, 1000 + i * 200));
+    expect(log.length).toBe(LOG_MAX);
+  });
+});
+
+describe('outside a game (the title screen) notices still come and go', () => {
+  it('stay a while (news 8 s), and a tap dismisses one at once', () => {
     vi.useFakeTimers();
     store.toasts = [];
     store.toast('info', 'One');
@@ -66,123 +167,23 @@ describe('v0.9.1 toasts', () => {
     expect(store.toasts.find((t) => t.title === 'Two')?.leaving).toBe(true);
     vi.useRealTimers();
   });
-});
 
-describe('v0.12.1 toasts wait for the reader', () => {
-  it('news 8 s, warnings and bad news 15 s, the urgent alarms until closed', () => {
+  it('timing by tone, the stack and a short screen', () => {
     expect(toastMs('info')).toBe(8000);
-    expect(toastMs('good')).toBe(8000);
     expect(toastMs('warn')).toBe(15000);
-    expect(toastMs('bad')).toBe(15000);
     expect(toastMs('bad', true)).toBeNull();
-    expect(stickyCue('crewShortage')).toBe(true);
-    expect(stickyCue('message')).toBe(false);
-  });
-
-  it('a held toast (hover, touch) stays while held and keeps what it had left after, 3 s at least', () => {
-    vi.useFakeTimers();
-    store.toasts = [];
-    store.toast('warn', 'Hold me');
-    const [t] = store.toasts;
-    vi.advanceTimersByTime(14000);
-    store.holdToast(t.id, true);
-    vi.advanceTimersByTime(60_000);
-    expect(store.toasts.find((x) => x.id === t.id)?.leaving).toBeFalsy();
-    store.holdToast(t.id, false);
-    vi.advanceTimersByTime(2900);
-    expect(store.toasts.find((x) => x.id === t.id)?.leaving).toBeFalsy();
-    vi.advanceTimersByTime(200);
-    expect(store.toasts.find((x) => x.id === t.id)?.leaving).toBe(true);
-    vi.useRealTimers();
-  });
-
-  it('a sticky one stays until closed; the stack drops the oldest that may go; every toast lands in the log', () => {
-    vi.useFakeTimers();
-    store.toasts = [];
-    store.toastLog = [];
-    store.toast('bad', 'Alarm', 'crew', { sticky: true });
-    for (const n of ['A', 'B', 'C']) store.toast('info', n);
-    vi.advanceTimersByTime(120_000);
-    expect(store.toasts.filter((x) => !x.leaving).map((x) => x.title)).toEqual(['Alarm']);
-    expect(store.toastLog.map((x) => x.title)).toEqual(['C', 'B', 'A', 'Alarm']);
-    vi.useRealTimers();
     expect(pushStack([{ id: 1, sticky: true }, { id: 2 }, { id: 3 }], { id: 4 }).map((x) => x.id)).toEqual([1, 3, 4]);
-    // A phone on its side: the alarm and the newest.
     expect(shownToasts([{ id: 1, sticky: true }, { id: 2 }, { id: 3 }], 2).map((x) => x.id)).toEqual([1, 3]);
-    let log: ToastLogEntry[] = [];
-    for (let i = 0; i < LOG_MAX + 10; i++) log = logToast(log, { id: i, kind: 'info', title: `T${i}`, at: i * 10 });
-    expect(log.length).toBe(LOG_MAX);
-    expect(log[0].title).toBe(`T${LOG_MAX + 9}`);
-  });
-});
-
-describe('v0.12.1 what a dialog shows', () => {
-  it('has no toast about it over its title ("Decision: …", "New offer: …"); other toasts stay', () => {
-    const list = [
-      { id: 1, title: "Decision: CS-TQM can't reach Manchester for Jet2holidays: sub-charter or swap aircraft" },
-      { id: 2, title: 'BLU1570 still short', ref: { kind: 'flight' as const, id: 'f1' } },
-      { id: 3, title: 'New offer: Hajj 1449 airlift CMN–JED/MED', ref: { kind: 'offer' as const, id: 'o9' } },
-    ];
-    expect(withoutOpenSubject(list, { title: "CS-TQM can't reach Manchester for Jet2holidays: sub-charter or swap aircraft" }).map((t) => t.id)).toEqual([2, 3]);
-    expect(withoutOpenSubject(list, { ref: { kind: 'offer', id: 'o9' } }).map((t) => t.id)).toEqual([1, 2]);
-    expect(withoutOpenSubject(list, { ref: { kind: 'flight', id: 'f1' } }).map((t) => t.id)).toEqual([1, 3]);
-    expect(withoutOpenSubject(list, null).map((t) => t.id)).toEqual([1, 2, 3]);
-  });
-});
-
-describe('v0.24 pausing freezes the toasts', () => {
-  it('paused they stay with the time they had left; resumed they carry on and go as usual', async () => {
-    const { fixtureGame } = await import('../engine/crew/fixtures');
-    vi.stubGlobal('requestAnimationFrame', () => 0);
-    vi.stubGlobal('cancelAnimationFrame', () => {});
-    vi.useFakeTimers();
-    store.loadGame(fixtureGame(5));
-    store.paused = false;
-    store.emit();
-    store.toasts = [];
-    store.toast('info', 'Read me');
-    const [t] = store.toasts;
-    vi.advanceTimersByTime(5000);
-    store.paused = true;
-    store.emit();
-    vi.advanceTimersByTime(120_000);
-    expect(store.toasts.find((x) => x.id === t.id)?.leaving).toBeFalsy();
-    // A toast that arrives while paused waits too.
-    store.toast('warn', 'While paused');
-    vi.advanceTimersByTime(60_000);
-    expect(store.toasts.filter((x) => x.leaving)).toEqual([]);
-    store.paused = false;
-    store.emit();
-    vi.advanceTimersByTime(2900);
-    expect(store.toasts.find((x) => x.id === t.id)?.leaving).toBeFalsy();
-    vi.advanceTimersByTime(200);
-    expect(store.toasts.find((x) => x.id === t.id)?.leaving).toBe(true);
-    vi.advanceTimersByTime(15_000);
-    expect(store.toasts.map((x) => x.title)).toEqual([]);
-    store.quitToTitle();
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
-  it('no freeze on the title screen or once the game is over', () => {
     expect(toastsFreeze(false, true, false)).toBe(false);
-    expect(toastsFreeze(true, true, true)).toBe(false);
-    expect(toastsFreeze(true, true, false)).toBe(true);
-    expect(toastsFreeze(true, false, false)).toBe(false);
     expect(resumeAfterPause(200)).toBe(1000);
-    expect(resumeAfterPause(4200)).toBe(4200);
   });
-});
 
-describe('v0.25 offer toasts leave with their offer', () => {
-  it('drops New offer and Offer lapsing soon once the offer is no longer open; other offer news stays', () => {
+  it('what a dialog shows and closed offers stay out', () => {
     const list = [
-      { id: 1, title: 'Offer lapsing soon: Stand-in at Budapest', ref: { kind: 'offer' as const, id: 'o1' } },
-      { id: 2, title: 'New offer: Summer peak', ref: { kind: 'offer' as const, id: 'o2' } },
-      { id: 3, title: 'Wizz Air went elsewhere: Stand-in at Budapest', ref: { kind: 'offer' as const, id: 'o1' } },
-      { id: 4, title: 'Offer lapsing soon: Ski charter', ref: { kind: 'offer' as const, id: 'o3' } },
+      { id: 1, title: 'Decision: CS-TQM swap' },
+      { id: 3, title: 'New offer: Hajj airlift', ref: { kind: 'offer' as const, id: 'o9' } },
     ];
-    const open = new Set(['o3']);
-    expect(withoutClosedOffers(list, (id) => open.has(id)).map((t) => t.id)).toEqual([3, 4]);
+    expect(withoutOpenSubject(list, { title: 'CS-TQM swap' }).map((t) => t.id)).toEqual([3]);
+    expect(withoutClosedOffers(list, () => false).map((t) => t.id)).toEqual([1]);
   });
 });
