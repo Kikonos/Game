@@ -19,7 +19,7 @@ import { levelFor, standingFor } from '../contracts/relations';
 import { crewPlan } from '../crew/sets';
 import { touchCrew } from '../crew/timeline';
 import { checkAchievements } from '../ops/achievements';
-import { insuranceOf } from '../ops/finance';
+import { insuranceOf, seedCashSplit } from '../ops/finance';
 import { GOALS } from '../ops/goals';
 
 /** One completed job before the start (the Clients list, Contracts › Recently finished, the client's record). */
@@ -299,6 +299,8 @@ function seedStatements(g: GameState, h: ScenarioHistory, r: Rng, start: Minute)
     for (const m of months) if (Math.min(m.cashStart, m.cashEnd) < 0) m.lines.interest = Math.round(Math.min(m.cashStart, m.cashEnd) * 0.011);
   }
   g.finance.history = months;
+  // v0.27.5 the last month's cash split for the Finance cash chart, as a loaded save gets it (a reload changes nothing).
+  seedCashSplit(g);
 }
 
 // ---------- completed jobs and the clients ----------

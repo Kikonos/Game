@@ -27,7 +27,7 @@ import { furloughSaving, perActive } from '../finance/distress';
 import { stats, usd } from './util';
 
 export function newStatement(month: MonthKey, cash: number): MonthStatement {
-  return { month, lines: {}, bh: 0, cashStart: cash, cashEnd: cash, closed: false };
+  return { month, lines: {}, bh: 0, cashStart: cash, cashEnd: cash, closed: false, cash: {} };
 }
 
 export const monthProfit = (st: MonthStatement) => statementTotals(st.lines).profit;
