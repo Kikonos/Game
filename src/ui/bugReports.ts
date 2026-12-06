@@ -131,6 +131,11 @@ export const CREW_ALARM_SNAP_CHARS = 6_000_000;
 export const SNAP_CHAIN_MAX = 40;
 
 export const isCrewAlarm = (r: Pick<BugReportMeta, 'auto'>): boolean => r.auto === 'crew-alarm';
+/**
+ * v0.27.5 the records the game files on its own with a snapshot (crew alarms and self-checks): kept as changes in one
+ * chain, under one cap. (The 28 Feb 2029 Chevron export was 164 MB: a self-check a day, each with the whole game.)
+ */
+export const isChainedAuto = (r: Pick<BugReportMeta, 'auto'>): boolean => r.auto === 'crew-alarm' || r.auto === 'self-check';
 /** What the self-check files says (selfCheckFiler.ts); a record of v0.22–v0.23 is told by it. */
 export const SELF_CHECK_EXPECTED = 'Filed by the game: this crew alarm did not chime or pause because an independent check disagreed with it.';
 /** v0.23.1 filed by the game itself (a crew alarm or a self-check), not written by the player. */
@@ -164,7 +169,7 @@ export function newCrewAlarms(existing: readonly BugReportMeta[], batch: readonl
  * stay). The player's own reports are never touched. Pure.
  */
 export function crewAlarmHousekeeping(list: readonly BugReportMeta[]): { remove: string[]; strip: string[] } {
-  const mine = list.filter(isCrewAlarm).sort((a, b) => b.createdAt - a.createdAt);
+  const mine = list.filter(isChainedAuto).sort((a, b) => b.createdAt - a.createdAt);
   // v0.23.1 past the cap a few go at once: the oldest record carries a whole game, and the one after it has to be made
   // whole when it goes (once per few alarms, not at every one).
   const remove = mine.slice(mine.length > CREW_ALARM_KEEP ? CREW_ALARM_KEEP - CREW_ALARM_TRIM : CREW_ALARM_KEEP).map((r) => r.id);
@@ -268,6 +273,24 @@ async function addCrewAlarms0(batch: readonly CrewAlarmEntry[], context: (a: Cre
   const hk = crewAlarmHousekeeping(await store.list());
   if (hk.remove.length || hk.strip.length) await dropReports(hk.remove, hk.strip, store);
   return out;
+}
+
+/**
+ * v0.27.5 files a self-check record (made without a snapshot) the way crew alarms are filed: its game kept as the
+ * changes since the record before when they are small (chainSnapshot), then the same housekeeping (one cap for both).
+ */
+export function addSelfCheck(r: BugReport, saveText: () => string, store: ReportStore = reportStore()): Promise<BugReport> {
+  const run = filing.then(async () => {
+    const list = await store.list();
+    const snap = await chainSnapshot(r.id, saveText(), list);
+    const out: BugReport = { ...r, ...snap, size: snap.snapshot.length, auto: 'self-check' };
+    await store.put(out);
+    const hk = crewAlarmHousekeeping(await store.list());
+    if (hk.remove.length || hk.strip.length) await dropReports(hk.remove, hk.strip, store);
+    return out;
+  });
+  filing = run.catch(() => undefined);
+  return run;
 }
 
 /**

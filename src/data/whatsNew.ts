@@ -16,6 +16,22 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.27.5',
+    name: 'Where the cash came from, quieter crew alarms',
+    features: [
+      'Finance: a new chart shows where the cash came from. Paid by clients, bills paid, the bank, aircraft and deposits, an investor. Then the bills due on the 1st.',
+      'Switch it to last month, or to since you started: your starting cash, your profit or losses, and the money that is not profit.',
+    ],
+    improvements: [
+      'Your crew desk now tries its fixes before a crew warning goes out, not 3 to 6 hours after. A flight it crews never rings.',
+      'Ops on iPad: the panels beside the departures board fill their columns again.',
+    ],
+    fixes: [
+      'A tour\'s relief pilot standing by at the station no longer counts as "in the wrong place". No more daily red marks and self-checks on those flights.',
+      'Self-check reports are now stored and capped like crew alarms. A bug report export is a few MB again, not 160 MB.',
+    ],
+  },
+  {
     version: 'v0.27.4',
     name: 'Ops room, crews travel together',
     features: [

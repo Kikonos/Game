@@ -5,7 +5,7 @@ import { BAL } from './balance';
 import { nextId } from './entities';
 import { schedule } from './queue';
 import { chance, int } from './rng';
-import type { GameState, LedgerCat, Receivable } from './types';
+import type { CashKind, GameState, LedgerCat, Receivable } from './types';
 
 /** Books an amount (revenue +, cost −) into this month's statement and moves cash. */
 export function post(g: GameState, cat: LedgerCat, amount: number): void {
@@ -13,6 +13,22 @@ export function post(g: GameState, cat: LedgerCat, amount: number): void {
   const st = g.finance.current;
   st.lines[cat] = (st.lines[cat] ?? 0) + amount;
   g.company.cash += amount;
+  flow(g, cashKindOf(cat), amount);
+}
+
+/** v0.27.5 the Finance cash chart's bar for a statement line: the bank's interest and fees, a sale, a game refund. */
+export function cashKindOf(cat: LedgerCat): CashKind {
+  if (cat === 'interest' || cat === 'bankFees' || cat === 'interestIncome') return 'bank';
+  if (cat === 'assetSale') return 'aircraft';
+  if (cat === 'refund') return 'other';
+  return (REVENUE_CATS as readonly string[]).includes(cat) ? 'clients' : 'bills';
+}
+
+/** v0.27.5 notes a cash movement on this month's statement by where it came from (the Finance cash chart). */
+function flow(g: GameState, kind: CashKind, amount: number): void {
+  const st = g.finance.current;
+  const c = (st.cash ??= {});
+  c[kind] = (c[kind] ?? 0) + amount;
 }
 
 /** Books revenue in the statement without moving cash (cash arrives with the receivable). */
@@ -23,8 +39,10 @@ export function accrue(g: GameState, cat: LedgerCat, amount: number): void {
 }
 
 /** Moves cash without touching the statement (receivable collected, deposit refunded). */
-export function cashOnly(g: GameState, amount: number): void {
+export function cashOnly(g: GameState, amount: number, kind: CashKind = 'other'): void {
+  if (!amount) return;
   g.company.cash += amount;
+  flow(g, kind, amount);
 }
 
 /** v0.12.1 the statement's revenue lines (the Finance rows and the totals split the same way). */

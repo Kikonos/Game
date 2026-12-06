@@ -441,9 +441,9 @@ export function onReturnEnd(g: GameState, m: MaintenanceEvent): void {
   if (!ac || ac.ownership.kind !== 'dryLeaseIn') return;
   const own = ac.ownership;
   const q = returnQuote(g, ac.id);
-  if (own.deposit) cashOnly(g, own.deposit);
+  if (own.deposit) cashOnly(g, own.deposit, 'aircraft');
   // v0.17 an up-front reserves deposit comes back with the aircraft.
-  if (own.reservesDeposit) cashOnly(g, own.reservesDeposit);
+  if (own.reservesDeposit) cashOnly(g, own.reservesDeposit, 'aircraft');
   settleDeparture(g, ac);
   // v0.19.2 a client's colours still on it: stripped in the return check; the client pays its share as at a paint shop.
   const strip = stripInReturn(g, ac);

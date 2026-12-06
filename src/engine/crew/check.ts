@@ -9,7 +9,7 @@ import type { CrewMember, Duty, Flight, GameState, Legality, Minute, Pairing } f
 import { dayFloorIssue, eveFloorIssue, monthFloorIssue, offIssue, offMovable } from './dayPlan';
 import { evalSegs, EXT_REST, levelOf, LIMITS, type LegalityIssue, type Seg } from './rules';
 import { flightsRev } from '../core/entities';
-import { aboard, block12m, cabinEarly, crewIx, crewRev, ctxOf, droppableHome, droppableOut, dutyBlock, dutySegs, locAt, outExtra, outTicket, planHome, posSeg, planHomeAfter, planOut, reserveSeat, ridesHome, segsOf, segsTagOf, ticketPrice, ticketSlotOk, typeIdOf, withoutTickets, type TicketPlan } from './timeline';
+import { aboard, block12m, cabinEarly, crewIx, crewRev, ctxOf, droppableHome, droppableOut, dutyBlock, dutySegs, locAt, outExtra, outTicket, planHome, posSeg, planHomeAfter, planOut, reserveSeat, ridesHome, segsOf, standsBy, segsTagOf, ticketPrice, ticketSlotOk, typeIdOf, withoutTickets, type TicketPlan } from './timeline';
 import { changeBy, changeHome, guestOn, homeOf, lastPart, sameTour, tourHomePlan, tourSpan, tourStationFor } from './tours';
 import { dutyClash } from './avail';
 import { leaveBackFor } from './leaveTrips';
@@ -393,7 +393,9 @@ function planOne(g: GameState, c: CrewMember, p: Pairing, base: Seg[], existing:
     }
     // v0.27.2 (4 Dec 2028 Chevron export, VJ2001/VJ2041/SY2041): never a set's reserve, who stands by at the tour's
     // station and only joins when called ("At SGN, not KUL" made the whole trip illegal at its second leg).
-    if (next && !flew && !reserveSeat(p, c.id)) {
+    // v0.27.5 (28 Feb 2029 Chevron export, a self-check every day on JQ5081/VJ2041): nor a tour's relief pilot on a
+    // plain day, who stands by at the station the same way (standsBy covers both).
+    if (next && !flew && !standsBy(g, p, first, c.id)) {
       const w = locAt(c, base, next.std);
       if (w !== next.from) issues.push({ code: 'location', level: 'illegal', text: `At ${w}, not ${next.from}`, dutyId: first.id });
     }

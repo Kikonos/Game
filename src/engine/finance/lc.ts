@@ -119,7 +119,7 @@ export function dailyLc(g: GameState): void {
     } else if (!bad && due !== undefined) delete L.lcCashDue![key];
     else if (bad && due !== undefined && due <= g.now) {
       const v = releaseLc(g, key);
-      cashOnly(g, -v);
+      cashOnly(g, -v, 'aircraft');
       ac.ownership.deposit = (ac.ownership.deposit ?? 0) + v;
       ac.ownership.lc = 0;
       pushMessage(g, { tone: 'info', cat: 'finance', topic: 'market', cue: null, title: `Deposit paid in cash: ${ac.reg}`, body: `${usd(v)} to ${ac.ownership.lessor} in place of the letter of credit; refunded at the return.`, ref: { kind: 'aircraft', id: ac.id } });

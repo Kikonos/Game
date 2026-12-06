@@ -237,7 +237,7 @@ export function signDryLease(g: GameState, c: Contract, o: ContractOffer): Actio
   const consent = consentFor(ac);
   c.dry = { site: d.site, fhPerMonth: d.fhPerMonth, deposit: d.deposit, outIds: out.map((f) => f.id), backIds: back.map((f) => f.id), fh: 0, leaseEnd: c.end, consent, ...(d.paint ? { paint: d.paint } : {}) };
   c.generatedUntil = c.end;
-  cashOnly(g, d.deposit);
+  cashOnly(g, d.deposit, 'aircraft');
   // v0.14.1 (M5) its own line (was rent: the top bar read it as rent running all month).
   if (consent) post(g, 'consent', -consent);
   const arr = out.length ? out[out.length - 1].sta : c.start - DAY;
@@ -400,7 +400,7 @@ export function onLeaseFerryHome(g: GameState, f: Flight): void {
   schedule(g, g.now + days * DAY, 'maint.end', id, 0);
   const share = Math.round(cost * D().lesseeShare);
   const kept = Math.min(d.deposit, share);
-  cashOnly(g, -(d.deposit - kept));
+  cashOnly(g, -(d.deposit - kept), 'aircraft');
   if (kept) accrue(g, 'otherRevenue', kept);
   if (share > kept) invoice(g, { clientId: c.clientId, contractId: c.id, desc: `Damage repair ${Math.round(D().lesseeShare * 100)} %: ${c.title}`, amount: share - kept, cat: 'otherRevenue', dueDays: 45 });
   const lessee = g.clients[c.clientId]?.name ?? 'the lessee';
@@ -475,7 +475,7 @@ export function recallDry(g: GameState, c: Contract): ActionResult<{ penalty: nu
 export function cancelDry(g: GameState, c: Contract): void {
   if (!c.dry) return;
   removeFlights(g, [...c.dry.outIds, ...c.dry.backIds].filter((id) => g.flights[id]?.status === 'scheduled'));
-  if (c.dry.leasedAt === undefined) cashOnly(g, -c.dry.deposit);
+  if (c.dry.leasedAt === undefined) cashOnly(g, -c.dry.deposit, 'aircraft');
 }
 
 /** The anchor a dry lease puts on its aircraft between the ferries (plan.ts anchorsOf). Pure. */

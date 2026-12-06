@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { DAY } from '../core/time';
 import type { Flight, GameState } from '../core/types';
-import { flightCrewStatus, shortFlights } from '../crew';
+import { escalateShortages, flightCrewStatus, shortFlights } from '../crew';
 import { releaseCrew } from '../crew/roster';
 import { touchCrew } from '../crew/timeline';
 import { fixtureGame } from '../crew/fixtures';
@@ -69,5 +69,34 @@ describe('v0.14.1 the crew desk buys only what crews the flight', () => {
     // No second 'crewed' / 'still short' message from Crew Control beside the desk's note.
     expect(g.messages.filter((m) => m.t >= t && m.ref?.id === f.id && m.topic !== 'head').length).toBe(0);
     expect(g.now).toBeLessThan(f.std + DAY);
+  });
+
+  it('v0.27.5 the desk has its go before the first warning, not 3 to 6 h after it (28 Feb 2029 Chevron)', () => {
+    const { g, f } = shortFlight();
+    // As in the first case: no fix can find a captain, so the warning stays; the desk looked first.
+    const p = g.pairings[g.duties[f.dutyId!].pairingId];
+    for (const c of Object.values(g.crew)) if (c.role === 'CPT' && !p.slots.some((s) => s.crewId === c.id)) c.blocks = [...(c.blocks ?? []), { from: g.now, to: g.now + 5 * DAY, why: 'leave' }];
+    touchCrew(g);
+    delete f.crewAlert;
+    const t = g.now;
+    escalateShortages(g, { reroster: false });
+    // The desk looked at it in the same round as the warning (its 'desk:<id>' mark), not at its next 6-hourly round.
+    expect(g.heads!.crewDesk!.fired ?? []).toContain(`desk:${f.id}`);
+    expect(g.messages.some((m) => m.t >= t && m.ref?.id === f.id && m.tone === 'warn')).toBe(true);
+    expect(f.crewAlert).toBe('amber');
+    // Its next round does not try the same shortage again.
+    const n = g.messages.length;
+    crewDeskHour(g);
+    expect(g.messages.length).toBe(n);
+  });
+
+  it('v0.27.5 a shortage the desk can crew never rings at all', () => {
+    const { g, f } = shortFlight();
+    delete f.crewAlert;
+    const t = g.now;
+    escalateShortages(g, { reroster: false });
+    expect(['ok', 'tight']).toContain(flightCrewStatus(g, f.id).level);
+    expect(f.crewAlert).toBeUndefined();
+    expect(g.messages.some((m) => m.t >= t && m.ref?.id === f.id && (m.tone === 'warn' || m.tone === 'bad'))).toBe(false);
   });
 });

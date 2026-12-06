@@ -815,7 +815,7 @@ function resolveLatePayment(g: GameState, d: Decision, opt: string): ActionResul
     const fq = factorQuote(g, r.id, true);
     if (fq && !fq.why) return factorInvoice(g, r.id, true);
     const fee = Math.round(r.amount * BAL.factorDiscount);
-    cashOnly(g, r.amount);
+    cashOnly(g, r.amount, 'bank');
     // v0.22.1 a factoring fee is a bank fee (as the bank's own factoring books it), not interest.
     post(g, 'bankFees', -fee);
     r.paid = g.now;
@@ -868,7 +868,7 @@ function resolveRescue(g: GameState, d: Decision, opt: string): ActionResult {
     const bill = num(d.data, 'bill') || 0;
     const amount = Math.max(offered, rescueNeed(g.company.cash, bill));
     const stake = num(d.data, 'stake') || rescueStake(amount);
-    cashOnly(g, amount);
+    cashOnly(g, amount, 'investor');
     f.rescues = (f.rescues ?? 0) + 1;
     f.rescuedAt = g.now;
     f.negSince = null;
@@ -896,7 +896,7 @@ export function repairRescue(g: GameState, bill: number): void {
   f.rescuedAt = at ?? g.now;
   if (at === undefined || g.now - at > 40 * DAY || g.company.cash >= 0) return;
   const amount = rescueNeed(g.company.cash, bill);
-  cashOnly(g, amount);
+  cashOnly(g, amount, 'investor');
   f.negSince = null;
   pushMessage(g, { tone: 'good', cat: 'finance', title: 'The fund tops up its rescue', body: `The first payment went straight into the month-end bills, so the fund adds ${usd(amount)}: the overdraft cleared and next month's bills (${usd(bill)}) covered. Cash now ${usd(g.company.cash)}.` });
 }

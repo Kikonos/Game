@@ -1083,7 +1083,7 @@ function startStage(g: GameState, r: Route, id: LaunchStageId): void {
       const N = g.network!;
       spend(g, r, 'distribution', C.distribution.cost * (N.distribution ? C.distribution.laterX : 1), id);
       if (!N.bspHold && !N.distribution) {
-        cashOnly(g, -C.distribution.bspHold);
+        cashOnly(g, -C.distribution.bspHold, 'clients');
         N.bspHold = { amount: C.distribution.bspHold, until: g.now + C.distribution.bspMonths * 30 * DAY };
         s.setback = `The BSP asks a bank guarantee: ${usd(C.distribution.bspHold)} held for a year.`;
       }

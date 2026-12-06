@@ -229,7 +229,7 @@ export function signLoi(g: GameState, offerId: string, opts: LoiOpts = {}): Acti
   const r = rating(g);
   const sec = exoticSecurityOf(g, o);
   g.market.aircraft.splice(i, 1);
-  cashOnly(g, -holding);
+  cashOnly(g, -holding, 'aircraft');
   const id = nextId(g, 'deal');
   const rr = leasingSide(g, `deal:${id}`);
   const cr = committeeRange(o, r.grade);
@@ -395,7 +395,7 @@ function end(g: GameState, d: LeaseDeal, stage: 'walked' | 'declined', forfeit: 
   d.stage = stage;
   d.endedAt = g.now;
   if (why) d.why = why;
-  cashOnly(g, d.holding);
+  cashOnly(g, d.holding, 'aircraft');
   if (forfeit) {
     // v0.22.1 a forfeited holding deposit is a cost of the lease deal that fell through (was booked as aircraft rent).
     post(g, 'transition', -d.holding);

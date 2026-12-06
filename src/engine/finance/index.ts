@@ -297,7 +297,7 @@ export function drawCredit(g: GameState, amount: number): ActionResult {
   const undrawn = Math.max(0, line.limit - line.drawn - lcInUse(g));
   const a = Math.min(drawStepOf(amount), undrawn);
   if (a <= 0) return { ok: false, error: undrawn < F.credit.drawStep ? 'Nothing left to draw' : `Draw in steps of ${usd(F.credit.drawStep)}` };
-  cashOnly(g, a);
+  cashOnly(g, a, 'bank');
   line.drawn += a;
   const t = treasury(g);
   t.stats.drawnMax = Math.max(t.stats.drawnMax, line.drawn);
@@ -311,7 +311,7 @@ export function repayCredit(g: GameState, amount: number): ActionResult {
   if (line.drawn <= 0) return { ok: false, error: 'Nothing is drawn' };
   const a = Math.min(Math.round(amount), line.drawn, Math.max(0, g.company.cash));
   if (a <= 0) return { ok: false, error: g.company.cash <= 0 ? 'No cash to repay with' : 'Enter an amount' };
-  cashOnly(g, -a);
+  cashOnly(g, -a, 'bank');
   line.drawn -= a;
   // The bank's schedule shrinks with what is repaid early.
   if (line.repay?.length) {
@@ -446,7 +446,7 @@ function runRepaySchedule(g: GameState, line: CreditLine, end: Minute): void {
   for (const r of due) {
     const a = Math.min(r.amount, line.drawn);
     if (a <= 0) continue;
-    cashOnly(g, -a);
+    cashOnly(g, -a, 'bank');
     line.drawn -= a;
     total += a;
   }
@@ -575,7 +575,7 @@ export function takeLoan(g: GameState, aircraftId: string, years: number): Actio
   if (!q.terms.includes(years)) return { ok: false, error: `Terms offered: ${q.terms.join(', ')} years` };
   const ac = g.fleet[aircraftId];
   const t = treasury(g);
-  cashOnly(g, q.principal);
+  cashOnly(g, q.principal, 'bank');
   post(g, 'bankFees', -q.fee);
   t.stats.fees += q.fee;
   t.stats.loans++;
@@ -613,7 +613,7 @@ export function repayLoan(g: GameState, loanId: string): ActionResult {
 /** Clears a loan's balance (cashOnly) with a fee (bankFees) and drops it from the list. */
 function payOffLoan(g: GameState, l: AircraftLoan, fee: number, how: string): void {
   const t = treasury(g);
-  cashOnly(g, -l.balance);
+  cashOnly(g, -l.balance, 'bank');
   if (fee) {
     post(g, 'bankFees', -fee);
     t.stats.fees += fee;
@@ -644,7 +644,7 @@ function runLoans(g: GameState, end: Minute): void {
     const principal = Math.min(l.balance, l.instalment - interest);
     const short = g.company.cash < interest + principal;
     post(g, 'interest', -interest);
-    cashOnly(g, -principal);
+    cashOnly(g, -principal, 'bank');
     t.stats.interest += interest;
     l.balance -= principal;
     l.paid++;
@@ -682,7 +682,7 @@ function dailyLoans(g: GameState): void {
     if (l.calledDue && g.now >= l.calledDue) {
       const reg = g.fleet[l.aircraftId]?.reg ?? 'the aircraft';
       const bal = l.balance;
-      cashOnly(g, -bal);
+      cashOnly(g, -bal, 'bank');
       l.balance = 0;
       t.loans = t.loans.filter((x) => x.id !== l.id);
       t.repaid = (t.repaid ?? 0) + 1;
@@ -771,10 +771,10 @@ export function sellAndLeaseBack(g: GameState, aircraftId: string, years: number
   const t = treasury(g);
   const book = q.bookValue;
   // Cash moves by exactly the price; the statement shows the gain or loss over book value (as ops/sale.ts closes a sale).
-  cashOnly(g, book);
+  cashOnly(g, book, 'aircraft');
   post(g, 'assetSale', q.price - book);
   repayLoanFromProceeds(g, aircraftId);
-  cashOnly(g, -q.deposit);
+  cashOnly(g, -q.deposit, 'aircraft');
   const wide = typeOf(ac.typeId).body === 'wide';
   const leaseEnd = g.now + Math.round(years * 12 * MONTH);
   ac.ownership = {
@@ -838,7 +838,7 @@ export function factorInvoice(g: GameState, receivableId: string, recourse: bool
   if (q.why) return { ok: false, error: q.why };
   const r = g.finance.receivables.find((x) => x.id === receivableId)!;
   const t = treasury(g);
-  cashOnly(g, q.advance);
+  cashOnly(g, q.advance, 'bank');
   post(g, 'bankFees', -q.fee);
   t.stats.fees += q.fee;
   t.stats.factored += r.amount;
@@ -891,7 +891,7 @@ function dailyFactoring(g: GameState): void {
       continue;
     }
     if (r.written || over >= F.factoring.buyBackDays) {
-      cashOnly(g, -r.factor.advance);
+      cashOnly(g, -r.factor.advance, 'bank');
       r.factor.boughtBack = g.now;
       r.factored = false;
       t.factored = t.factored.filter((x) => x !== id);

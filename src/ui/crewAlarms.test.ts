@@ -14,7 +14,7 @@ import { confirmAlarm, takeCrewAlarmRecords } from '../engine/crew/selfCheck';
 import { fixture } from '../engine/fixtures/compatKit';
 import { deserialize, serialize } from '../engine/save';
 import {
-  addCrewAlarms, addReport, CREW_ALARM_KEEP, CREW_ALARM_SNAP_CHARS, CREW_ALARM_TRIM, crewAlarmHousekeeping, crewAlarmSig, exportFile, exportSelection, isCrewAlarm, makeReport, memoryStore, newCrewAlarms, parseBugsFile,
+  addCrewAlarms, addReport, addSelfCheck, CREW_ALARM_KEEP, CREW_ALARM_SNAP_CHARS, CREW_ALARM_TRIM, crewAlarmHousekeeping, crewAlarmSig, exportFile, exportSelection, isCrewAlarm, makeReport, memoryStore, newCrewAlarms, parseBugsFile,
   resetSnapChain, snapshotFor, snapshotText, snapshotTextFor, type BugContext, type BugReport, type BugReportMeta, type CrewAlarmEntry,
 } from './bugReports';
 import { crewAlarmEntry } from './selfCheckFiler';
@@ -166,6 +166,32 @@ describe('v0.22.1 crew alarms in Bug reports: quiet, deduped, small', () => {
     const bytes = Buffer.byteLength(file, 'utf8');
     expect(bytes).toBeLessThan(3 * 1024 * 1024);
     for (const r of back.reports) expect(deserialize(snapshotTextFor(r, back.reports)).flights.f39l.no).toBe('CVE166');
+  });
+});
+
+describe('v0.27.5 self-checks are kept like crew alarms (the 28 Feb 2029 Chevron export was 164 MB)', () => {
+  it('a self-check a day keeps the changes since the record before, not the whole game, and shares the cap', async () => {
+    const g = raw();
+    const store = memoryStore();
+    resetSnapChain();
+    const snap = () => serialize(g, 'bug');
+    await addCrewAlarms([entry({ t: g.now })], () => ctx(g), snap, (t) => fmtDateTime(t), store, 100);
+    for (let i = 0; i < 12; i++) {
+      const r = { ...makeReport(null, { title: `Self-check: CREW SHORTAGE: VJ2041 in 3 h #${i}`, what: 'withheld', expected: 'x' }, ctx(g), 200 + i), auto: 'self-check' as const };
+      await addSelfCheck(r, snap, store);
+    }
+    const list = await store.list();
+    const checks = list.filter((r) => r.auto === 'self-check');
+    expect(checks.length).toBe(12);
+    // Every one can be replayed, and none carries a whole game of its own (the crew alarm before holds it).
+    expect(checks.every((r) => r.size > 0 && !!r.snapBase)).toBe(true);
+    const whole = list.find((r) => r.auto === 'crew-alarm')!;
+    expect(checks.reduce((n, r) => n + r.size, 0)).toBeLessThan(whole.size * 2);
+    const full = (await Promise.all(list.map((r) => store.get(r.id)))) as BugReport[];
+    for (const r of full) expect(deserialize(snapshotTextFor(r, full)).flights.f39l.no).toBe('CVE166');
+    // One cap for both: past it the oldest self-checks go too.
+    const many: BugReportMeta[] = Array.from({ length: CREW_ALARM_KEEP + 3 }, (_, i) => ({ ...checks[0], id: `s${i}`, createdAt: i }));
+    expect(crewAlarmHousekeeping(many).remove.length).toBeGreaterThan(0);
   });
 });
 

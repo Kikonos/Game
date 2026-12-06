@@ -28,7 +28,7 @@ import { setFarLateHook } from '../contracts/schedule';
 import { relinkPositioning } from '../contracts/schedule';
 import { retireTypes } from './retired';
 import { registerResolvers, repairRescue } from './events';
-import { monthEndBill } from './finance';
+import { monthEndBill, seedCashSplit } from './finance';
 import { dailyApprovalGate, resolveApprovalLate } from './approvalGate';
 export { atRiskLine, gateMisses, jobsAtRisk, legApprovals, legsAtRisk } from './approvalGate';
 import { DISRUPT_RESOLVERS, holdingForDecision, onDivertedArrival, onOpsEvent, opsState, rollBirdStrike, rollSickAway } from './disrupt';
@@ -223,6 +223,8 @@ export const opsModule: SimModule = {
     dropMootFerries(g);
     syncGoals(g);
     g.finance.negSince ??= null;
+    // v0.27.5 the Finance cash chart: this month and the last, from before the cash was split, split from their records.
+    seedCashSplit(g);
     // v0.5.1 liveries: client paint of a contract no longer in the save is gone; the company livery normalised (idempotent).
     for (const ac of Object.values(g.fleet)) if (ac.paintedFor && !g.contracts[ac.paintedFor]) delete ac.paintedFor;
     // v0.7.3 pilots' and cabin crew's rest facilities from the v0.7.2 {bunks, seats} (old widebodies keep bunks).

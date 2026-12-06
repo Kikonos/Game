@@ -191,7 +191,7 @@ export function resolveRotation(g: GameState, rotId: string, choice: RouteChoice
     subcharterFlights(g, ids, rv);
     // (Paid now; the route's share is booked as each sector flies: noteRouteSub.)
     post(g, 'subcharter', -(cost - pre));
-    cashOnly(g, -pre);
+    cashOnly(g, -pre, 'bills');
     rot.operatedBy = rv;
     rot.aircraftId = null;
     g.network!.stats.subs++;

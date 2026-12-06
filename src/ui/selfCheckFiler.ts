@@ -5,7 +5,7 @@ import { takeCrewAlarmRecords, takeSelfCheckRecords } from '../engine/crew/selfC
 import { crewShortCard } from '../engine/crew';
 import { fmtDateTime } from '../engine/core/time';
 import type { CrewAlarmRecord, GameState, SelfCheckRecord } from '../engine/core/types';
-import { addCrewAlarms, addReport, makeReport, SELF_CHECK_EXPECTED, type CrewAlarmEntry } from './bugReports';
+import { addCrewAlarms, addSelfCheck, makeReport, SELF_CHECK_EXPECTED, type CrewAlarmEntry } from './bugReports';
 import { serialize } from '../engine/save';
 import { contextNow } from './modals/BugReportModals';
 
@@ -26,8 +26,11 @@ export function fileSelfChecks(g: GameState): void {
   try {
     const ref = recs[0].flightId && g.flights[recs[0].flightId] ? { kind: 'flight' as const, id: recs[0].flightId } : undefined;
     // v0.23.1 marked as the game's own (the clean-up when the game opens tells it from the player's reports).
-    const r = { ...makeReport(g, selfCheckWords(recs), contextNow(g, ref ? { ref } : undefined)), auto: 'self-check' as const };
-    addReport(r).catch((e) => console.warn('[self-check] could not file the report', e));
+    // v0.27.5 its game kept like a crew alarm's (the changes since the record before) and under the same cap: a whole
+    // game each made the 28 Feb 2029 Chevron export 164 MB.
+    const r = { ...makeReport(null, selfCheckWords(recs), contextNow(g, ref ? { ref } : undefined)), auto: 'self-check' as const };
+    const text = serialize(g, 'bug');
+    addSelfCheck(r, () => text).catch((e) => console.warn('[self-check] could not file the report', e));
   } catch (e) {
     console.warn('[self-check] could not file the report', e);
   }

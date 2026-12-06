@@ -1724,7 +1724,16 @@ export interface MonthStatement {
   cashStart: number;
   cashEnd: number;
   closed: boolean;
+  /**
+   * v0.27.5 (28 Feb 2029 Chevron: "where did the money come from?") the cash that moved this month by where it came
+   * from or went (core/ledger: every post and cashOnly). Absent in months before v0.27.5: the Finance cash chart
+   * shows what it cannot split as "Other".
+   */
+  cash?: Partial<Record<CashKind, number>>;
 }
+
+/** v0.27.5 where a cash movement came from or went (the Finance cash chart's bars). */
+export type CashKind = 'clients' | 'bills' | 'investor' | 'bank' | 'aircraft' | 'other';
 
 export interface Receivable {
   id: string;

@@ -253,7 +253,7 @@ export function onSaleClose(g: GameState, ev: SimEvent): void {
   if (rest.length) removeFlights(g, rest.map((f) => f.id));
   const book = ac.ownership.kind === 'owned' ? ac.ownership.bookValue : 0;
   // Cash moves by exactly the price; the statement shows the gain or loss over book value.
-  cashOnly(g, book);
+  cashOnly(g, book, 'aircraft');
   post(g, 'assetSale', s.price - book);
   // v0.16 the loan on it is cleared from the proceeds (engine/finance).
   repayLoanFromProceeds(g, ac.id);

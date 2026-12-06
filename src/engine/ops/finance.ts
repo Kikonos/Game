@@ -3,14 +3,14 @@
 
 import { v09Stats } from '../crew/dayPlan';
 import { BAL } from '../core/balance';
-import { cashOnly, post, statementTotals } from '../core/ledger';
+import { cashKindOf, cashOnly, COST_CATS, post, statementTotals } from '../core/ledger';
 import { pushMessage } from '../core/messages';
 import { cardMeta, cashLowCard, cashNegativeCard, invoiceOverdueCard, postProblem } from '../problems';
 import { requestPause } from '../core/pause';
 import { typeOf } from '../core/perf';
 import { DAY, daysInMonth, fmtDay, fmtMonth, monthKey, monthStart, nextMonthStart, yearOf } from '../core/time';
 import { ageFactor } from '../../data/acmiTypes';
-import type { Aircraft, GameState, Minute, MonthKey, MonthStatement, SimEvent } from '../core/types';
+import type { Aircraft, CashKind, GameState, LedgerCat, Minute, MonthKey, MonthStatement, SimEvent } from '../core/types';
 import { joinsAt, paidShare } from '../crew';
 import { brokerCut } from '../contracts/accept';
 import { mghFor, wetMonthLines } from '../contracts/billing';
@@ -31,6 +31,30 @@ export function newStatement(month: MonthKey, cash: number): MonthStatement {
 }
 
 export const monthProfit = (st: MonthStatement) => statementTotals(st.lines).profit;
+
+/**
+ * v0.27.5 load: this month and the last one, from before the cash was split by where it came from, get the split their
+ * records still hold. Bills from the cost lines (every cost moved cash as it was booked), client payments from the
+ * invoices paid in the month. What that cannot place (ticket sales, deposits, an investor) the cash chart shows as Other.
+ */
+export function seedCashSplit(g: GameState): void {
+  const f = g.finance;
+  const last = f.history.filter((m) => m.month < f.current.month).sort((a, b) => b.month - a.month)[0];
+  for (const st of [f.current, last]) {
+    if (!st || st.cash) continue;
+    const a = monthStart(st.month);
+    const b = monthStart(st.month + 1);
+    const c: Partial<Record<CashKind, number>> = {};
+    for (const [cat, v] of Object.entries(st.lines) as [LedgerCat, number][]) {
+      if (!v || !(COST_CATS.includes(cat) || cat === 'interestIncome' || cat === 'refund')) continue;
+      const k = cashKindOf(cat);
+      c[k] = (c[k] ?? 0) + v;
+    }
+    const paid = f.receivables.filter((r) => r.paid !== null && r.paid >= a && r.paid < b).reduce((s, r) => s + paidToUs(r), 0);
+    if (paid) c.clients = (c.clients ?? 0) + paid;
+    st.cash = c;
+  }
+}
 
 /**
  * Share of month k an aircraft is on the AOC (delivered and not yet returned). v0.12.1 `leaveAt`: it leaves the
@@ -181,7 +205,7 @@ export function onPayment(g: GameState, ev: SimEvent): void {
   const r = g.finance.receivables.find((x) => x.id === ev.id);
   if (!r || r.paid !== null || g.now < r.payAt) return;
   // v0.16 a factored invoice: the bank advanced most of it at the sale; only the balance reaches us (engine/finance).
-  cashOnly(g, paidToUs(r));
+  cashOnly(g, paidToUs(r), 'clients');
   settleFactored(g, r);
   r.paid = g.now;
   const late = Math.floor((g.now - r.due) / DAY);

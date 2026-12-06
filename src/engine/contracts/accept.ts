@@ -536,7 +536,7 @@ function settleCharter(g: GameState, c: Contract, target: number, desc: string):
     excess -= v;
   }
   g.finance.receivables = g.finance.receivables.filter((r) => !isCharterInv(r, c) || r.amount > 0);
-  if (excess > 0) cashOnly(g, -excess);
+  if (excess > 0) cashOnly(g, -excess, 'clients');
   c.invoiced = target;
   return excess;
 }

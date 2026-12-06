@@ -28,7 +28,7 @@ import { sideRng } from '../contracts/paintTerms';
 import { chainBackward, type ChainLeg } from '../contracts/plan';
 import { bumpClient, LEVEL_NAME, LEVEL_ORDER, levelOf } from '../contracts/relations';
 import { planPositioning } from '../contracts/schedule';
-import { applyCrewFix, crewControl, flightCrewStatus, rerosterFrom, seatsText, setHourlyHook, shortFlights } from '../crew';
+import { applyCrewFix, crewControl, flightCrewStatus, rerosterFrom, seatsText, setDeskHook, setHourlyHook, shortFlights } from '../crew';
 import { setFixHook } from '../crew/control';
 import { takesPublishedOff, v09Stats } from '../crew/dayPlan';
 import { dutyNeed, type ChainShape } from '../crew/duties';
@@ -890,7 +890,7 @@ export const deskFixBody = (msg: string, cost: number): string => `${msg}${cost 
  * leaves it short. A flight it acted on (or could not crew) is left alone until that shortage is over: no new tickets
  * every 6 h for the same seats. When nothing within its limits works it says so once, quietly.
  */
-export function crewDeskHour(g: GameState): number {
+export function crewDeskHour(g: GameState, only?: ReadonlySet<string>): number {
   const h = active(g, 'crewDesk');
   if (!h) return 0;
   const R = rulesOf(h);
@@ -902,7 +902,7 @@ export function crewDeskHour(g: GameState): number {
   let tried = 0;
   for (const row of rows) {
     if (n >= 3 || tried >= 6) break;
-    if (row.stage !== 'amber' || seen.has(`desk:${row.flightId}`)) continue;
+    if (row.stage !== 'amber' || seen.has(`desk:${row.flightId}`) || (only && !only.has(row.flightId))) continue;
     tried++;
     // Previews of the desk's own fixes only (a ticket, a call-in and, within its limit, a jet): what each leaves.
     const v = crewControl(g, row.flightId, { previews: true, noCard: true, only: (R.jetMax ?? 0) > 0 ? DESK_FIXES : DESK_FIXES.slice(0, 2) });
@@ -1051,6 +1051,18 @@ export function watchDeskHour(g: GameState): number {
   h.seen = seen;
   return n;
 }
+
+// v0.27.5 before a first warning (crew/control.ts escalate): the desk tries the flights about to turn amber.
+setDeskHook((g, ids) => {
+  if (!g.heads) return 0;
+  const was = acting;
+  acting = true;
+  try {
+    return crewDeskHour(g, new Set(ids));
+  } finally {
+    acting = was;
+  }
+});
 
 setHourlyHook((g) => {
   if (!g.heads) return;

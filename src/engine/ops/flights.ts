@@ -766,7 +766,7 @@ export function subcharterLegs(g: GameState, legs: Flight[], rivalId: string, co
     retimeFlight(g, f, std, std + f.block);
   }
   if (cost) post(g, 'subcharter', -(cost - pre));
-  if (pre) cashOnly(g, -pre);
+  if (pre) cashOnly(g, -pre, 'bills');
   stats(g).subchartered += rev.length;
   if (rev.length) {
     bumpReliable(g, hit.reliability);

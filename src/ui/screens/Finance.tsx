@@ -26,6 +26,7 @@ import { monthEndCosts } from '../shell/cashRate';
 import { Financing } from './finance/Financing';
 import { DebtPanel } from './finance/DebtPanel';
 import { AgingBar, CashSpark, ProfitSteps } from './finance/FinVisuals';
+import { CashBridge } from './finance/CashBridge';
 import { profitSteps, receivableAging } from './finance/finVisual';
 
 /** v0.27 the Profit tile's '?': what its three bars are. */
@@ -153,7 +154,8 @@ export function FinanceScreen() {
   const monthsKey = seriesKey(months);
   // Wet leases invoice at month end; show what is already earned so mid-month profit is not misleading.
   const earned = earnedUnbilled(g);
-  const afterMonthEnd = cur.profit + earned - monthEndCosts(g);
+  const dueOnFirst = monthEndCosts(g);
+  const afterMonthEnd = cur.profit + earned - dueOnFirst;
   // v0.7.1 §14: the cash card on top with the date it bites; a losing month is one calm line (only while this month
   // is losing too, or after two in a row), which the player can put away. The full card stays behind Explain in the Inbox.
   const cash = problemAt(g, { kind: 'cash', id: 'cash' });
@@ -203,6 +205,8 @@ export function FinanceScreen() {
           {overdue > 0 ? <span className="warn">{money(overdue)} late</span> : 'none late'}
         </>} />
       </div>
+      {/* v0.27.5 where the cash came from: this month, last month, since the start (ui/screens/finance/CashBridge.tsx). */}
+      <CashBridge g={g} due={dueOnFirst} />
       <MonthCharts pts={months} k={monthsKey} />
       <Card title="Receivables" sub={`${open.length} unpaid · ${money(outstanding)}`} bodyClass="flush" className="mt-16">
         <AgingBar buckets={aging} />

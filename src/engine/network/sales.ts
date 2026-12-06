@@ -256,7 +256,7 @@ export function dailySales(g: GameState, route: Route): void {
       if (cash) {
         // Direct sales (website, cards) pay at once; agents' sales come through BSP twice a month (UPDATE-0.19 add. 3 c).
         const bsp = Math.round(cash * BAL.v019.sales.bspShare);
-        cashOnly(g, Math.round(cash) - bsp);
+        cashOnly(g, Math.round(cash) - bsp, 'clients');
         g.network!.bspDue = (g.network!.bspDue ?? 0) + bsp;
         route.unearned = Math.round(route.unearned + cash);
       }
@@ -354,7 +354,7 @@ function stopoverSales(g: GameState, route: Route, rot: Rotation, dir: Dir, idx:
     s1.sold = Math.round((s1.sold ?? 0) + (cT * b1) / (b1 + b2) + c1$);
     s2.sold = Math.round((s2.sold ?? 0) + (cT * b2) / (b1 + b2) + c2$);
     const bsp = Math.round(cash * BAL.v019.sales.bspShare);
-    cashOnly(g, Math.round(cash) - bsp);
+    cashOnly(g, Math.round(cash) - bsp, 'clients');
     g.network!.bspDue = (g.network!.bspDue ?? 0) + bsp;
     route.unearned = Math.round(route.unearned + cash);
   }

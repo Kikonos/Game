@@ -601,11 +601,11 @@ export function signOffer(g: GameState, o: AircraftOffer, s: SignOpts): ActionRe
   const opts = { delivery: s.delivery };
   const acName = cleanAircraftName(s.name ?? '');
   const t = typeOf(o.typeId);
-  cashOnly(g, -s.pay);
+  cashOnly(g, -s.pay, 'aircraft');
   if (fee) post(g, 'delivery', -fee);
   // v0.17 (§G.3, §E.3) the transition cost and an up-front reserves deposit (refunded at return).
   if (s.transition) post(g, 'transition', -s.transition);
-  if (o.reservesDeposit && o.kind === 'dryLeaseIn') cashOnly(g, -o.reservesDeposit);
+  if (o.reservesDeposit && o.kind === 'dryLeaseIn') cashOnly(g, -o.reservesDeposit, 'aircraft');
   const age = Math.max(0, yearOf(g.now) - o.builtYear);
   // v0.7.2 hours and cycles on the sale model's norms (its adjustments average 1.0 on a fresh purchase).
   const w = t.body === 'wide' ? 1 : 0;
@@ -744,8 +744,8 @@ export function onLeaseEnd(g: GameState, ev: SimEvent): void {
     pushMessage(g, { tone: 'warn', cat: 'company', title: `Lease extended: ${ac.reg}`, body: `${why}, so the lease rolls on a month at ${usd(ac.ownership.rentPerMonth)} (+10%). Book the return or extend.`, ref: { kind: 'aircraft', id: ac.id } });
     return;
   }
-  if (ac.ownership.deposit) cashOnly(g, ac.ownership.deposit);
-  if (ac.ownership.reservesDeposit) cashOnly(g, ac.ownership.reservesDeposit);
+  if (ac.ownership.deposit) cashOnly(g, ac.ownership.deposit, 'aircraft');
+  if (ac.ownership.reservesDeposit) cashOnly(g, ac.ownership.reservesDeposit, 'aircraft');
   delete g.fleet[ac.id];
   touchFlights(g);
   pushMessage(g, { tone: 'info', cat: 'company', title: `${ac.reg} returned`, body: `Redelivered to ${ac.ownership.lessor}.${ac.ownership.deposit ? ` Deposit ${usd(ac.ownership.deposit)} refunded.` : ''}` });

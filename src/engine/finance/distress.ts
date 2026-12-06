@@ -107,7 +107,7 @@ function sweep(g: GameState, xs: Instalment[], end: Minute): { total: number; fe
   for (const x of xs) {
     if (x.at > end) { left.push(x); continue; }
     const f = Math.min(x.fee, x.amount);
-    cashOnly(g, -(x.amount - f));
+    cashOnly(g, -(x.amount - f), 'bills');
     if (f) post(g, 'distress', -f);
     total += x.amount;
     fee += f;
@@ -201,7 +201,7 @@ function monthlyRent(g: GameState, k: MonthKey, end: Minute): void {
     if (idx >= 0 && idx < r.months) {
       const rent = ac ? Math.round(rentOf(g, ac, k)) : 0;
       if (rent > 0) {
-        cashOnly(g, rent);
+        cashOnly(g, rent, 'bills');
         r.deferred += rent;
         d.stats.deferred += rent;
       }
@@ -284,7 +284,7 @@ export function startPlan(g: GameState, gp: CreditorGroup, months: number): Acti
   const q = planQuote(g, gp, months);
   if (q.why) return { ok: false, error: q.why };
   const d = distress(g);
-  cashOnly(g, q.amount);
+  cashOnly(g, q.amount, 'bills');
   d.stats.deferred += q.amount;
   d.stats.premiums += q.fee;
   const p: PaymentPlan = { id: nextId(g, 'pp'), group: gp, creditor: q.creditor, amount: q.amount, fee: q.fee, months: q.months, repay: instalments(g.now, q.amount + q.fee, q.fee, q.months), at: g.now, missed: 0 };
@@ -376,7 +376,7 @@ export function seekInvestor(g: GameState): ActionResult {
     pushMessage(g, { tone: 'warn', cat: 'finance', title: 'The funds pass', body: `${q.name} and two others looked at the books and the audit record (clean ${Math.round(g.company.reputation.clean)}) and passed. Ask again in 60 days.`, cue: 'message' });
     return { ok: true, msg: 'The funds passed this time' };
   }
-  cashOnly(g, q.amount);
+  cashOnly(g, q.amount, 'investor');
   const f = g.finance;
   if (q.rescue) {
     f.rescues = (f.rescues ?? 0) + 1;
@@ -554,7 +554,7 @@ function monthlySalary(g: GameState, k: MonthKey, end: Minute): void {
   if (sd.monthsLeft > 0) {
     const bill = monthEndBill(g, k);
     const amount = Math.round(bill.salaries * sd.share + bill.heads);
-    cashOnly(g, amount);
+    cashOnly(g, amount, 'bills');
     sd.deferred += amount;
     sd.monthsLeft--;
     d.stats.deferred += amount;
@@ -643,7 +643,7 @@ export function askPrepayment(g: GameState, receivableId: string): ActionResult 
     return { ok: true, msg: `${name} said no` };
   }
   r.prepay = { at: g.now, discount: q.discount };
-  cashOnly(g, r.amount);
+  cashOnly(g, r.amount, 'clients');
   post(g, 'distress', -q.discount);
   d.stats.discounts += q.discount;
   r.paid = g.now;
@@ -732,7 +732,7 @@ export function fileRestructuring(g: GameState): ActionResult {
     written += lineCut;
   }
   const noCash = written - w0;
-  if (noCash > 0) { post(g, 'distress', noCash); cashOnly(g, -noCash); }
+  if (noCash > 0) { post(g, 'distress', noCash); cashOnly(g, -noCash, 'bills'); }
   d.stats.writtenOff += written;
   // Claims frozen: the plan period; the label and the credit ban.
   d.per = { at: g.now, until: q.until, labelUntil: q.labelUntil, noCreditUntil: q.noCreditUntil, writtenOff: written, fees: q.fee, cancelled: 0 };

@@ -306,7 +306,7 @@ export function subcharterRotation(g: GameState, route: Route, rot: Rotation, ri
   // (Paid now; the route's share is booked as each sector flies: noteRouteSub.)
   const pre = noteRouteSub(g, rot.sectors.map((x) => (x.flightId ? g.flights[x.flightId] : undefined)).filter((x): x is Flight => !!x), cost);
   post(g, 'subcharter', -(cost - pre));
-  cashOnly(g, -pre);
+  cashOnly(g, -pre, 'bills');
   g.network!.stats.subs++;
   const name = g.rivals.find((r) => r.id === rv)?.name ?? 'another operator';
   pushRouteNote(g, route, 'info', `${name} flies ${fmtDay(rot.dep)} for us`, `Sub-chartered for ${usd(cost)}: the passengers keep their tickets, no penalty.`, null);
@@ -500,7 +500,7 @@ export function cancelRotation(g: GameState, rotId: string, why = 'Cancelled by 
   // Refunds: the ticket cash held for the sectors not flown goes back.
   for (const s of rot.sectors) {
     if (s.accrued || !s.sold) continue;
-    cashOnly(g, -s.sold);
+    cashOnly(g, -s.sold, 'clients');
     route.unearned = Math.max(0, Math.round(route.unearned - s.sold));
     s.sold = 0;
   }

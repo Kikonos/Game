@@ -145,7 +145,7 @@ export function refundSub(g: GameState, rot: Rotation): number {
   for (const s of rot.sectors) {
     if (s.accrued || s.voided || !s.subCost) continue;
     const fee = Math.round(s.subCost * share);
-    cashOnly(g, s.subCost - fee);
+    cashOnly(g, s.subCost - fee, 'bills');
     accrue(g, 'subcharter', s.subCost - (s.subPre ?? 0) - fee);
     delete s.subPre;
     s.subCost = 0;

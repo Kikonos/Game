@@ -476,6 +476,13 @@ let previewing = 0;
 
 let escalating = false;
 
+/** v0.27.5 the crew desk (ops/heads.ts registers it: ops imports crew, not the reverse); returns the flights it crewed. */
+// eslint-disable-next-line no-var -- set while modules load in a cycle (var: no temporal dead zone)
+var deskHook: ((g: GameState, flightIds: readonly string[]) => number) | null | undefined;
+export function setDeskHook(f: (g: GameState, flightIds: readonly string[]) => number): void {
+  deskHook = f;
+}
+
 export function escalateShortages(g: GameState, opts: { reroster?: boolean; freeFix?: boolean } = {}): void {
   if (previewing || escalating) return;
   escalating = true;
@@ -695,6 +702,12 @@ function escalate(g: GameState, reroster: boolean, freeFix: boolean): void {
       }
     }
     if (waited) list = shortFlights(g);
+  }
+  // v0.27.5 (28 Feb 2029 Chevron: "crew alarms that fix themselves") the crew desk, when hired, has its go before a
+  // first warning, not 3 to 6 h after it at its next round: a flight it crews never chimes, its note says what it did.
+  if (freeFix && deskHook) {
+    const fresh = list.filter((x) => x.stage === 'amber' && !g.flights[x.flightId].crewAlert).map((x) => x.flightId);
+    if (fresh.length && deskHook(g, fresh) > 0) list = shortFlights(g);
   }
   // v0.16.1 a mark on a flight whose crew is complete and legal again (a fix, a re-cut duty) is cleared: the alarm, the
   // Schedule's red mark and the sheet's "Crew legal" must agree, and a new shortage later rings again.

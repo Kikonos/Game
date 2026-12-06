@@ -218,7 +218,7 @@ export function setRouteCabin(g: GameState, routeId: string, to: RouteCabin): st
             const take = Math.min(left, s.sold ?? 0);
             if (take > 0) { s.sold = (s.sold ?? 0) - take; left -= take; }
           }
-          cashOnly(g, -back);
+          cashOnly(g, -back, 'clients');
           r.unearned = Math.max(0, Math.round(r.unearned - back));
           refunded += back;
         }

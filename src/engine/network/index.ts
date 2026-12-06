@@ -98,14 +98,14 @@ function releaseBsp(g: GameState): void {
   const N = g.network!;
   const h = N.bspHold;
   if (h && g.now >= h.until) {
-    cashOnly(g, h.amount);
+    cashOnly(g, h.amount, 'clients');
     delete N.bspHold;
   }
   if (N.bspDue) {
     const d = new Date(Date.UTC(2000, 0, 1) + g.now * 60_000);
     const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
     if (d.getUTCDate() === 15 || d.getUTCDate() === last) {
-      cashOnly(g, N.bspDue);
+      cashOnly(g, N.bspDue, 'clients');
       N.bspDue = 0;
     }
   }
@@ -221,7 +221,7 @@ function strandedRotations(g: GameState, r: Route): void {
       }
     }
     if (refund) {
-      cashOnly(g, -Math.round(refund));
+      cashOnly(g, -Math.round(refund), 'clients');
       r.unearned = Math.max(0, Math.round(r.unearned - refund));
     }
     if (comp) post(g, 'paxComp', -Math.round(comp));
@@ -246,7 +246,7 @@ function voidSector(g: GameState, r: Route, rot: Rotation, s: SectorLoad, f: Fli
   const comp = routeDisruptionCost(g, f, 'cancel', 0, notOursCancel(f.delayReason));
   if (comp) post(g, 'paxComp', -comp);
   if (s.sold) {
-    cashOnly(g, -s.sold);
+    cashOnly(g, -s.sold, 'clients');
     r.unearned = Math.max(0, Math.round(r.unearned - s.sold));
     s.sold = 0;
   }
