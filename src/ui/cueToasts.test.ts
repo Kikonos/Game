@@ -26,7 +26,7 @@ describe('v0.27.7 every cue lands in the Ops log, never a pop-up', () => {
     takeCueEvents();
     const spy = vi.spyOn(sound, 'play').mockImplementation(() => {});
     for (const c of CUES) {
-      if (c === 'offerCall' || c === 'counterReply' || c === 'routeStudy' || c === 'routeLaunched' || c === 'delivered') continue;
+      if (c === 'offerCall' || c === 'counterReply' || c === 'routeStudy' || c === 'routeLaunched' || c === 'delivered' || c === 'flightDep' || c === 'flightArr') continue;
       cue(c, { title: `What it is: ${c}`, tone: 'info' });
       store.emit();
       expect(store.log[0]?.title, c).toBe(`What it is: ${c}`);
@@ -61,13 +61,15 @@ describe('v0.27.7 every cue lands in the Ops log, never a pop-up', () => {
     spy.mockRestore();
   });
 
-  it('departures and landings are quiet grey lines (silent by default)', () => {
+  it('departures and landings stay out of the log (silent by default)', () => {
     takeCueEvents();
     const spy = vi.spyOn(sound, 'play').mockImplementation(() => {});
+    const before = store.log.length;
     cue('flightDep', { title: 'TP1 departed Lisbon', ref: { kind: 'flight', id: 'x' } });
+    cue('flightArr', { title: 'TP1 landed in Porto', ref: { kind: 'flight', id: 'x' } });
     store.emit();
-    expect(store.log[0].title).toBe('TP1 departed Lisbon');
-    expect(store.log[0].tone).toBe('dim');
+    expect(store.log.length).toBe(before);
+    expect(store.log.some((e) => /TP1/.test(e.title))).toBe(false);
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });

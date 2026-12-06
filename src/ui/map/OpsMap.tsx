@@ -25,8 +25,9 @@ import { slipsOfAircraft } from '../../engine/crew';
 import { commercialFlightsBetween, FLIGHT_TYPE_HINT, FLIGHT_TYPE_LABEL, worldEventPins, worldZones } from '../../engine/ops';
 import { store, useClock, useGame, useStore, useTheme } from '../store';
 import { aircraftMarks } from '../opsLog';
+import { openMark } from '../shell/OpsLog';
 import { COMPACT_SHORT, useTouch } from '../useMedia';
-import { AircraftLayer, ArcsLayer, CommercialLayer, DiversionLayer, divMarks, HIT_R, type LiveShared, NightLayer, newShared, PathsLayer, PinsLayer, pinOffset, SlipArcsLayer, SlipMarksLayer, WeatherLayer, WX_OFF } from './LiveLayers';
+import { AircraftLayer, ArcsLayer, CommercialLayer, DiversionLayer, divMarks, HIT_R, type LiveShared, NightLayer, newShared, PathsLayer, PinsLayer, pinOffset, SlipArcsLayer, SlipMarksLayer, TAG_DY, WeatherLayer, WX_OFF } from './LiveLayers';
 import { SpotterPanel } from './Spotter';
 import { SIL_COLOURS, silhouette } from './silhouettes';
 import { nextDeparture, SPOT_SECONDS, spotList, spotNext } from './spotter';
@@ -136,7 +137,7 @@ function FleetStrip({ g, sel, panelOpen, marks }: { g: GameState; sel?: Ref; pan
             const mk = marks.get(ac.id);
             const alert = mk && mk.tone !== 'good' ? mk : null;
             return (
-              <button key={ac.id} data-ac={ac.id} role="listitem" className={`ops-chip ${on ? 'on' : ''} ${alert ? `alert t-${alert.tone}` : ''}`} title={`${ac.reg} · ${alert ? `${alert.tag} · ` : ''}${ci.line}`} onClick={() => store.select(on ? undefined : { kind: 'aircraft', id: ac.id })}>
+              <button key={ac.id} data-ac={ac.id} role="listitem" className={`ops-chip ${on ? 'on' : ''} ${alert ? `alert t-${alert.tone}` : ''}`} title={`${ac.reg} · ${alert ? `${alert.tag} · ` : ''}${ci.line}`} onClick={() => (alert?.need ? openMark(ac.id, alert.need) : store.select(on ? undefined : { kind: 'aircraft', id: ac.id }))}>
                 {alert?.badge && <span className="ops-chip-badge" aria-hidden>{alert.badge}</span>}
                 <span className={`op-dot ${ci.tone}`} aria-hidden />
                 <span className="ops-chip-t">
@@ -426,8 +427,9 @@ export function OpsMap() {
 
   /** Airports and projection shared.aps was built for (rebuilt only when they change). */
   const apsFor = useRef<{ a: MapAirport[] | null; proj: MapLayerCtx['proj'] | null }>({ a: null, proj: null });
-  const refs = useRef({ g, pins, evPins, slipMarks, marked, airports, wx, proj: null as MapLayerCtx['proj'] | null });
+  const refs = useRef({ g, pins, evPins, slipMarks, marked, airports, wx, acMarks, proj: null as MapLayerCtx['proj'] | null });
   refs.current.g = g;
+  refs.current.acMarks = acMarks;
   refs.current.wx = wx;
   refs.current.slipMarks = slipMarks;
   refs.current.pins = pins;
@@ -457,7 +459,15 @@ export function OpsMap() {
       const tapIt = 'decision' in m.tap ? () => { const id = (m.tap as { decision: string }).decision; if (game.decisions.some((d) => d.id === id)) store.openModal({ kind: 'decision', decisionId: id }); } : (m.tap as { sel: Ref }).sel;
       if (q) items.push({ x: q[0] + WX_OFF[0] * unit, y: q[1] + WX_OFF[1] * unit, item: tapIt });
     }
-    for (const [id, p] of shared.ac) if (game.fleet[id]) items.push({ x: p[0], y: p[1], item: { kind: 'aircraft', id } });
+    for (const [id, p] of shared.ac) {
+      if (!game.fleet[id]) continue;
+      // v0.27.8 an aircraft that needs the player: its ring and its tag open the fix (crew control, the AOG card...).
+      const need = refs.current.acMarks.get(id)?.need;
+      if (!need) { items.push({ x: p[0], y: p[1], item: { kind: 'aircraft', id } }); continue; }
+      const fix = () => openMark(id, need);
+      items.push({ x: p[0], y: p[1], item: fix });
+      items.push({ x: p[0], y: p[1] - TAG_DY * unit, item: fix });
+    }
     for (const [id, p] of shared.cm) items.push({ x: p[0], y: p[1], item: { kind: 'flight', id } });
     for (const p of pinList) {
       const q = pinPoint(p.code, unit);

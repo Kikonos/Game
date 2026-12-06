@@ -522,7 +522,10 @@ class GameStore {
         logIt();
         continue;
       }
-      logIt();
+      // v0.27.8 routine departures and landings stay out of the log (too many): the day line counts them.
+      if (e.cue === 'flightDep' || e.cue === 'flightArr') {
+        if (e.msgId) this.cueToasted.add(e.msgId);
+      } else logIt();
       kinds.push(soundKindOf(e.cue));
     }
     this.playDiet(kinds);

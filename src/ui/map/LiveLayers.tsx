@@ -71,6 +71,8 @@ const stats = { frames: 0, avgMs: 0, maxMs: 0, reset() { this.frames = 0; this.a
 const WRENCH = 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z';
 /** Hit radius in screen px (44 px target on touch). */
 export const HIT_R = { touch: 22, mouse: 14 };
+/** v0.27.8 how far above its aircraft a Needs-you tag stands (screen px; the map's tap test uses it too). */
+export const TAG_DY = 44;
 /** v0.7.1 chartered private jets: smaller still, in the same grey ink. */
 const JET_GLYPH_PX = 18;
 /** Airline legs are fetched for this many game minutes at a time, then filtered per frame. */
@@ -1277,7 +1279,7 @@ export function AircraftLayer({ ctx, g, shared, selected, selectedFlight, alerts
 /** v0.27.7 an aircraft's alert: ring (a need) and a tag on a short stem above it, in screen pixels. */
 function AlertMark({ a }: { a: { tone: 'bad' | 'warn' | 'good'; tag: string; fade: number } }) {
   const w = Math.round(a.tag.length * 6.6 + 18);
-  const y = -44;
+  const y = -TAG_DY;
   return (
     <g className={`ac-alert t-${a.tone}`} opacity={a.fade}>
       {a.tone !== 'good' && <circle className="halo" r={21} />}

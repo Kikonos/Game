@@ -16,6 +16,17 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.27.8',
+    name: 'Tap the ring to fix it, a calmer log',
+    features: [
+      'Tap the ring or the tag of an aircraft that needs you, or its card in the fleet strip. The fix opens right away: Crew Control for a crew shortage, the AOG card for a grounded aircraft.',
+    ],
+    improvements: [
+      'Departures and landings no longer fill the Ops log. The day line still counts them.',
+      'Bolder tags on the map: solid red, orange and green with white text.',
+    ],
+  },
+  {
     version: 'v0.27.7',
     name: 'The Ops log, no more pop-ups',
     features: [

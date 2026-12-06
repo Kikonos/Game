@@ -36,6 +36,12 @@ function iconOf(e: Pick<LogEntry, 'cat' | 'trophy' | 'title'>): ReactNode {
   return CAT_ICON[e.cat];
 }
 
+/** v0.27.8 a tap on an aircraft's ring, tag or card: the aircraft is selected and what it needs opens over it. */
+export function openMark(aircraftId: string, n: Need) {
+  store.select({ kind: 'aircraft', id: aircraftId });
+  openNeed(n);
+}
+
 /** Opens what a Needs-you item is about. */
 export function openNeed(n: Need) {
   const o = n.open;

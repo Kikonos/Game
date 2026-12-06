@@ -190,11 +190,14 @@ export interface Solved { key: string; word: string; aircraftId?: string; at: Mi
 export const TAG_MIN = 120;
 
 /** The map's marks per aircraft: a need (ring and tag) beats a solved one (a green tag that fades). Pure. */
-export function aircraftMarks(needs: Need[], solved: Solved[], now: Minute): Map<string, { tone: 'bad' | 'warn' | 'good'; tag: string; badge: string; fade: number }> {
-  const out = new Map<string, { tone: 'bad' | 'warn' | 'good'; tag: string; badge: string; fade: number }>();
+/** An aircraft's mark on the map and its card; `need` is what a tap on it opens (v0.27.8). */
+export interface AcMark { tone: 'bad' | 'warn' | 'good'; tag: string; badge: string; fade: number; need?: Need }
+
+export function aircraftMarks(needs: Need[], solved: Solved[], now: Minute): Map<string, AcMark> {
+  const out = new Map<string, AcMark>();
   for (const n of needs) {
     if (!n.aircraftId || out.has(n.aircraftId)) continue;
-    out.set(n.aircraftId, { tone: n.tone, tag: n.tag, badge: n.badge, fade: 1 });
+    out.set(n.aircraftId, { tone: n.tone, tag: n.tag, badge: n.badge, fade: 1, need: n });
   }
   for (const s of solved) {
     if (!s.aircraftId || out.has(s.aircraftId) || now - s.at > TAG_MIN || now < s.at) continue;
