@@ -25,6 +25,7 @@ import { slipsOfAircraft } from '../../engine/crew';
 import { commercialFlightsBetween, FLIGHT_TYPE_HINT, FLIGHT_TYPE_LABEL, worldEventPins, worldZones } from '../../engine/ops';
 import { store, useClock, useGame, useStore, useTheme } from '../store';
 import { aircraftMarks } from '../opsLog';
+import { ghostOut } from '../motion';
 import { openMark } from '../shell/OpsLog';
 import { COMPACT_SHORT, useTouch } from '../useMedia';
 import { AircraftLayer, ArcsLayer, CommercialLayer, DiversionLayer, divMarks, HIT_R, type LiveShared, NightLayer, newShared, PathsLayer, PinsLayer, pinOffset, SlipArcsLayer, SlipMarksLayer, TAG_DY, WeatherLayer, WX_OFF } from './LiveLayers';
@@ -272,7 +273,11 @@ function UpNext({ g }: { g: GameState }) {
   const list = upNextRows(g, NEXT_ROWS, now);
   if (!list.length) return null;
   const dated = list.some((r) => dayOff(now, r.t) > 1);
-  const fold = () => setFolded((v) => { writeFold(!v); return !v; });
+  // v0.27.9 folding slides the list up and away (motion.ts); unfolding slides it down (v0279motion.css).
+  const fold = () => {
+    if (!folded) ghostOut(document.querySelector('.ops-next-grid'), 'fold');
+    setFolded((v) => { writeFold(!v); return !v; });
+  };
   return (
     <div className={`ops-next card${dated ? ' dated' : ''}${folded ? ' folded' : ''}`} aria-label="Up next">
       <div className="ops-next-h">

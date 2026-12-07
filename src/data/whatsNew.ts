@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.27.9',
+    name: 'Smooth motion, a colour for each kind of news',
+    features: [
+      'Smooth motion everywhere. Dialogs rise in and settle, then shrink away. On a phone they slide up and back down. Side panels, the Ops log and Up next slide in and out.',
+      'Each kind of news has its own colour and icon: crew, fleet, offers, money, ops, network and other. The folded log shows them as small icons, so you can tell them apart.',
+    ],
+    improvements: [
+      'The board in the top bar always shows the latest news. It no longer shows the next departure.',
+      'On the map, the Ops log is see-through and the map runs under it.',
+      'Leads count as offers. Route changes have their own Network kind.',
+    ],
+  },
+  {
     version: 'v0.27.8',
     name: 'Tap the ring to fix it, a calmer log',
     features: [

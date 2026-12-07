@@ -1,0 +1,74 @@
+/* ==========================================================================
+   v0.27.9 motion, after Apple (the player: "I don't like harsh transitions").
+   Things glide in on a soft spring curve (iOS sheets: 0.32, 0.72, 0, 1) and leave a little faster on an ease-in.
+   A closing thing is unmounted at once; ui/motion.ts ghostOut leaves a frozen copy (.ghost-out) that plays the exit.
+   ========================================================================== */
+
+:root {
+  --spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --spring-out: cubic-bezier(0.32, 0, 0.67, 0);
+  --t-in: 0.46s;
+  --t-out: 0.28s;
+}
+.ghost-out { pointer-events: none !important; }
+
+/* ---------- dialogs: a card rises and settles; it scales down and fades when closed ---------- */
+html .modal-backdrop { animation: mo-fade-in 0.32s ease-out; }
+html .modal-backdrop .modal.modal { animation: mo-pop-in var(--t-in) var(--spring); }
+html .modal-backdrop.ghost-out { animation: mo-fade-out var(--t-out) var(--spring-out) forwards; }
+html .modal-backdrop.ghost-out .modal.modal { animation: mo-pop-out var(--t-out) var(--spring-out) forwards; }
+@keyframes mo-fade-in { from { opacity: 0; } }
+@keyframes mo-fade-out { to { opacity: 0; } }
+@keyframes mo-pop-in { from { opacity: 0; transform: translateY(16px) scale(0.96); } }
+@keyframes mo-pop-out { to { opacity: 0; transform: translateY(10px) scale(0.96); } }
+
+/* A phone: dialogs are sheets that slide up from the bottom edge and back down. */
+@media (max-width: 699.98px), (max-height: 499.98px) {
+  html .modal-backdrop .modal.modal { animation: mo-sheet-in 0.5s var(--spring); }
+  html .modal-backdrop.ghost-out .modal.modal { animation: mo-sheet-out 0.3s var(--spring-out) forwards; }
+}
+@keyframes mo-sheet-in { from { transform: translateY(100%); } }
+@keyframes mo-sheet-out { to { transform: translateY(100%); } }
+
+/* The phone's full-screen Ops log comes in from the right edge, like a pushed screen, and goes back the same way. */
+.oplog-full { animation: mo-push-in 0.5s var(--spring); }
+.oplog-full.ghost-out { animation: mo-push-out 0.3s var(--spring-out) forwards; }
+@keyframes mo-push-in { from { transform: translateX(100%); } }
+@keyframes mo-push-out { to { transform: translateX(100%); } }
+
+/* ---------- the Ops log column: it widens and narrows; the open log slides in and out from the right ---------- */
+@property --log-w { syntax: '<length>'; inherits: true; initial-value: 46px; }
+.shell.acmi { transition: --log-w var(--t-in) var(--spring); }
+.oplog.open { overflow: hidden; }
+.oplog.open > .ol-body-wrap { width: 312px; min-width: 312px; flex: 1 1 auto; min-height: 0; animation: mo-fade-in 0.3s ease-out; }
+.oplog.fold > * { animation: mo-fade-in 0.32s ease-out; }
+.oplog.ghost-log { animation: mo-log-out var(--t-out) var(--spring-out) forwards; }
+@keyframes mo-log-out { to { transform: translateX(100%); opacity: 0.2; } }
+
+/* ---------- the map's side panel slides in from the right, and back ---------- */
+.ops-panel { animation: mo-panel-in var(--t-in) var(--spring); }
+.ops-panel.ghost-panel { animation: mo-panel-out var(--t-out) var(--spring-out) forwards; }
+@keyframes mo-panel-in { from { opacity: 0; transform: translateX(32px); } }
+@keyframes mo-panel-out { to { opacity: 0; transform: translateX(32px); } }
+
+/* ---------- Up next unfolds downward and folds up ---------- */
+.ops-next-grid { animation: mo-unfold var(--t-in) var(--spring); transform-origin: top; }
+.ops-next-grid.ghost-fold { animation: mo-fold var(--t-out) var(--spring-out) forwards; z-index: 6 !important; }
+@keyframes mo-unfold { from { opacity: 0; transform: translateY(-10px) scaleY(0.92); } }
+@keyframes mo-fold { to { opacity: 0; transform: translateY(-10px) scaleY(0.92); } }
+
+/* ---------- small pop-overs grow from where they were opened ---------- */
+.term-pop, .ops-all, .snd-panel { animation: mo-pop-sm 0.34s var(--spring); }
+@keyframes mo-pop-sm { from { opacity: 0; transform: scale(0.94); } }
+
+/* ---------- a new screen settles in ---------- */
+.main > :not(.ghost-out) { animation: mo-screen-in 0.4s var(--spring); }
+@keyframes mo-screen-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---------- reduced motion: a quick fade only ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html .modal-backdrop .modal.modal, .oplog-full, .ops-panel, .ops-next-grid, .term-pop, .ops-all, .snd-panel, .main > *, .oplog.open > .ol-body-wrap, .oplog.fold > * {
+    animation: mo-fade-in 0.16s ease-out;
+  }
+  .shell.acmi { transition: none; }
+}

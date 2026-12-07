@@ -20,6 +20,15 @@
   display: flex; flex-direction: column;
 }
 
+/* v0.27.9 one colour per kind of event (each with its own icon too, so colour is never the only clue). */
+.c-crew { --kc: #8f7ff0; } .c-fleet { --kc: #de5b23; } .c-offers { --kc: #239fc8; } .c-money { --kc: #22a03c; }
+.c-flights { --kc: #b99600; } .c-network { --kc: #d84fa0; } .c-other { --kc: #8a96b0; }
+
+/* v0.27.9 the map runs under the log, which is see-through; the map's buttons keep clear of it (--edge-r). */
+.shell.acmi .main:has(.ops-map) { grid-column: 2 / -1; --edge-r: calc(var(--log-w) + var(--safe-r) + 16px); }
+.shell.acmi .main:has(.ops-map) ~ .oplog { background: rgba(var(--surface-rgb), 0.5); -webkit-backdrop-filter: blur(6px) saturate(1.2); backdrop-filter: blur(6px) saturate(1.2); }
+.shell.acmi .main:has(.ops-map) ~ .oplog.fold { background: rgba(var(--surface-rgb), 0.42); }
+
 /* ---------- folded: a strip of dots, newest on top ---------- */
 .oplog.fold { align-items: center; gap: 6px; padding-top: 8px; padding-bottom: calc(8px + var(--safe-b)); }
 .oplog.fold > button { flex-shrink: 0; }
@@ -35,20 +44,18 @@
 }
 .ol-count.t-warn { background: var(--warn); color: #1a1205; box-shadow: 0 0 0 4px rgba(var(--warn-rgb), 0.22); }
 .ol-dots {
-  flex: 1 1 0; min-height: 0; width: 100%; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 7px;
+  flex: 1 1 0; min-height: 0; width: 100%; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 4px;
   padding: 4px 0; background: none; border: none; cursor: pointer;
   mask-image: linear-gradient(180deg, #000 85%, transparent);
 }
 .ol-mark { font-family: var(--font-mono); font-size: 9px; color: var(--text-3); letter-spacing: -0.02em; }
-.ol-dot { width: 9px; height: 9px; border-radius: 99px; flex-shrink: 0; background: var(--accent); opacity: 0.5; }
-.ol-dot.new { opacity: 1; box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.16); }
-.ol-dot.t-bad { background: var(--bad); }
-.ol-dot.t-bad.new { box-shadow: 0 0 0 3px rgba(var(--bad-rgb), 0.2); }
-.ol-dot.t-warn { background: var(--warn); }
-.ol-dot.t-warn.new { box-shadow: 0 0 0 3px rgba(var(--warn-rgb), 0.2); }
-.ol-dot.t-good { background: var(--good); }
-.ol-dot.t-good.new { box-shadow: none; }
-.ol-dot.t-dim { width: 5px; height: 5px; background: var(--text-3); box-shadow: none; }
+.ol-dot {
+  width: 22px; height: 22px; border-radius: 99px; flex-shrink: 0; display: grid; place-items: center; font-style: normal;
+  color: var(--kc); opacity: 0.55;
+}
+.ol-dot svg { width: 14px; height: 14px; stroke-width: 2.4; }
+.ol-dot.new { opacity: 1; background: color-mix(in srgb, var(--kc) 18%, transparent); }
+.ol-dot.t-bad { box-shadow: 0 0 0 2px var(--alert-bad); opacity: 1; }
 .ol-dot.old { opacity: 0.3; }
 
 /* ---------- the board (top bar): split-flap cells ---------- */
@@ -89,9 +96,8 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .ob-dots { display: flex; gap: 4px; flex-shrink: 0; }
-.ob-dot { width: 6px; height: 6px; border-radius: 9px; background: #3ee6ff; opacity: 0.45; }
+.ob-dot { width: 6px; height: 6px; border-radius: 9px; background: var(--kc); opacity: 0.45; }
 .ob-dot.new { opacity: 1; }
-.ob-dot.t-bad { background: #f87171; } .ob-dot.t-warn { background: #fbbf24; } .ob-dot.t-good { background: #34d399; }
 .ob-go { width: 15px; height: 15px; color: #8a96b0; flex-shrink: 0; }
 .shell.acmi.compact-acmi .ob-board { height: 40px; padding: 0 6px 0 8px; }
 .shell.acmi.compact-acmi .ob-cell { width: 10px; height: 17px; font-size: 11.5px; }
@@ -111,8 +117,7 @@
 }
 .ol-chip b { font-weight: 700; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .ol-chip i { width: 7px; height: 7px; border-radius: 9px; background: var(--text-2); }
-.ol-chip.c-crew i { background: var(--bad); } .ol-chip.c-fleet i { background: var(--warn); } .ol-chip.c-offers i { background: var(--accent); }
-.ol-chip.c-money i { background: var(--good); } .ol-chip.c-flights i, .ol-chip.c-other i { background: var(--text-3); }
+.ol-chip i { background: var(--kc, var(--text-2)); }
 .ol-chip.on { color: var(--text); border-color: var(--text-2); background: var(--panel-2); }
 
 .ol-needs { margin: 0 10px 8px; border-radius: 10px; background: rgba(var(--bad-rgb), 0.1); border: 1px solid rgba(var(--bad-rgb), 0.42); padding: 7px 8px; display: flex; flex-direction: column; gap: 4px; }
@@ -139,13 +144,12 @@
 }
 .ol-row:not(:disabled):hover { background: var(--panel-2); }
 .ol-row:disabled { cursor: default; opacity: 1; }
-.ol-row.t-bad { border-left-color: var(--bad); } .ol-row.t-warn { border-left-color: var(--warn); } .ol-row.t-good { border-left-color: var(--good); }
-.ol-row.t-info { border-left-color: var(--accent); } .ol-row.t-dim { color: var(--text-2); }
+.ol-row { border-left-color: var(--kc, var(--border-strong)); } .ol-row.t-dim { color: var(--text-2); }
+.ol-row.t-bad .ol-title { color: #ff8a8a; font-weight: 600; }
 .ol-t { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); width: 36px; flex-shrink: 0; padding-top: 1px; }
 .ol-ico { display: inline-grid; place-items: center; flex-shrink: 0; color: var(--text-2); }
 .ol-ico svg { width: 15px; height: 15px; }
-.ol-row.t-bad .ol-ico { color: var(--bad); } .ol-row.t-warn .ol-ico { color: var(--warn); } .ol-row.t-good .ol-ico { color: var(--good); } .ol-row.t-info .ol-ico { color: var(--accent); }
-.ol-row.t-dim .ol-ico { color: var(--text-3); }
+.ol-row .ol-ico { color: var(--kc, var(--text-2)); }
 .ol-x { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ol-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ol-body { font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

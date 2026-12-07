@@ -55,6 +55,11 @@ describe('Needs you (v0.27.7)', () => {
     expect(catOfCue('aog')).toBe('fleet');
     expect(catOfCue('offerNew')).toBe('offers');
     expect(catOfMessage({ cat: 'finance' })).toBe('money');
+    // v0.27.9 each kind its own colour: leads are offers, routes are network, ops news is ops.
+    expect(catOfMessage({ cat: 'commercial' })).toBe('offers');
+    expect(catOfMessage({ cat: 'commercial', topic: 'network' })).toBe('network');
+    expect(catOfMessage({ cat: 'ops' })).toBe('flights');
+    expect(catOfCue('routeStudy')).toBe('network');
     expect(catOfMessage({ cat: 'ops', topic: 'crewRed' })).toBe('crew');
   });
 

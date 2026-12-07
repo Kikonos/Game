@@ -54,6 +54,7 @@ import { devAudit } from '../engine/ops/audit';
 import { catalogueFor } from '../engine/network/custom';
 import { devLaunchRoute } from '../engine/network/launch';
 import { DEFAULT_KEYS, keymapFrom, type KeyMap } from './keymap';
+import { ghostOut, topDialog } from './motion';
 
 export type { GameSpeed } from '../engine/core/time';
 export type AppScreen = 'loading' | 'title' | 'newgame' | 'game' | /** v0.12 */ 'scenarios';
@@ -490,7 +491,7 @@ class GameStore {
       const body = e.body ? (e.body.length > 160 ? e.body.slice(0, 157) + '…' : e.body) : undefined;
       const logIt = () => {
         if (e.msgId) this.cueToasted.add(e.msgId);
-        this.logEvent({ tone: toneOfCue(e), cat: catOfCue(e.cue), trophy: trophyCue(e.cue), title: e.title, body, ref: e.ref, msgId: e.msgId, key: keyOf(e.cue, e.ref) });
+        this.logEvent({ tone: toneOfCue(e), cat: this.catOf(e), trophy: trophyCue(e.cue), title: e.title, body, ref: e.ref, msgId: e.msgId, key: keyOf(e.cue, e.ref) });
         shown++;
       };
       if (e.cue === 'counterReply' && (e.ref?.kind === 'offer' || e.ref?.kind === 'contract')) {
@@ -581,6 +582,8 @@ class GameStore {
 
   /** v0.27.7 opens or folds the Ops log (its own column on the right; the strip when folded). */
   setLogOpen(open: boolean) {
+    // v0.27.9 the open log slides out to the right as its column folds (motion.ts).
+    if (!open && this.settings.opsLogOpen && typeof document !== 'undefined') ghostOut(document.querySelector('.oplog.open'), 'log');
     if (open && this.log[0]) this.logSeen = this.log[0].id;
     this.setSettings({ opsLogOpen: open });
   }
@@ -1045,6 +1048,15 @@ class GameStore {
     return fresh.length > 0;
   }
 
+  /** v0.27.9 a cue's kind; a general cue (a lead, a decision) takes its message's kind, so each kind keeps its colour. */
+  private catOf(e: CueEvent): LogCat {
+    const c = catOfCue(e.cue);
+    if (c !== 'other' || !e.msgId || !this.game) return c;
+    const ms = this.game.messages;
+    for (let i = ms.length - 1; i >= 0 && i >= ms.length - 400; i--) if (ms[i].id === e.msgId) return catOfMessage(ms[i]);
+    return c;
+  }
+
   /** v0.27.7 an Inbox message as a log line (hidden market alerts stay out). */
   private logMessage(m: Message) {
     if (!this.shows(m)) return;
@@ -1338,6 +1350,8 @@ class GameStore {
 
   /** Selects an entity on the current screen (map panel etc.). */
   select(sel: Ref | undefined) {
+    // v0.27.9 the map's side panel slides away when nothing is selected any more.
+    if (!sel && this.nav.sel && typeof document !== 'undefined') ghostOut(document.querySelector('.ops-panel:not(.ghost-out)'), 'panel');
     this.nav = { ...this.nav, sel };
     this.emit();
   }
@@ -1354,6 +1368,8 @@ class GameStore {
   /** Closes the dialog; the glossary goes back to the dialog it was opened over unless `all`. */
   closeModal(opts: { all?: boolean; /** v0.9.1 the waiting cards stay queued (they come once time runs again) */ hold?: boolean } = {}) {
     const below = !opts.all ? this.modalBelow : null;
+    // v0.27.9 the dialog leaves smoothly: a card scales down and fades, a phone sheet slides down (motion.ts).
+    if (this.modal) ghostOut(topDialog(), 'modal');
     this.modalBelow = null;
     this.modal = below;
     // v0.15 the welcome card put away: the game proper starts (Terminal crossfades into the game music).

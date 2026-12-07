@@ -14,9 +14,9 @@ import type { SoundId } from './sound';
 
 export type LogTone = 'bad' | 'warn' | 'good' | 'info' | 'dim';
 /** The filter chips of the open log. */
-export type LogCat = 'crew' | 'fleet' | 'offers' | 'money' | 'flights' | 'other';
-export const LOG_CATS: LogCat[] = ['crew', 'fleet', 'offers', 'money', 'flights', 'other'];
-export const LOG_CAT_LABEL: Record<LogCat, string> = { crew: 'Crew', fleet: 'Fleet', offers: 'Offers', money: 'Money', flights: 'Flights', other: 'Other' };
+export type LogCat = 'crew' | 'fleet' | 'offers' | 'money' | 'flights' | 'network' | 'other';
+export const LOG_CATS: LogCat[] = ['crew', 'fleet', 'offers', 'money', 'flights', 'network', 'other'];
+export const LOG_CAT_LABEL: Record<LogCat, string> = { crew: 'Crew', fleet: 'Fleet', offers: 'Offers', money: 'Money', flights: 'Ops', network: 'Network', other: 'Other' };
 
 /** Sound kinds (the sound panel's rows): each makes one sound. */
 export type SoundKind = 'needs' | 'problem' | 'offer' | 'good' | 'small' | 'flights';
@@ -68,8 +68,10 @@ export function catOfCue(c: Cue): LogCat {
       return 'crew';
     case 'aog': case 'delivered': case 'evacuation': case 'opsEmergency': case 'opsDisruption': case 'airspaceActive':
       return 'fleet';
-    case 'offerNew': case 'offerLapsing': case 'offerCall': case 'counterReply': case 'contractSigned': case 'clientCollapse': case 'routeStudy': case 'routeLaunched':
+    case 'offerNew': case 'offerLapsing': case 'offerCall': case 'counterReply': case 'contractSigned': case 'clientCollapse':
       return 'offers';
+    case 'routeStudy': case 'routeLaunched':
+      return 'network';
     case 'paymentIn': case 'latePayer': case 'cashNegative': case 'monthEnd': case 'delayPenalty':
       return 'money';
     case 'flightDep': case 'flightArr': case 'cancelRisk':
@@ -82,10 +84,11 @@ export function catOfCue(c: Cue): LogCat {
 /** The kind of event an Inbox message is. */
 export function catOfMessage(m: Pick<Message, 'cat' | 'topic' | 'ref'>): LogCat {
   if (m.topic === 'crewRed' || m.topic === 'crewHours' || m.cat === 'crew') return 'crew';
-  if (m.topic === 'market' || m.cat === 'commercial' || m.topic === 'network') return 'offers';
+  if (m.topic === 'network' || m.ref?.kind === 'route') return 'network';
+  if (m.topic === 'market' || m.cat === 'commercial') return 'offers';
   if (m.cat === 'tech' || m.ref?.kind === 'aircraft' || m.ref?.kind === 'maint') return 'fleet';
   if (m.cat === 'finance' || m.ref?.kind === 'cash' || m.ref?.kind === 'receivable') return 'money';
-  if (m.ref?.kind === 'flight') return 'flights';
+  if (m.ref?.kind === 'flight' || m.cat === 'ops') return 'flights';
   return 'other';
 }
 

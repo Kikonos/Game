@@ -3,12 +3,11 @@
 // column, so the map makes room and nothing floats on top. A phone keeps the strip; its log opens full screen.
 
 import {
-  Check, ChevronLeft, ChevronRight, DollarSign, FileSignature, Info, Pin, Play, PlaneLanding, PlaneTakeoff, Trophy, Users, Volume2, VolumeX, Wrench, X,
+  Check, ChevronLeft, ChevronRight, DollarSign, FileSignature, Info, Pin, Play, PlaneLanding, PlaneTakeoff, Route, Trophy, Users, Volume2, VolumeX, Wrench, X,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DAY, fmtDate, fmtTime } from '../../engine/core/time';
 import type { GameState, Ref } from '../../engine/core/types';
-import { opsStripFacts } from '../../engine/ops';
 import { problemAt } from '../../engine/problems';
 import { money } from '../format';
 import { openToast } from '../game/Toasts';
@@ -17,8 +16,7 @@ import {
   type LogCat, type LogEntry, type LogTone, type Need, type SoundKind,
 } from '../opsLog';
 import { sound } from '../sound';
-import { store, useClock, useGame, useStore } from '../store';
-import { countdown } from './opsStripLogic';
+import { store, useGame, useStore } from '../store';
 
 /** The registration a line is about (its aircraft, its flight's aircraft, its check's aircraft). */
 export function regOf(g: GameState, ref?: Ref): string | undefined {
@@ -28,7 +26,7 @@ export function regOf(g: GameState, ref?: Ref): string | undefined {
 }
 
 const CAT_ICON: Record<LogCat, ReactNode> = {
-  crew: <Users />, fleet: <Wrench />, offers: <FileSignature />, money: <DollarSign />, flights: <PlaneLanding />, other: <Info />,
+  crew: <Users />, fleet: <Wrench />, offers: <FileSignature />, money: <DollarSign />, flights: <PlaneLanding />, network: <Route />, other: <Info />,
 };
 function iconOf(e: Pick<LogEntry, 'cat' | 'trophy' | 'title'>): ReactNode {
   if (e.trophy) return <Trophy />;
@@ -59,27 +57,22 @@ export function openNeed(n: Need) {
 // The board (top bar).
 
 const CELL_W = 12;
-/** A line is news on the board for this long (game minutes); after it, what needs the player, else the next departure. */
-const FRESH_MIN = 60;
 
 interface BoardFace { key: string; time: string; reg?: string; head: string; sub: string; tone: LogTone | 'next' }
 
-function boardFace(g: GameState, log: LogEntry[], needs: Need[], shown: number, unseen: number): BoardFace {
+function boardFace(g: GameState, log: LogEntry[], needs: Need[], unseen: number): BoardFace {
+  // v0.27.9 the player: the board always shows the latest notification (never the next departure, never 'All quiet').
   const e = log.find((x) => !x.day && x.tone !== 'dim');
   const more = unseen > 1 ? ` · ${unseen - 1} more new` : '';
-  if (e && g.now - e.at <= FRESH_MIN) {
+  if (e) {
     return { key: `e${e.id}:${e.n}`, time: fmtTime(e.at), reg: regOf(g, e.ref), head: e.title, sub: `${e.body ?? ''}${e.n > 1 ? ` · ×${e.n}` : ''}${more}`.replace(/^ · /, ''), tone: e.tone };
   }
+  // A game just loaded, nothing logged yet: what needs the player, else an empty board.
   const n = needs[0];
   if (n) {
-    return { key: `n${n.key}`, time: fmtTime(n.when > g.now ? n.when : g.now), reg: n.aircraftId ? g.fleet[n.aircraftId]?.reg : undefined, head: n.title, sub: `Needs you${needs.length > 1 ? ` · ${needs.length} items` : ''}${more}`, tone: n.tone };
+    return { key: `n${n.key}`, time: n.when > g.now ? fmtTime(n.when) : '', reg: n.aircraftId ? g.fleet[n.aircraftId]?.reg : undefined, head: n.title, sub: `Needs you${needs.length > 1 ? ` · ${needs.length} items` : ''}`, tone: n.tone };
   }
-  const f = opsStripFacts(g);
-  if (f.next) {
-    const reg = f.next.aircraftId ? g.fleet[f.next.aircraftId]?.reg : undefined;
-    return { key: `x${f.next.flightId}`, time: fmtTime(f.next.dep), reg, head: `Next ${f.next.no} ${f.next.from}→${f.next.to}`, sub: `${countdown(f.next.dep, shown)}${f.fleet ? ` · ${f.airborne}/${f.fleet} airborne` : ''}${more}`, tone: 'next' };
-  }
-  return { key: 'quiet', time: fmtTime(shown), head: 'All quiet', sub: f.fleet ? `${f.airborne}/${f.fleet} airborne${more}` : 'No aircraft yet', tone: 'next' };
+  return { key: 'empty', time: '', head: '', sub: 'News shows here as it comes', tone: 'next' };
 }
 
 /** One row of split-flap cells; a new face flips in cell by cell. */
@@ -97,10 +90,8 @@ function Flaps({ text, cls, k }: { text: string; cls: string; k: string }) {
 export function OpsBoard({ compact }: { compact: boolean }) {
   const s = useStore();
   const g = useGame();
-  const t = useClock();
-  const shown = Math.floor(t / 5) * 5;
   const unseen = unseenCount(s.log, s.logSeen);
-  const face = boardFace(g, s.log, s.needs, shown, unseen);
+  const face = boardFace(g, s.log, s.needs, unseen);
   const box = useRef<HTMLButtonElement>(null);
   const [cells, setCells] = useState(compact ? 18 : 30);
   useLayoutEffect(() => {
@@ -118,7 +109,7 @@ export function OpsBoard({ compact }: { compact: boolean }) {
   const time = face.time;
   // A narrow board (a phone) drops the registration before the words.
   const reg = face.reg && cells - time.length - face.reg.length - 2 >= 10 ? face.reg : '';
-  const room = cells - time.length - 1 - (reg ? reg.length + 1 : 0);
+  const room = cells - (time ? time.length + 1 : 0) - (reg ? reg.length + 1 : 0);
   const head = face.head.toUpperCase();
   const headCut = room <= 1 ? '' : head.length > room ? `${head.slice(0, room - 1)}…` : head;
   const dots = s.log.filter((x) => !x.day && x.tone !== 'dim').slice(0, 5);
@@ -127,7 +118,7 @@ export function OpsBoard({ compact }: { compact: boolean }) {
     <button ref={box} className={`ob-board t-${face.tone}`} onClick={open} aria-label={`${face.reg ? `${face.reg}, ` : ''}${face.head}. ${face.sub}. Open the Ops log`} title="Ops log">
       <span className="ob-lines">
         <span className="ob-line1">
-          <Flaps text={time} cls="ob-time" k={face.key} />
+          {time && <Flaps text={time} cls="ob-time" k={face.key} />}
           {reg && <Flaps text={reg} cls="ob-reg" k={face.key} />}
           {headCut && <Flaps text={headCut} cls="ob-head" k={face.key} />}
         </span>
@@ -135,7 +126,7 @@ export function OpsBoard({ compact }: { compact: boolean }) {
       </span>
       {!compact && (
         <span className="ob-dots" aria-hidden>
-          {dots.map((d) => <i key={d.id} className={`ob-dot t-${d.tone} ${d.id > s.logSeen ? 'new' : ''}`} />)}
+          {dots.map((d) => <i key={d.id} className={`ob-dot c-${d.cat} t-${d.tone} ${d.id > s.logSeen ? 'new' : ''}`} />)}
         </span>
       )}
       <ChevronRight className="ob-go" aria-hidden />
@@ -188,7 +179,7 @@ function Row({ g, e, live }: { g: GameState; e: LogEntry; live: Set<string> }) {
   const done = e.key && !live.has(e.key) ? solvedWord(g, e.key) : null;
   const can = !!(e.ref || e.msgId);
   return (
-    <button className={`ol-row t-${e.tone} ${done ? 'done' : ''}`} onClick={() => can && openToast(e)} disabled={!can}>
+    <button className={`ol-row c-${e.cat} t-${e.tone} ${done ? 'done' : ''}`} onClick={() => can && openToast(e)} disabled={!can}>
       <span className="ol-t">{fmtTime(e.at)}</span>
       <span className="ol-ico">{iconOf(e)}</span>
       <span className="ol-x">
@@ -282,7 +273,7 @@ export function OpsLogColumn({ compact }: { compact: boolean }) {
       <button className="ol-dots" onClick={go} aria-hidden tabIndex={-1}>
         {dots.map((d, i) => ('mark' in d
           ? <span key={`m${i}`} className="ol-mark">{d.mark}</span>
-          : <i key={d.e.id} className={`ol-dot t-${d.e.tone} ${d.e.id > s.logSeen ? 'new' : ''} ${g.now - d.e.at > DAY / 4 ? 'old' : ''}`} />))}
+          : <i key={d.e.id} className={`ol-dot c-${d.e.cat} t-${d.e.tone} ${d.e.id > s.logSeen ? 'new' : ''} ${g.now - d.e.at > DAY / 4 ? 'old' : ''}`}>{CAT_ICON[d.e.cat]}</i>))}
       </button>
       <button className={`ol-sound ${panel ? 'on' : ''}`} onClick={() => setPanel((v) => !v)} aria-label="Sounds" aria-expanded={panel} title="Sounds">
         {s.settings.sound ? <Volume2 /> : <VolumeX />}
