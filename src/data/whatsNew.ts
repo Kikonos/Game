@@ -23,7 +23,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     ],
     improvements: [
       'Departures and landings no longer fill the Ops log. The day line still counts them.',
-      'Bolder tags on the map: solid red, orange and green with white text.',
+      'New map tags, each with an icon. Urgent ones are solid red. The rest are white with an orange or green edge.',
+      'Tags and cards name the empty seat: No captain, NO CPT. A grounded aircraft says when it is back.',
     ],
   },
   {

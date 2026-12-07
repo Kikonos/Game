@@ -72,7 +72,7 @@ const WRENCH = 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 
 /** Hit radius in screen px (44 px target on touch). */
 export const HIT_R = { touch: 22, mouse: 14 };
 /** v0.27.8 how far above its aircraft a Needs-you tag stands (screen px; the map's tap test uses it too). */
-export const TAG_DY = 44;
+export const TAG_DY = 45;
 /** v0.7.1 chartered private jets: smaller still, in the same grey ink. */
 const JET_GLYPH_PX = 18;
 /** Airline legs are fetched for this many game minutes at a time, then filtered per frame. */
@@ -610,7 +610,7 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
 /** An airline leg on the map: icon group, rotating glyph and path. */
 interface CmEl { /** v0.14 half its largest dimension as built (px). */ r: number; el: SVGGElement; glyph: SVGGElement; no: SVGTextElement; /** v0.15.1 (perf) the transforms last written */ tf: string; gtf: string; side: 1 | -1; pref: 1 | -1; sideK: number; sideAps: LiveShared['aps'] | null; at: string; hide: boolean[]; hidden: boolean; path: SVGPathElement | null; gi: (t: number) => [number, number]; cf: CommercialFlight }
 
-export function AircraftLayer({ ctx, g, shared, selected, selectedFlight, alerts }: { ctx: MapLayerCtx; g: GameState; shared: LiveShared; selected?: string; selectedFlight?: string; /** v0.27.7 Needs you on the map: a ring and a tag (opsLog.ts aircraftMarks) */ alerts?: Map<string, { tone: 'bad' | 'warn' | 'good'; tag: string; fade: number }> }) {
+export function AircraftLayer({ ctx, g, shared, selected, selectedFlight, alerts }: { ctx: MapLayerCtx; g: GameState; shared: LiveShared; selected?: string; selectedFlight?: string; /** v0.27.7 Needs you on the map: a ring and a tag (opsLog.ts aircraftMarks) */ alerts?: Map<string, { tone: 'bad' | 'warn' | 'good'; tag: string; fade: number; icon: 'crew' | 'fleet' | 'done' | 'alert' }> }) {
   const ref = useRef<SVGGElement>(null);
   const ids = Object.keys(g.fleet);
   const idsKey = ids.join(',');
@@ -1277,16 +1277,31 @@ export function AircraftLayer({ ctx, g, shared, selected, selectedFlight, alerts
 }
 
 /** v0.27.7 an aircraft's alert: ring (a need) and a tag on a short stem above it, in screen pixels. */
-function AlertMark({ a }: { a: { tone: 'bad' | 'warn' | 'good'; tag: string; fade: number } }) {
-  const w = Math.round(a.tag.length * 6.6 + 18);
+/** v0.27.8 the tag icons (Lucide paths, 24-unit box): people for crew, a wrench for the aircraft, a tick once solved. */
+const ALERT_ICON: Record<'crew' | 'fleet' | 'done' | 'alert', string> = {
+  crew: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  fleet: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z',
+  done: 'M20 6 9 17l-5-5',
+  alert: 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01',
+};
+
+/** v0.27.8 as drawn in the player's chosen mock-up: a ring with a soft halo, a short stem, and a pill with an icon.
+ *  Urgent (red) is a solid pill with white text, the rest a white pill with a coloured edge. */
+function AlertMark({ a }: { a: { tone: 'bad' | 'warn' | 'good'; tag: string; fade: number; icon: 'crew' | 'fleet' | 'done' | 'alert' } }) {
+  const w = Math.round(a.tag.length * 6.0 + 35);
   const y = -TAG_DY;
+  const ring = a.tone !== 'good';
+  const x0 = -w / 2;
   return (
-    <g className={`ac-alert t-${a.tone}`} opacity={a.fade}>
-      {a.tone !== 'good' && <circle className="halo" r={21} />}
-      {a.tone !== 'good' && <circle className="ring" r={19} />}
-      <line x1={0} y1={a.tone === 'good' ? -14 : -20} x2={0} y2={y + 11} />
-      <rect x={-w / 2} y={y - 11} width={w} height={22} rx={11} />
-      <text x={0} y={y}>{a.tag}</text>
+    <g className={`ac-alert t-${a.tone}${a.tone === 'bad' ? ' solid' : ''}`} opacity={a.fade}>
+      {ring && <circle className="halo" r={25.5} />}
+      {ring && <circle className="ring" r={22} />}
+      <line x1={0} y1={ring ? -22 : -14} x2={0} y2={y + 11} />
+      <g className="pill">
+        <rect x={x0} y={y - 11.5} width={w} height={23} rx={11.5} />
+        <path className="ico" d={ALERT_ICON[a.icon]} transform={`translate(${x0 + 8} ${y - 6.5}) scale(${13 / 24})`} />
+        <text x={x0 + 26} y={y + 0.5}>{a.tag}</text>
+      </g>
     </g>
   );
 }

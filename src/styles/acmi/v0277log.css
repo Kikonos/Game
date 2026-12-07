@@ -215,30 +215,34 @@
 .set-row.set-col { flex-direction: column; align-items: stretch; gap: 6px; }
 
 /* ---------- Needs you where it happens: the map and the aircraft cards ----------
-   v0.27.8 bold solid colours (the old light theme's red, orange and green): a solid tag with white text and a white
-   edge reads on any map colour. A tap on the ring, the tag or the card opens the fix. */
-:root { --alert-bad: #c62828; --alert-warn: #b45309; --alert-good: #047857; }
+   v0.27.8 exactly as the player's chosen mock-up: the old light theme's red, orange and green. Urgent is a solid
+   red pill with white text and icon, the rest a white pill with a coloured edge and icon. A ring with a soft halo.
+   A tap on the ring, the tag or the card opens the fix. */
+:root { --alert-bad: #c62828; --alert-warn: #a34a08; --alert-good: #047857; --alert-ink: #0f172a; }
 .ops-ac .ac-alert { pointer-events: none; }
-.ops-ac .ac-alert .ring { fill: none; stroke-width: 3; }
-.ops-ac .ac-alert .halo { fill: none; stroke-width: 8; opacity: 0.3; }
-.ops-ac .ac-alert rect { stroke: rgba(255, 255, 255, 0.92); stroke-width: 1.5; }
-.ops-ac .ac-alert text { font-family: var(--font-ui); font-size: 11.5px; font-weight: 800; text-anchor: middle; dominant-baseline: central; fill: #fff; }
-.ops-ac .ac-alert line { stroke-width: 2.5; }
-.ops-ac .ac-alert.t-bad .ring, .ops-ac .ac-alert.t-bad .halo, .ops-ac .ac-alert.t-bad line { stroke: var(--alert-bad); }
-.ops-ac .ac-alert.t-bad rect { fill: var(--alert-bad); }
-.ops-ac .ac-alert.t-warn .ring, .ops-ac .ac-alert.t-warn .halo, .ops-ac .ac-alert.t-warn line { stroke: var(--alert-warn); }
-.ops-ac .ac-alert.t-warn rect { fill: var(--alert-warn); }
-.ops-ac .ac-alert.t-good line { stroke: var(--alert-good); }
-.ops-ac .ac-alert.t-good rect { fill: var(--alert-good); }
+.ops-ac .ac-alert .ring { fill: none; stroke-width: 2.5; }
+.ops-ac .ac-alert .halo { fill: none; stroke-width: 7; opacity: 0.22; }
+.ops-ac .ac-alert line { stroke-width: 2; }
+.ops-ac .ac-alert .pill { filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35)); }
+.ops-ac .ac-alert rect { fill: #fff; stroke-width: 1.5; }
+.ops-ac .ac-alert .ico { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ops-ac .ac-alert text { font-family: var(--font-ui); font-size: 11.5px; font-weight: 700; dominant-baseline: central; fill: var(--alert-ink); }
+.ops-ac .ac-alert.t-bad { --c: var(--alert-bad); }
+.ops-ac .ac-alert.t-warn { --c: var(--alert-warn); }
+.ops-ac .ac-alert.t-good { --c: var(--alert-good); }
+.ops-ac .ac-alert .ring, .ops-ac .ac-alert .halo, .ops-ac .ac-alert line, .ops-ac .ac-alert rect, .ops-ac .ac-alert .ico { stroke: var(--c); }
+.ops-ac .ac-alert.solid rect { fill: var(--c); }
+.ops-ac .ac-alert.solid text { fill: #fff; }
+.ops-ac .ac-alert.solid .ico { stroke: #fff; }
 .ops-ac .ac-alert.t-bad .ring { animation: ac-ring 2.4s ease-in-out infinite; }
 @keyframes ac-ring { 50% { stroke-opacity: 0.5; } }
 @media (prefers-reduced-motion: reduce) { .ops-ac .ac-alert .ring { animation: none; } }
 
 .ops-chip.alert { position: relative; }
-.ops-chip.alert.t-bad { box-shadow: 0 0 0 2px var(--alert-bad), 0 0 16px rgba(198, 40, 40, 0.6); }
-.ops-chip.alert.t-warn { box-shadow: 0 0 0 2px var(--alert-warn), 0 0 16px rgba(180, 83, 9, 0.55); }
+.ops-chip.alert.t-bad { box-shadow: 0 0 0 2px var(--alert-bad), 0 0 18px var(--alert-bad); }
+.ops-chip.alert.t-warn { box-shadow: 0 0 0 2px var(--alert-warn), 0 0 18px var(--alert-warn); }
 .ops-chip-badge {
-  position: absolute; right: 7px; top: 6px; font-size: 9.5px; font-weight: 800; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 999px;
+  position: absolute; right: 8px; top: 8px; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px;
   background: var(--alert-bad); color: #fff; pointer-events: none;
 }
 .ops-chip.t-warn .ops-chip-badge { background: var(--alert-warn); }

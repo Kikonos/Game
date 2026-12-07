@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { fixtureGame } from '../engine/crew/fixtures';
-import { aircraftMarks, catOfCue, catOfMessage, dayLine, keyOf, needsYou, solvedWord, TAG_MIN, type Need } from './opsLog';
+import { aircraftMarks, catOfCue, catOfMessage, dayLine, keyOf, needsYou, seatWords, solvedWord, TAG_MIN, type Need } from './opsLog';
 
 const need = (over: Partial<Need>): Need => ({ key: 'k', tone: 'bad', cat: 'crew', title: 'JQ5120 MEL→BNE', tag: 'Crew short · 20:00', badge: 'CREW', when: 0, open: { kind: 'finance' }, ...over });
 
@@ -12,8 +12,26 @@ describe('Needs you (v0.27.7)', () => {
     const ac = Object.values(g.fleet)[0];
     ac.status = 'aog';
     const n = needsYou(g).find((x) => x.key === `aog:${ac.id}`);
-    expect(n).toMatchObject({ tone: 'bad', badge: 'AOG', aircraftId: ac.id });
+    expect(n).toMatchObject({ tone: 'warn', badge: 'AOG', aircraftId: ac.id });
     expect(solvedWord(g, `aog:${ac.id}`)).toBe('back');
+  });
+
+  it('v0.27.8 the tag names the empty seat, as in the mock-up ("No captain", NO CPT)', () => {
+    expect(seatWords(['CPT'])).toEqual(['No captain', 'NO CPT']);
+    expect(seatWords(['FO'])).toEqual(['No first officer', 'NO FO']);
+    expect(seatWords(['CC', 'CC'])).toEqual(['No cabin crew', 'NO CC']);
+    expect(seatWords(['CPT', 'FO'])).toEqual(['No pilots', 'NO PLT']);
+    expect(seatWords(['FO', 'CC'])).toEqual(['Crew short', 'CREW']);
+    expect(seatWords([])).toEqual(['Crew short', 'CREW']);
+  });
+
+  it('v0.27.8 the tag icons: people for crew, a wrench for the aircraft, a tick once solved; a tap opens the need', () => {
+    const n = need({ key: 'a', aircraftId: 'A1' });
+    const marks = aircraftMarks([n, need({ key: 'g', cat: 'fleet', aircraftId: 'G1' })], [{ key: 'crew:f1', word: 'fixed', aircraftId: 'B2', at: 0 }], 10);
+    expect(marks.get('A1')).toMatchObject({ icon: 'crew', need: n });
+    expect(marks.get('G1')!.icon).toBe('fleet');
+    expect(marks.get('B2')).toMatchObject({ icon: 'done', tone: 'good' });
+    expect(marks.get('B2')!.need).toBeUndefined();
   });
 
   it('the map: a need rings its aircraft (the first, worst one wins); a solved one gets a green tag that fades', () => {

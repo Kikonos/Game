@@ -5,9 +5,9 @@
 // kind of event, urgent ones always, the rest at most every 2 minutes, nothing at 4×, small news silent. Pure.
 
 import type { Cue, CueEvent } from '../engine/core/cues';
-import { DAY, dayStart, fmtTime, fmtWeekdayTime } from '../engine/core/time';
-import type { GameState, Message, Minute, Ref } from '../engine/core/types';
-import { shortFlights } from '../engine/crew';
+import { DAY, dayStart, fmtDayShort, fmtTime, fmtWeekdayTime, toDate } from '../engine/core/time';
+import type { GameState, Message, Minute, Ref, Role } from '../engine/core/types';
+import { flightCrewStatus, shortFlights } from '../engine/crew';
 import { onTimeLeg } from '../engine/ops/latePolicy';
 import { isRevenue } from '../engine/ops/util';
 import type { SoundId } from './sound';
@@ -147,6 +147,23 @@ export interface Need {
 }
 
 /** Everything that needs the player now, the worst and soonest first. Pure. */
+const SEAT_WORD: Record<Role, [string, string]> = { CPT: ['No captain', 'NO CPT'], FO: ['No first officer', 'NO FO'], PUR: ['No purser', 'NO PUR'], CC: ['No cabin crew', 'NO CC'] };
+
+/** v0.27.8 the missing seat in the player's words: 'No captain' and 'NO CPT' when one kind of seat is empty. Pure. */
+export function seatWords(missing: Role[]): [string, string] {
+  const kinds = [...new Set(missing)];
+  if (kinds.length === 1) return SEAT_WORD[kinds[0]];
+  if (kinds.length === 2 && kinds.includes('CPT') && kinds.includes('FO')) return ['No pilots', 'NO PLT'];
+  return ['Crew short', 'CREW'];
+}
+
+/** 'back 16 Dec' (this year), 'back 14:00' (today), 'back 3 Jan 29' (another year). */
+function backWord(now: Minute, t: Minute): string {
+  if (dayStart(t) === dayStart(now)) return `back ${fmtTime(t)}`;
+  const short = fmtDayShort(t);
+  return toDate(t).getUTCFullYear() === toDate(now).getUTCFullYear() ? `back ${short.replace(/ \d\d$/, '')}` : `back ${short}`;
+}
+
 export function needsYou(g: GameState): Need[] {
   const out: Need[] = [];
   for (const s of shortFlights(g)) {
@@ -154,16 +171,19 @@ export function needsYou(g: GameState): Need[] {
     if (!f) continue;
     const hours = (s.kind ?? 'short') === 'hours';
     const dep = f.std + (f.delay ?? 0);
+    const [word, badge] = hours ? ['Out of hours', 'HOURS'] : seatWords(flightCrewStatus(g, f.id).missing);
     out.push({
       key: `crew:${f.id}`, tone: s.stage === 'red' ? 'bad' : 'warn', cat: 'crew',
       title: `${f.no} ${f.from}→${f.to}`,
-      tag: `${hours ? 'Out of hours' : 'Crew short'} · ${dayStart(dep) === dayStart(g.now) ? fmtTime(dep) : fmtWeekdayTime(dep)}`, badge: hours ? 'HOURS' : 'CREW',
+      tag: `${word} · ${dayStart(dep) === dayStart(g.now) ? fmtTime(dep) : fmtWeekdayTime(dep)}`, badge,
       aircraftId: f.aircraftId || undefined, when: dep, open: { kind: 'crewControl', flightId: f.id },
     });
   }
   for (const ac of Object.values(g.fleet)) {
     if (ac.status !== 'aog') continue;
-    out.push({ key: `aog:${ac.id}`, tone: 'bad', cat: 'fleet', title: `${ac.reg} AOG at ${ac.at}`, tag: `AOG · ${ac.at}`, badge: 'AOG', aircraftId: ac.id, when: g.now, open: { kind: 'aircraft', aircraftId: ac.id } });
+    const m = ac.maintId ? g.maintenance?.[ac.maintId] : undefined;
+    const tag = m && m.end > g.now ? `AOG · ${backWord(g.now, m.end)}` : `AOG · ${ac.at}`;
+    out.push({ key: `aog:${ac.id}`, tone: 'warn', cat: 'fleet', title: `${ac.reg} AOG at ${ac.at}`, tag, badge: 'AOG', aircraftId: ac.id, when: g.now, open: { kind: 'aircraft', aircraftId: ac.id } });
   }
   for (const d of g.decisions) {
     out.push({ key: `dec:${d.id}`, tone: 'warn', cat: 'other', title: d.title, tag: d.title, badge: '', when: d.t, open: { kind: 'decision', decisionId: d.id } });
@@ -191,18 +211,18 @@ export const TAG_MIN = 120;
 
 /** The map's marks per aircraft: a need (ring and tag) beats a solved one (a green tag that fades). Pure. */
 /** An aircraft's mark on the map and its card; `need` is what a tap on it opens (v0.27.8). */
-export interface AcMark { tone: 'bad' | 'warn' | 'good'; tag: string; badge: string; fade: number; need?: Need }
+export interface AcMark { tone: 'bad' | 'warn' | 'good'; tag: string; badge: string; fade: number; need?: Need; /** The tag's icon (v0.27.8). */ icon: 'crew' | 'fleet' | 'done' | 'alert' }
 
 export function aircraftMarks(needs: Need[], solved: Solved[], now: Minute): Map<string, AcMark> {
   const out = new Map<string, AcMark>();
   for (const n of needs) {
     if (!n.aircraftId || out.has(n.aircraftId)) continue;
-    out.set(n.aircraftId, { tone: n.tone, tag: n.tag, badge: n.badge, fade: 1, need: n });
+    out.set(n.aircraftId, { tone: n.tone, tag: n.tag, badge: n.badge, fade: 1, need: n, icon: n.cat === 'crew' ? 'crew' : n.cat === 'fleet' ? 'fleet' : 'alert' });
   }
   for (const s of solved) {
     if (!s.aircraftId || out.has(s.aircraftId) || now - s.at > TAG_MIN || now < s.at) continue;
     const w = s.word === 'cancelled' ? 'Cancelled' : s.word === 'back' ? 'Back in service' : s.key.startsWith('crew:') ? 'Crew fixed' : 'Fixed';
-    out.set(s.aircraftId, { tone: 'good', tag: w, badge: '', fade: Math.max(0.25, 1 - (now - s.at) / TAG_MIN) });
+    out.set(s.aircraftId, { tone: 'good', tag: w, badge: '', fade: Math.max(0.25, 1 - (now - s.at) / TAG_MIN), icon: 'done' });
   }
   return out;
 }
