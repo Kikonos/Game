@@ -164,6 +164,9 @@ export const net = {
   editHints: (g: GameState, routeId: string, d: NET.RouteEdit, cal?: NET.EditCalibration): NET.EditHint[] => NET.editHints(g, routeId, d, cal),
   editQuote: (g: GameState, routeId: string, d: NET.RouteEdit): NET.EditQuote => NET.quoteRouteEdit(g, routeId, d),
   tailBusy: (g: GameState, acId: string, routeId: string): number => NET.tailBusy(g, acId, routeId),
+  /** v0.28 the series on its chosen aircraft: the days it fits, and departure times that would (fit.ts, pure). */
+  tailFit: (g: GameState, r: Route, s: RouteSeries, acId: string): NET.FitReport =>
+    NET.fitReport(g, r, s, acId, (x) => !NET.seriesProblem(g, r.id, { ...x, id: s.id })),
   applyEdit: (g: GameState, routeId: string, d: NET.RouteEdit): string | null => NET.applyRouteEdit(g, routeId, d),
 };
 

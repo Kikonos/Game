@@ -50,6 +50,7 @@ export * from './cabin';
 export * from './lifecycle';
 export * from './tail';
 export * from './edit';
+export * from './fit';
 
 const emptyStats = (): NetworkState['stats'] => ({ launched: 0, rotations: 0, pax: 0, swaps: 0, subs: 0, moves: 0, cancels: 0, downgrades: 0 });
 

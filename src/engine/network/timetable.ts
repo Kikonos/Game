@@ -182,18 +182,48 @@ export function freeBetween(g: GameState, aircraftId: string, a: Minute, b: Minu
   return true;
 }
 
+/** Time kept before a rotation for an aircraft that is elsewhere then to fly to its first airport. */
+export const POSITION_MIN = 6 * 60;
+
+/**
+ * The window an aircraft needs for a rotation: a turn after it, and a turn before it plus time to fly to its first
+ * airport (POSITION_MIN). v0.28 an aircraft already there then (back from another route's round trip) needs only
+ * the turn: the player's CS-TEG, Lisbon–Casablanca in the morning, fits Lisbon–Frankfurt in the afternoon. Pure.
+ */
+export function windowOn(g: GameState, route: Route, rot: Rotation, aircraftId?: string): { a: Minute; b: Minute } {
+  const s = route.series.find((x) => x.id === rot.seriesId) ?? route.series[0];
+  const times = rotationSchedule(g, route, rot);
+  const turn = typeOf(s?.typeId ?? '')?.turnMin ?? 60;
+  const std = times[0].std;
+  const b = times[times.length - 1].sta + turn;
+  const origin = marketOfRoute(route)?.from;
+  if (!aircraftId || !origin || !g.fleet[aircraftId]) return { a: std - turn - POSITION_MIN, b };
+  return { a: std - turn - (whereBefore(g, aircraftId, std - turn, rot) === origin ? 0 : POSITION_MIN), b };
+}
+
+/** Where the aircraft is at `t` by its plan (the last flight, check or job ending by then; this rotation's own left out). Pure. */
+function whereBefore(g: GameState, aircraftId: string, t: Minute, rot: Rotation): string | undefined {
+  const own = new Set(rot.sectors.map((x) => x.flightId).filter((x): x is string => !!x));
+  let at: string | undefined = g.fleet[aircraftId]?.at;
+  let end = -Infinity;
+  for (const x of anchorsOf(g, aircraftId)) {
+    if ((x.kind === 'flight' && own.has(x.id)) || x.sta > t || x.sta < end) continue;
+    at = x.to;
+    end = x.sta;
+  }
+  return at;
+}
+
 /** Aircraft that can fly the rotation (type, cabin, free), best first: the pinned tail, then the least used. */
 export function candidates(g: GameState, route: Route, rot: Rotation, sameTypeOnly = false): string[] {
   const s = route.series.find((x) => x.id === rot.seriesId) ?? route.series[0];
   if (!s) return [];
-  const times = rotationSchedule(g, route, rot);
-  const turn = typeOf(s.typeId)?.turnMin ?? 60;
-  const a = times[0].std - turn - 6 * 60;
-  const b = times[times.length - 1].sta + turn;
+  const far = windowOn(g, route, rot);
   const use = (id: string) => (g.fleet[id].bhDays ?? []).reduce((x, d) => x + d[1], 0);
   const ok = Object.values(g.fleet).filter((ac) => {
-    if (ac.status === 'leasedOut' || ac.status === 'stored' || ac.sale || ac.deliveredAt > a) return false;
+    if (ac.status === 'leasedOut' || ac.status === 'stored' || ac.sale || ac.deliveredAt > far.a) return false;
     if (ac.typeId !== s.typeId && (sameTypeOnly || typeOf(ac.typeId)?.body !== typeOf(s.typeId)?.body)) return false;
+    const { a, b } = windowOn(g, route, rot, ac.id);
     return freeBetween(g, ac.id, a, b);
   });
   const rank = (id: string) => (id === s.tail ? 0 : g.fleet[id].typeId === s.typeId ? (g.fleet[id].cabin.layout === s.layout ? 1 : 2) : 3);

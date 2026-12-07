@@ -20,7 +20,7 @@ import { BAL } from '../core/balance';
 import { marketOfRoute, usd } from './model';
 import { pushRouteNote } from './notes';
 import { releasableRouteFlight, releaseRouteRotations } from './release';
-import { candidates, flyRotation, freeBetween, noticeBand, rotationSchedule, subCost, subcharterRotation, subRival, jSold } from './timetable';
+import { candidates, flyRotation, freeBetween, noticeBand, rotationSchedule, subCost, subcharterRotation, subRival, jSold, windowOn } from './timetable';
 import type { Rotation, Route, RouteSeries } from './types';
 
 /** Inside this many minutes of departure a rotation keeps its aircraft and crew (ops control's day-of-operation lock). */
@@ -43,12 +43,12 @@ const routeWord = (r: Route) => {
   return m ? `${m.from}–${m.to}` : r.marketId.replace('-', '–');
 };
 
-/** The window a rotation needs its aircraft for (as candidates() checks it: positioning time before, a turn after). */
-export function rotationWindow(g: GameState, route: Route, rot: Rotation): { a: Minute; b: Minute } {
-  const s = seriesOf(route, rot);
-  const times = rotationSchedule(g, route, rot);
-  const turn = typeOf(s?.typeId ?? '')?.turnMin ?? 60;
-  return { a: times[0].std - turn - 6 * 60, b: times[times.length - 1].sta + turn };
+/**
+ * The window a rotation needs its aircraft for (as candidates() checks it: positioning time before unless the aircraft
+ * is already at the first airport, a turn after).
+ */
+export function rotationWindow(g: GameState, route: Route, rot: Rotation, aircraftId?: string): { a: Minute; b: Minute } {
+  return windowOn(g, route, rot, aircraftId);
 }
 
 /** The chosen aircraft of every series but `except`, by aircraft id (another series' first choice). */
@@ -111,7 +111,7 @@ export function offTail(g: GameState, route: Route, rot: Rotation): OffTail | nu
   const short = jShort(g, rot);
   const out = (code: OffTailCode, why: string): OffTail => ({ code, reg, why, jShort: short });
   if (rot.kept) return out('kept', `You moved it yourself on ${fmtDay(rot.kept)}: it stays as you set it.`);
-  const { a, b } = rotationWindow(g, route, rot);
+  const { a, b } = rotationWindow(g, route, rot, ac?.id);
   if (!usable(ac, a)) return out('out', !ac ? 'It is no longer in the fleet.' : ac.status === 'leasedOut' ? `${reg} is leased out then.` : ac.status === 'stored' ? `${reg} is stored.` : ac.sale ? `${reg} is for sale.` : `${reg} is not delivered yet.`);
   if (ac!.status === 'aog') return out('aog', `${reg} is grounded (AOG) until it is fixed.`);
   const own = new Set(rot.sectors.map((x) => x.flightId).filter((x): x is string => !!x));
@@ -236,7 +236,7 @@ export function reclaimTail(g: GameState, route: Route): number {
     }
     if (rot.operatedBy ? !subTakeBackOk(g, rot) : !rot.aircraftId || !rot.sectors.every((x) => releasableRouteFlight(g, g.flights[x.flightId!]))) continue;
     const tail = g.fleet[s.tail];
-    const { a, b } = rotationWindow(g, route, rot);
+    const { a, b } = rotationWindow(g, route, rot, tail?.id);
     if (!usable(tail, a) || tail.status === 'aog' || tail.typeId !== s.typeId) continue;
     const own = new Set(rot.sectors.map((x) => x.flightId!));
     let bump: Bump[] = [];

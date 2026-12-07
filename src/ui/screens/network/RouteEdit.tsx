@@ -24,6 +24,7 @@ import { store, useGame, type ModalSpec } from '../../store';
 import { StatusChip } from './bits';
 import { CabinCompare } from './CabinChange';
 import { net } from './netApi';
+import { TailFit } from './TailFit';
 import { DAY_SHORT, daysOf, hhmm, marketOf, routeCode, routeName } from './networkLogic';
 
 const dateInput = (t: number) => new Date(Date.UTC(2000, 0, 1) + t * 60_000).toISOString().slice(0, 10);
@@ -296,6 +297,7 @@ function SeriesControls({ g, r, s, o, set, isNew }: { g: GameState; r: Route; s:
             {s.tail && busy > 0.05 && <span className={`re-chip ${busy > 0.6 ? 'warn' : ''}`}>{pct(busy)} busy</span>}
           </span>
         </Row>
+        {s.tail && <TailFit g={g} r={r} s={s} onPick={(x) => set(x)} />}
       </Group>
       <Group icon={<CalendarDays />} title="Dates">
         <Row label="Starts" changed={s.from !== o.from}>

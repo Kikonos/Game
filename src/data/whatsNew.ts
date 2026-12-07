@@ -16,6 +16,20 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.28',
+    name: 'One aircraft, several routes',
+    features: [
+      'Choose an aircraft on a route and see its day. Its other routes and jobs sit on top, this route below. Red means they overlap.',
+      'A dot for each of the next departures: green fits, red clashes. Tap one to see that day.',
+      'Times that fit. When the route clashes, the sheet offers the nearest departure times that fit, one tap to use.',
+    ],
+    improvements: [],
+    fixes: [
+      'A route\'s chosen aircraft now flies it between its other routes. The planner kept 6 h to fly it in, even when it was already there.',
+      'So CS-TEG, back from Casablanca at 12:55, now flies Frankfurt at 14:30.',
+    ],
+  },
+  {
     version: 'v0.27.9',
     name: 'Smooth motion, a colour for each kind of news',
     features: [

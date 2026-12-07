@@ -119,3 +119,39 @@
   .re-days .nw-day { width: 32px; height: 32px; }
   .re-row .seg button { padding-left: 8px; padding-right: 8px; }
 }
+
+/* v0.28 the chosen aircraft's day (TailFit.tsx): its other work on top, this route below, a dot a departure, times that fit. */
+.tf { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 8px; border-top: 1px solid rgba(var(--line-rgb), 0.08); }
+.tf-head { display: flex; align-items: center; gap: 7px; }
+.tf-head .help-q { margin-left: 2px; }
+.tf-ico { width: 14px; height: 14px; flex: none; }
+.tf-ico.ok { color: var(--good); }
+.tf-ico.bad { color: var(--bad); }
+.tf-meter { flex: 1; min-width: 40px; max-width: 120px; height: 6px; border-radius: 3px; background: rgba(var(--bad-rgb), 0.35); overflow: hidden; margin-left: auto; }
+.tf.ok .tf-meter { background: rgba(var(--line-rgb), 0.15); }
+.tf-meter i { display: block; height: 100%; background: var(--good); border-radius: 3px; transition: width 0.46s var(--spring, ease); }
+.tf-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.tf-tick { stroke: rgba(var(--line-rgb), 0.14); stroke-width: 1; }
+.tf-hour { fill: var(--text-3); font-size: 8px; text-anchor: middle; }
+.tf-work rect { fill: rgba(var(--line-rgb), 0.32); }
+.tf-work.k-move rect { fill: rgba(var(--line-rgb), 0.16); }
+.tf-work.k-maint rect { fill: rgba(var(--warn-rgb), 0.45); }
+.tf-work.clash rect { fill: rgba(var(--bad-rgb), 0.55); stroke: var(--bad); stroke-width: 1; }
+.tf-work text, .tf-mine { fill: var(--text); font-size: 8px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+.tf-hold { fill: rgba(var(--good-rgb), 0.14); stroke: rgba(var(--good-rgb), 0.55); stroke-dasharray: 3 2; stroke-width: 1; }
+.tf-hold.bad { fill: rgba(var(--bad-rgb), 0.12); stroke: rgba(var(--bad-rgb), 0.6); }
+.tf-leg { fill: var(--good); }
+.tf-leg.bad { fill: var(--bad); }
+.tf-days { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.tf-dot { width: 22px; height: 22px; padding: 0; border: 0; background: none; position: relative; cursor: pointer; }
+.tf-dot::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--good); transition: transform 0.28s var(--spring, ease); }
+.tf-dot.bad::after { background: var(--bad); }
+.tf-dot.on::after { transform: scale(1.35); box-shadow: 0 0 0 2px var(--bg, #0b1220), 0 0 0 3.5px currentColor; }
+.tf-dot.on { color: var(--text); }
+.tf-date { margin-left: 4px; }
+.tf-tips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tf-tips-label { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+.tf-tip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(var(--good-rgb), 0.5); background: rgba(var(--good-rgb), 0.1); color: var(--text); cursor: pointer; font-variant-numeric: tabular-nums; }
+@media (hover: hover) { .tf-tip:hover { background: rgba(var(--good-rgb), 0.2); } }
+.tf-tip-n { font-size: 11px; color: var(--text-2); display: inline-flex; }
+.tf-tip-n.ok { color: var(--good); }
