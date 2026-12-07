@@ -33,7 +33,7 @@ import { bumpClient } from '../contracts/relations';
 import { busyShare } from '../ops/director';
 import { lockOf } from '../scenario/rules';
 import { hurtProse, mkHurt, type ProblemCard } from '../problems/types';
-import { possessive } from '../contracts/flavor';
+import { MISSION_AIRPORTS, possessive, REPAT_KM, repatCrises } from '../contracts/flavor';
 import { rollPeople } from './people';
 import { bumpPresence, clientMarket, homeMarket, presenceWeight } from './presence';
 import { busyNow, com, comStats, paceOf, sideOf, usdK, withStream } from './state';
@@ -259,11 +259,22 @@ function pickLeadClient(g: GameState, r: RngHolder, pool: Client[]): Client | un
  * v0.16 balance: a tour operator's request through a broker or a sales call is a one-off charter first (a rotation
  * or two) and a season series second: series are negotiated with the airline directly, brokers move groups.
  */
+/**
+ * v0.28.1 a state's charter work that makes sense for it: a repatriation only with a crisis within its reach (New
+ * Zealand flew citizens Bissau–Lisbon), troops only with a mission within reach. Pure.
+ */
+function stateWork(c: Client): Archetype[] {
+  const repat = repatCrises(c.base).length > 0;
+  const troops = MISSION_AIRPORTS.some((m) => AIRPORT_BY_CODE[m] && AIRPORT_BY_CODE[c.base] && distance(c.base, m) <= REPAT_KM);
+  const out: Archetype[] = roleOf(c) === 'defence' ? [...(troops ? ['troopRotation' as const] : []), ...(repat ? ['repatriation' as const] : [])] : [...(repat ? ['repatriation' as const] : []), 'adhoc'];
+  return out.length ? out : ['adhoc'];
+}
+
 export function leadArchetypes(c: Client, focus: Archetype[] = []): Archetype[] {
   // An AOG cover is asked for the same day (a call, a market offer), never worked through a proposal: not a lead kind.
   const base: Archetype[] = c.kind === 'airline' ? ['seasonBase', 'capacityLease']
     : c.kind === 'tourOperator' ? ['adhoc', 'tourSeries']
-    : c.kind === 'government' ? (roleOf(c) === 'defence' ? ['troopRotation', 'repatriation'] : ['repatriation', 'adhoc'])
+    : c.kind === 'government' ? stateWork(c)
     : c.kind === 'agency' ? (isGovernment(c) ? ['humanitarian', 'unRotation'] : ['adhoc', 'tourSeries'])
     : c.kind === 'sports' ? ['sports']
     : c.kind === 'music' ? ['musicTour', 'adhoc']

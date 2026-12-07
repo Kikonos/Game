@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { FIXED_REPORTS } from '../data/fixedReports';
 import { CURRENT } from '../data/whatsNew';
 import { exportFileName, exportZipName, openCleanup, type BugReportMeta } from './bugReports';
-import { crc32, isZip, unzipFirst, zipBytes, zipText } from './zip';
+import { crc32, deflateJs, deflateNative, isZip, unzipFirst, zipBytes, zipText, zipTextInfo } from './zip';
 
 const inflate = (b: Uint8Array) => new Uint8Array(inflateRawSync(b));
 
@@ -27,6 +27,32 @@ describe('v0.27.2 bug report export as a zip', () => {
     const back = unzipFirst(zip, inflate);
     expect(back.name).toBe('x.blockhours-bugs.json');
     expect(back.text).toBe(text);
+  });
+
+  it('v0.28.1 when the browser cannot pack it (the iPad, 7 Dec: 106 MB stored), JavaScript packs it instead', async () => {
+    const text = JSON.stringify({ reports: Array.from({ length: 20000 }, (_, i) => ({ id: `r${i}`, what: 'Crew alarm: CVE1213 is missing 1 captain', n: i })) });
+    const real = globalThis.CompressionStream;
+    // A CompressionStream that fails part way (as Safari's did on a 108 MB file).
+    (globalThis as { CompressionStream?: unknown }).CompressionStream = class { constructor() { throw new Error('boom'); } };
+    try {
+      const { bytes, packed } = await zipTextInfo('x.json', text);
+      expect(packed).toBe(true);
+      expect(bytes.length).toBeLessThan(text.length / 5);
+      expect(unzipFirst(bytes, inflate).text).toBe(text);
+    } finally {
+      (globalThis as { CompressionStream?: unknown }).CompressionStream = real;
+    }
+  });
+
+  it('v0.28.1 the browser stream fed in slices and fflate give the same text back, several MB at once', async () => {
+    const text = 'BLOCK HOURS crew alarm snapshot line ✈\n'.repeat(150_000);
+    const plain = new TextEncoder().encode(text);
+    for (const packed of [await deflateNative(plain), await deflateJs(plain)]) {
+      expect(packed).not.toBeNull();
+      expect(packed!.length).toBeLessThan(plain.length / 20);
+      expect(new TextDecoder().decode(inflate(packed!))).toBe(text);
+    }
+    expect(new TextDecoder().decode(inflate((await deflateJs(new Uint8Array(0)))!))).toBe('');
   });
 
   it('a stored zip (no CompressionStream) is valid too', () => {

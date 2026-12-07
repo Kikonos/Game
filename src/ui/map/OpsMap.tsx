@@ -24,7 +24,7 @@ import type { GameState, Ref } from '../../engine/core/types';
 import { slipsOfAircraft } from '../../engine/crew';
 import { commercialFlightsBetween, FLIGHT_TYPE_HINT, FLIGHT_TYPE_LABEL, worldEventPins, worldZones } from '../../engine/ops';
 import { store, useClock, useGame, useStore, useTheme } from '../store';
-import { aircraftMarks } from '../opsLog';
+import { aircraftMarks, stripOrder } from '../opsLog';
 import { ghostOut } from '../motion';
 import { openMark } from '../shell/OpsLog';
 import { COMPACT_SHORT, useTouch } from '../useMedia';
@@ -70,7 +70,10 @@ const FULL_CHIPS = 5;
  * could not be reached.
  */
 function FleetStrip({ g, sel, panelOpen, marks }: { g: GameState; sel?: Ref; panelOpen: boolean; marks: ReturnType<typeof aircraftMarks> }) {
-  const list = Object.values(g.fleet);
+  // v0.28.1 aircraft that need the player first (most urgent first), back in place once solved.
+  const needs = store.needs;
+  const list = stripOrder(Object.values(g.fleet), needs);
+  const lead = list[0] && needs.some((n) => n.aircraftId === list[0].id) ? list[0].id : '';
   const row = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ over: false, left: false, hidden: 0 });
   const [all, setAll] = useState(false);
@@ -100,6 +103,10 @@ function FleetStrip({ g, sel, panelOpen, marks }: { g: GameState; sel?: Ref; pan
     el.addEventListener('wheel', wheel, { passive: false });
     return () => { ro.disconnect(); el.removeEventListener('wheel', wheel); };
   }, [measure, list.length]);
+  // A new alarm brings the row back to its start, where the aircraft now is.
+  useEffect(() => {
+    if (lead) row.current?.scrollTo({ left: 0, behavior: 'smooth' });
+  }, [lead]);
   // The selected aircraft's chip scrolls into view (tapped on the map, or from the sheet).
   useEffect(() => {
     if (sel?.kind !== 'aircraft') return;

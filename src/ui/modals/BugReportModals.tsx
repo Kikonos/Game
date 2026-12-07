@@ -6,7 +6,7 @@ import { Bug, Check, ChevronDown, ChevronRight, ClipboardCopy, Download, ImageOf
 import { useEffect, useState } from 'react';
 import { fmtDateTime } from '../../engine/core/time';
 import type { GameState, Ref } from '../../engine/core/types';
-import { zipText } from '../zip';
+import { zipTextInfo } from '../zip';
 import { addReport, captureContext, dropReports, exportFile, exportFileName, exportZipName, exportReady, exportSelection, unpackForExport, fixedHousekeeping, fixedLine, hasDurableStore, isCrewAlarm, makeReport, markSent, readCleared, reportStatus, reportStore, storageBytes, storageNote, summaryText, type BugContext, type BugPrefill, type BugReport, type BugReportMeta, type BugShot, type ClearedReport, type ReportStatus } from '../bugReports';
 import { deviceNow } from '../device';
 import { Modal } from '../components/ui';
@@ -199,13 +199,14 @@ export function BugReportsModal() {
       // v0.23.1 a crew alarm whose snapshot is built on one sent before gets the game itself in the file.
       // v0.27.2 one .zip (about a tenth of the size): the plain file passed 30 MB, too big to send.
       const at = new Date();
-      const zip = await zipText(exportFileName(g?.company.name, at), exportFile(unpackForExport(await exportReady(full)), g, at, sel.skipped), at);
+      // v0.28.1 packed by the browser, else in JavaScript; a file that could not be packed says so.
+      const { bytes: zip, packed } = await zipTextInfo(exportFileName(g?.company.name, at), exportFile(unpackForExport(await exportReady(full)), g, at, sel.skipped), at);
       download(zip, exportZipName(g?.company.name, at), 'application/zip');
       // v0.17.2 what went out is Sent from now on (Export all leaves it out unless Include sent is on).
       const now = Date.now();
       for (const r of full) if (reportStatus(r) === 'new') await reportStore().put(markSent(r, now));
       await refresh();
-      store.toast('good', 'Bug reports exported', `${full.length} report${full.length === 1 ? '' : 's'}${g ? ' and the current save' : ''} in one zip file, ${mb(zip.length)}.${sel.skipped.length ? ` ${sel.skipped.length} already sent or fixed left out.` : ''}`);
+      store.toast(packed ? 'good' : 'warn', 'Bug reports exported', `${full.length} report${full.length === 1 ? '' : 's'}${g ? ' and the current save' : ''} in one zip file, ${mb(zip.length)}.${packed ? '' : ' It could not be compressed on this device.'}${sel.skipped.length ? ` ${sel.skipped.length} already sent or fixed left out.` : ''}`);
     } catch (e) {
       store.toast('bad', 'Export failed', (e as Error).message);
     } finally {

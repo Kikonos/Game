@@ -1,7 +1,12 @@
 // v0.27.2 (the player: the bug report export "exceeds 30 megabytes, which is the size allowed ... export it as zip
-// compressed") a one-file .zip: the export's JSON deflated with the browser's own CompressionStream (Safari 16.4 on,
-// every current browser), about a tenth of the size. Without CompressionStream the file is stored as it is (still a
-// valid zip). Readers (scripts/bugs.ts and the other bug scripts) open it with unzipFirst and node's inflateRawSync.
+// compressed") a one-file .zip: the export's JSON deflated, about a seventh of the size. Readers (scripts/bugs.ts and the
+// other bug scripts) open it with unzipFirst and node's inflateRawSync.
+// v0.28.1 (the player's 7 Dec export: a 106 MB zip, 15 MB once the Files app zipped it again) the browser's
+// CompressionStream failed on the iPad for a 108 MB file and the export stored it unpacked without a word. Now the
+// stream is fed in 1 MB slices, a JavaScript deflate (fflate) takes over when the browser's fails, and a file that
+// still could not be packed says so.
+
+import { Deflate } from 'fflate';
 
 let table: Uint32Array | null = null;
 
@@ -20,15 +25,63 @@ export function crc32(bytes: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-/** Raw deflate through the browser's CompressionStream; null where it is missing. */
-export async function deflateRaw(bytes: Uint8Array): Promise<Uint8Array | null> {
+const SLICE = 1 << 20;
+
+const join = (parts: Uint8Array[]): Uint8Array => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+};
+
+/** Raw deflate through the browser's CompressionStream, fed in 1 MB slices; null where it is missing or fails. */
+export async function deflateNative(bytes: Uint8Array): Promise<Uint8Array | null> {
   if (typeof CompressionStream === 'undefined') return null;
   try {
-    const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    const cs = new CompressionStream('deflate-raw');
+    const writer = cs.writable.getWriter();
+    const reader = cs.readable.getReader();
+    const parts: Uint8Array[] = [];
+    const read = (async () => {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        parts.push(value);
+      }
+    })();
+    for (let i = 0; i < bytes.length; i += SLICE) await writer.write(bytes.subarray(i, i + SLICE) as Uint8Array<ArrayBuffer>);
+    await writer.close();
+    await read;
+    const out = join(parts);
+    return out.length ? out : null;
   } catch {
     return null;
   }
+}
+
+/** Raw deflate in JavaScript (fflate), 1 MB at a time with a pause between, so the page keeps drawing. Null on failure. */
+export async function deflateJs(bytes: Uint8Array): Promise<Uint8Array | null> {
+  try {
+    const parts: Uint8Array[] = [];
+    const d = new Deflate({ level: 6 }, (chunk) => { parts.push(chunk); });
+    for (let i = 0; i < bytes.length; i += SLICE) {
+      d.push(bytes.subarray(i, i + SLICE), i + SLICE >= bytes.length);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    if (!bytes.length) d.push(new Uint8Array(0), true);
+    const out = join(parts);
+    return out.length ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Raw deflate: the browser's own, else fflate's. Null only when both fail. */
+export async function deflateRaw(bytes: Uint8Array): Promise<Uint8Array | null> {
+  return (await deflateNative(bytes)) ?? (await deflateJs(bytes));
 }
 
 /** MS-DOS date and time, as a zip entry keeps them. Pure. */
@@ -90,11 +143,17 @@ export function zipBytes(name: string, plain: Uint8Array, data: Uint8Array, meth
   return out;
 }
 
-/** A zip holding one text file, deflated where the browser can. */
-export async function zipText(name: string, text: string, when: Date = new Date()): Promise<Uint8Array> {
+/** A zip holding one text file, deflated (`packed` false: it could not be, and is stored as it is). */
+export async function zipTextInfo(name: string, text: string, when: Date = new Date()): Promise<{ bytes: Uint8Array; packed: boolean }> {
   const plain = new TextEncoder().encode(text);
   const packed = await deflateRaw(plain);
-  return packed && packed.length < plain.length ? zipBytes(name, plain, packed, 8, when) : zipBytes(name, plain, plain, 0, when);
+  if (packed && packed.length < plain.length) return { bytes: zipBytes(name, plain, packed, 8, when), packed: true };
+  return { bytes: zipBytes(name, plain, plain, 0, when), packed: plain.length < 4096 };
+}
+
+/** A zip holding one text file, deflated where it can be. */
+export async function zipText(name: string, text: string, when: Date = new Date()): Promise<Uint8Array> {
+  return (await zipTextInfo(name, text, when)).bytes;
 }
 
 /** Whether `bytes` start like a zip. Pure. */

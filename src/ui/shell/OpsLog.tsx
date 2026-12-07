@@ -16,7 +16,10 @@ import {
   type LogCat, type LogEntry, type LogTone, type Need, type SoundKind,
 } from '../opsLog';
 import { sound } from '../sound';
-import { store, useGame, useStore } from '../store';
+import { SPEED_LABEL, store, useGame, useStore } from '../store';
+import { boardAbbr } from '../boardAbbr';
+import type { PauseReason } from '../../engine/core/pause';
+import { pauseGo, pauseNow } from './pauseFace';
 
 /** The registration a line is about (its aircraft, its flight's aircraft, its check's aircraft). */
 export function regOf(g: GameState, ref?: Ref): string | undefined {
@@ -56,23 +59,42 @@ export function openNeed(n: Need) {
 // ---------------------------------------------------------------------------------------------------------------
 // The board (top bar).
 
-const CELL_W = 12;
+/** v0.28.1 a cell and its gap (9 + 1 px): narrower cells, more letters (the player: fit more on the board). */
+const CELL_W = 10;
 
-interface BoardFace { key: string; time: string; reg?: string; head: string; sub: string; tone: LogTone | 'next' }
+interface BoardFace { key: string; reg?: string; head: string; sub: string; tone: LogTone | 'next'; held?: true }
 
-function boardFace(g: GameState, log: LogEntry[], needs: Need[], unseen: number): BoardFace {
+/** v0.28.1 the reason the clock is held, and the Needs-you item it is about (a crew-short flight, an AOG aircraft). */
+function heldNeed(reason: PauseReason, needs: Need[]): Need | undefined {
+  if (reason === 'crewShortage') return needs.find((n) => n.cat === 'crew' && n.badge !== 'HOURS') ?? needs.find((n) => n.cat === 'crew');
+  if (reason === 'crewHours') return needs.find((n) => n.badge === 'HOURS') ?? needs.find((n) => n.cat === 'crew');
+  if (reason === 'aog') return needs.find((n) => n.badge === 'AOG');
+  return undefined;
+}
+
+export function boardFace(g: GameState, log: LogEntry[], needs: Need[], unseen: number, held?: { reason: PauseReason; label: string } | null): BoardFace {
+  // v0.28.1 the player: the clock held shows why on the board (was a PAUSED chip beside it), with the aircraft and its
+  // flight, in the alarm's colour. A tap goes where it is fixed.
+  if (held) {
+    const n = heldNeed(held.reason, needs);
+    if (n) {
+      return { key: `p${held.reason}:${n.key}`, reg: n.aircraftId ? g.fleet[n.aircraftId]?.reg : undefined, head: boardAbbr(n.tag), sub: `Paused · ${n.title}`, tone: n.tone, held: true };
+    }
+    return { key: `p${held.reason}`, head: boardAbbr(held.label), sub: 'Paused · tap to see', tone: 'warn', held: true };
+  }
   // v0.27.9 the player: the board always shows the latest notification (never the next departure, never 'All quiet').
+  // v0.28.1 no time on it (the log has it): the room goes to the words, in airline shorthand.
   const e = log.find((x) => !x.day && x.tone !== 'dim');
   const more = unseen > 1 ? ` · ${unseen - 1} more new` : '';
   if (e) {
-    return { key: `e${e.id}:${e.n}`, time: fmtTime(e.at), reg: regOf(g, e.ref), head: e.title, sub: `${e.body ?? ''}${e.n > 1 ? ` · ×${e.n}` : ''}${more}`.replace(/^ · /, ''), tone: e.tone };
+    return { key: `e${e.id}:${e.n}`, reg: regOf(g, e.ref), head: boardAbbr(e.title), sub: boardAbbr(`${e.body ?? ''}${e.n > 1 ? ` · ×${e.n}` : ''}${more}`.replace(/^ · /, '')), tone: e.tone };
   }
   // A game just loaded, nothing logged yet: what needs the player, else an empty board.
   const n = needs[0];
   if (n) {
-    return { key: `n${n.key}`, time: n.when > g.now ? fmtTime(n.when) : '', reg: n.aircraftId ? g.fleet[n.aircraftId]?.reg : undefined, head: n.title, sub: `Needs you${needs.length > 1 ? ` · ${needs.length} items` : ''}`, tone: n.tone };
+    return { key: `n${n.key}`, reg: n.aircraftId ? g.fleet[n.aircraftId]?.reg : undefined, head: boardAbbr(n.title), sub: `Needs you${needs.length > 1 ? ` · ${needs.length} items` : ''}`, tone: n.tone };
   }
-  return { key: 'empty', time: '', head: '', sub: 'News shows here as it comes', tone: 'next' };
+  return { key: 'empty', head: '', sub: 'News shows here as it comes', tone: 'next' };
 }
 
 /** One row of split-flap cells; a new face flips in cell by cell. */
@@ -91,7 +113,8 @@ export function OpsBoard({ compact }: { compact: boolean }) {
   const s = useStore();
   const g = useGame();
   const unseen = unseenCount(s.log, s.logSeen);
-  const face = boardFace(g, s.log, s.needs, unseen);
+  const held = pauseNow(s);
+  const face = boardFace(g, s.log, s.needs, unseen, held);
   const box = useRef<HTMLButtonElement>(null);
   const [cells, setCells] = useState(compact ? 18 : 30);
   useLayoutEffect(() => {
@@ -106,29 +129,21 @@ export function OpsBoard({ compact }: { compact: boolean }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const time = face.time;
   // A narrow board (a phone) drops the registration before the words.
-  const reg = face.reg && cells - time.length - face.reg.length - 2 >= 10 ? face.reg : '';
-  const room = cells - (time ? time.length + 1 : 0) - (reg ? reg.length + 1 : 0);
+  const reg = face.reg && cells - face.reg.length - 1 >= 10 ? face.reg : '';
+  const room = cells - (reg ? reg.length + 1 : 0);
   const head = face.head.toUpperCase();
   const headCut = room <= 1 ? '' : head.length > room ? `${head.slice(0, room - 1)}…` : head;
-  const dots = s.log.filter((x) => !x.day && x.tone !== 'dim').slice(0, 5);
-  const open = () => (compact ? store.openModal({ kind: 'opsLog' }) : store.setLogOpen(!s.settings.opsLogOpen));
+  const open = () => (face.held ? pauseGo(s) : compact ? store.openModal({ kind: 'opsLog' }) : store.setLogOpen(!s.settings.opsLogOpen));
   return (
-    <button ref={box} className={`ob-board t-${face.tone}`} onClick={open} aria-label={`${face.reg ? `${face.reg}, ` : ''}${face.head}. ${face.sub}. Open the Ops log`} title="Ops log">
+    <button ref={box} className={`ob-board t-${face.tone}${face.held ? ' held' : ''}`} onClick={open} aria-label={`${face.reg ? `${face.reg}, ` : ''}${face.head}. ${face.sub}. ${face.held ? 'Open it' : 'Open the Ops log'}`} title={face.held ? (s.hold?.resume ? `Goes on at ${SPEED_LABEL[s.hold.resume]} once handled` : 'Paused') : 'Ops log'}>
       <span className="ob-lines">
         <span className="ob-line1">
-          {time && <Flaps text={time} cls="ob-time" k={face.key} />}
           {reg && <Flaps text={reg} cls="ob-reg" k={face.key} />}
           {headCut && <Flaps text={headCut} cls="ob-head" k={face.key} />}
         </span>
         {!compact && <span className="ob-sub">{face.sub}</span>}
       </span>
-      {!compact && (
-        <span className="ob-dots" aria-hidden>
-          {dots.map((d) => <i key={d.id} className={`ob-dot c-${d.cat} t-${d.tone} ${d.id > s.logSeen ? 'new' : ''}`} />)}
-        </span>
-      )}
       <ChevronRight className="ob-go" aria-hidden />
     </button>
   );

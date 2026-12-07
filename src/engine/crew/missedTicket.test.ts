@@ -116,6 +116,8 @@ describe('v0.10.1 a ticket out the crew member never boards', () => {
     f0.crewDecided = true;
     f0.crewTries = 1;
     run(g, f0.std + 90);
+    // v0.28.1 a weather ATC slot can move the departure itself (the game's draws moved): wait it out, crew are not why.
+    if (f0.atd === undefined && f0.std > g.now - 90 && /ATC slot/.test(f0.delayReason ?? '')) run(g, f0.std + 90);
     expect(f0.delayReason ?? '').not.toMatch(/rescue crew/);
     // Off the trip (its duty may be gone too: the player's answer, or its default after the hour, can cancel the legs).
     expect(f0.crewIds).not.toContain(fo);

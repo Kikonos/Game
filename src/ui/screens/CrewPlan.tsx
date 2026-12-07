@@ -73,14 +73,17 @@ function FamilyCard({ p, lock, trainLock, booked, held }: { p: FamilyPlan; lock?
         </span>
         <span className="small muted">{p.types.map((x) => `${x.short} ×${x.aircraft}`).join(' · ')}</span>
       </div>
-      <div className="cp-sets">
-        <div className="cp-num"><span className="tiny dim">Sets needed</span><b className="num">{p.setsNeeded}</b><span className="tiny muted">{perAircraftText(p.setsNeeded, p.aircraft, p.setsPerAircraft)} per aircraft</span></div>
-        <div className="cp-num"><span className="tiny dim">Complete now</span><b className={`num ${p.setsNow < p.setsNeeded ? 'warn' : ''}`}>{p.setsNow}</b><span className="tiny muted">working today</span></div>
-        <div className="cp-num"><span className="tiny dim">With joiners</span><b className={`num ${short ? 'warn' : 'good'}`}>{p.setsComplete}</b><span className="tiny muted">{p.limiting ? `limited by ${ROLE_WORD[p.limiting].toLowerCase()}` : 'all roles covered'}</span></div>
-        <div className="cp-bar" aria-hidden>
+      {/* v0.28.1 the player (bmxde3sg2jwcc): "Why is each type info huge? Make them compact again." The three numbers
+          sit in one row with a thin bar, the table rows are tight, and the crew shared with other fleets are one chip
+          (the lines behind its '?'). */}
+      <div className="cp-sets cp-tight">
+        <span className="cp-stat"><span className="tiny dim">Need</span><b className="num">{p.setsNeeded}</b><span className="tiny muted">{perAircraftText(p.setsNeeded, p.aircraft, p.setsPerAircraft)}/ac</span></span>
+        <span className="cp-stat"><span className="tiny dim">Now</span><b className={`num ${p.setsNow < p.setsNeeded ? 'warn' : ''}`}>{p.setsNow}</b></span>
+        <span className="cp-stat"><span className="tiny dim">With joiners</span><b className={`num ${short ? 'warn' : 'good'}`}>{p.setsComplete}</b>{p.limiting && <span className="tiny muted">{p.limiting} short</span>}</span>
+        <span className="cp-bar" aria-hidden>
           <span className="cp-bar-now" style={{ width: pct(p.setsNow) }} />
           <span className="cp-bar-join" style={{ width: pct(p.setsComplete) }} />
-        </div>
+        </span>
       </div>
       <div className={`small cp-verdict ${short && !held ? 'warn' : 'good'}`}>{p.verdict}</div>
       {/* v0.27 no hire while idle crew cover the gap: said in one line, the why behind '?'. */}
@@ -89,47 +92,45 @@ function FamilyCard({ p, lock, trainLock, booked, held }: { p: FamilyPlan; lock?
           <Help title="No need to hire yet"><p>Idle: under {UTIL_TYPICAL.idle28} h flown in 28 days. Crew with nothing on the roster for 28 days fill the gap first.</p></Help>
         </div>
       )}
-      <div className="tiny muted">
-        <Term id="crewSet">One set</Term>: {p.types.map((x) => `${p.types.length > 1 ? `${x.short} ` : ''}${setWords(x.set)}`).join(' · ')}{p.augmented ? ' · plus a third pilot (FO) or a second CPT + FO for the long days flown with 3 or 4 pilots' : ''}
-      </div>
-      <table className="cp-table">
+      <table className="cp-table cp-tight">
         <thead>
-          <tr><th>Role</th><th>Have{(p.alsoRated.length > 0 || p.backupFrom.length > 0) && <> <Help title="Crew rated on two fleets">{DUAL_NOTE}</Help></>}</th><th>Needed</th><th>Joining</th><th>Off now</th><th>Short / over</th></tr>
+          <tr><th>Role</th><th>Have{(p.alsoRated.length > 0 || p.backupFrom.length > 0) && <> <Help title="Crew rated on two fleets">{DUAL_NOTE}</Help></>}</th><th>Need</th><th>Joining</th><th>Off</th><th>Short / over</th></tr>
         </thead>
         <tbody>
           {p.roles.map((r) => (
             <tr key={r.role}>
-              <td><b>{r.role}</b> <span className="tiny muted">{ROLE_WORD[r.role]}</span></td>
-              <td className="num">{r.have}{r.shared ? <span className="tiny muted cp-shared">{r.shared} shared</span> : null}</td>
+              <td><b>{r.role}</b> <span className="tiny muted cp-role-w">{ROLE_WORD[r.role]}</span></td>
+              <td className="num">{r.shared ? <span className="tiny muted cp-shared" title={`${r.shared} shared with another fleet`}>{r.shared} shared</span> : null}{r.have}</td>
               <td className="num">{r.need}</td>
-              <td className="num">{r.joining || '–'}{r.inClass ? <span className="tiny muted cp-shared">{r.inClass} in class</span> : null}</td>
+              <td className="num">{r.inClass ? <span className="tiny muted cp-shared">{r.inClass} in class</span> : null}{r.joining || '–'}</td>
               <td className="num">{r.away || '–'}</td>
               <td className={`num ${r.balance < 0 ? 'warn' : r.balance > 0 ? 'muted' : 'good'}`}>
+                {r.covered > 0 && <span className="tiny muted cp-shared">{coverWords(r).trim()}</span>}
                 {r.balance < 0 ? `short ${-r.balance}` : r.balance > 0 ? `+${r.balance}` : 'exact'}
-                {r.covered > 0 && <span className="tiny muted cp-covered">{coverWords(r)}</span>}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-      {p.alsoRated.map((b) => b.spill ? (
-        <div key={`as${b.family}`} className="tiny muted cp-backup">{backupWho(b)} hired for the {b.label} also rated here · counted here</div>
-      ) : (
-        <div key={`a${b.family}`} className="tiny muted cp-backup">{backupWho(b)} also rated on the {b.label} · counted here</div>
-      ))}
-      {p.backupFrom.map((b) => b.spill ? (
-        <div key={`fs${b.family}`} className="tiny muted cp-backup">{backupWho(b)} hired here also rated on the {b.label} · counted in the {b.label}</div>
-      ) : (
-        <div key={`f${b.family}`} className="tiny muted cp-backup">{backupWho(b)} from the {b.label} also rated here · counted in the {b.label}</div>
-      ))}
+      <div className="row gap-6 cp-notes tiny muted">
+        <span><Term id="crewSet">One set</Term>: {p.types.map((x) => `${p.types.length > 1 ? `${x.short} ` : ''}${setWords(x.set)}`).join(' · ')}{p.augmented ? ' · plus a third pilot on long days' : ''}</span>
+        {(p.alsoRated.length > 0 || p.backupFrom.length > 0) && (
+          <span className="cp-chip">{sharedChip(p)}
+            <Help title="Crew rated on two fleets">
+              {p.alsoRated.map((b) => <p key={`a${b.family}`}>{b.spill ? `${backupWho(b)} hired for the ${b.label} also rated here. Counted here.` : `${backupWho(b)} also rated on the ${b.label}. Counted here.`}</p>)}
+              {p.backupFrom.map((b) => <p key={`f${b.family}`}>{b.spill ? `${backupWho(b)} hired here also rated on the ${b.label}. Counted in the ${b.label}.` : `${backupWho(b)} from the ${b.label} also rated here. Counted in the ${b.label}.`}</p>)}
+            </Help>
+          </span>
+        )}
+        {p.clientCabin > 0 && <span className="cp-chip"><Term id="dampLease">Mixed crew</Term> {p.clientCabin} client cabin</span>}
+        {p.dryLeased > 0 && <span className="cp-chip">{p.dryLeased} dry-leased out</span>}
+      </div>
       {booked && <div className="tiny muted cp-backup">{booked}</div>}
-      {p.clientCabin > 0 && <div className="tiny muted"><Term id="dampLease">Mixed crew</Term>: clients' crew fly about {p.clientCabin} cabin {p.clientCabin === 1 ? 'place' : 'places'}</div>}
-      {p.dryLeased > 0 && <div className="tiny muted">Dry lease out: {p.dryLeased} more {p.dryLeased === 1 ? 'aircraft is' : 'aircraft are'} away with the lessee's crews; no sets until {p.dryLeased === 1 ? 'it comes' : 'they come'} back.</div>}
       {/* v0.15 a scenario's hiring allowance. */}
       <LockNote why={lock} />
       <div className="row gap-8 cp-actions">
         {t.complete !== null ? (
-          <button className={`btn ${held ? '' : 'btn-primary'}`} onClick={() => store.openModal({ kind: 'roundUp', family: p.family, target: t.complete! })}><UserPlus /> Hire to complete {t.complete} sets</button>
+          <button className={`btn btn-sm ${held ? '' : 'btn-primary'}`} onClick={() => store.openModal({ kind: 'roundUp', family: p.family, target: t.complete! })}><UserPlus /> Hire to complete {t.complete} sets</button>
         ) : (
           // v0.14 a complete family: a quiet 'Sets complete' and the round-up as a small secondary button.
           <span className="small good row gap-4 cp-done"><Check className="sc-ico-s" /> Sets complete</span>
@@ -141,7 +142,7 @@ function FamilyCard({ p, lock, trainLock, booked, held }: { p: FamilyPlan; lock?
           <button className="btn btn-ghost btn-sm" onClick={() => store.openModal({ kind: 'roundUp', family: p.family, target: t.spare })}>Add a spare set</button>
         )}
         {/* v0.23 train the crew we have onto this type: the class planner. */}
-        <button className={`btn ${t.complete !== null ? '' : 'btn-sm'} cp-classes ${trainLock ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'classPlan', family: p.family })} disabled={!!trainLock} data-tip={trainLock ?? undefined}><GraduationCap /> Plan classes</button>
+        <button className={`btn btn-sm cp-classes ${trainLock ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'classPlan', family: p.family })} disabled={!!trainLock} data-tip={trainLock ?? undefined}><GraduationCap /> Plan classes</button>
         {/* v0.27.2 the player: bulk Category C airport training for this type's captains. */}
         <button className={`btn btn-sm btn-ghost ${trainLock ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'airportQual', family: p.family })} disabled={!!trainLock} data-tip={trainLock ?? undefined}><Mountain /> Airports (Cat C)</button>
       </div>
@@ -153,6 +154,13 @@ function FamilyCard({ p, lock, trainLock, booked, held }: { p: FamilyPlan; lock?
 function coverWords(r: { role: string; covered: number }): string {
   if (r.role === 'CC') return ` with ${r.covered} PUR`;
   return ` ${r.covered} in CC seats`;
+}
+
+/** v0.28.1 one chip for the crew shared with other fleets: '↔ 757/767 · 79'. */
+function sharedChip(p: FamilyPlan): string {
+  const fams = [...new Set([...p.alsoRated, ...p.backupFrom].map((b) => b.label))];
+  const n = [...p.alsoRated, ...p.backupFrom].reduce((s, b) => s + b.cabin + b.pilots, 0);
+  return `↔ ${fams.join(', ')} · ${n} shared`;
 }
 
 /** '3 cabin crew' / '2 pilots and 3 cabin crew'. */

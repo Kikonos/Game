@@ -16,6 +16,27 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.28.1',
+    name: 'A board that says more',
+    features: [
+      'The board at the top shows more. No time on it (the log has it), no dots, and short airline words: J, Y, PAX, DLY, CPT.',
+      'When the clock stops for crew or an AOG, the board says why and which aircraft, in red or amber. Tap it to fix.',
+      'Aircraft that need you jump to the front of the strip under the map, and go back once fixed.',
+    ],
+    improvements: [
+      'Offers and contracts show the flight time of each leg in the Programme.',
+      'Crew Planning cards are compact again: the numbers in one row, tight rows, shared crew in one chip.',
+      'Scheduled routes: the clash list folds when it is long, with a count of each choice.',
+    ],
+    fixes: [
+      'Exported bug reports are compressed again on every iPad. One export was 106 MB, it is now about 15 MB.',
+      'Repatriation and troop flights now leave from the country that asks for them, to places near it.',
+      'So no more Bissau flights for far away countries.',
+      'A ferry no longer waits for a reserve who stands by at home. CS-TEC sat at Douala for days for one.',
+      'A save stuck like that: the ferry leaves on load, and the sub-charters and reliability it cost come back.',
+    ],
+  },
+  {
     version: 'v0.28',
     name: 'One aircraft, several routes',
     features: [

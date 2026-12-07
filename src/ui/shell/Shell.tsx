@@ -21,15 +21,12 @@ import { InboxScreen } from '../screens/Inbox';
 import { NetworkScreen } from '../screens/Network';
 import { OpsScreen } from '../screens/Ops';
 import { ScheduleScreen } from '../screens/Schedule';
-import { refTarget } from '../screens/screenLogic';
 import { OpsBoard, OpsLogColumn } from './OpsLog';
 import { ScenarioChip } from '../modals/ScenarioModals';
 import { profitPerDay } from './cashRate';
-import { shortFlights } from '../../engine/crew';
 import { type GameSpeed, SPEED_LABEL, type Tab, store, useClock, useGame, useStore } from '../store';
 import { useMedia, useTier } from '../useMedia';
 import { CLOCK_STEP, SPEEDS } from '../../engine/core/time';
-import type { PauseReason } from '../../engine/core/pause';
 import { ScreenHint } from '../components/ScreenHint';
 import { eventAction, isSaveCombo, KEY_EVENT, keyCapture, navTitle, normKey, pauseYields, speedHint, type KeyAction } from '../keymap';
 import { deviceNow } from '../device';
@@ -105,58 +102,6 @@ function SpeedControl() {
   );
 }
 
-const PAUSE_LABEL: Record<PauseReason, string> = {
-  decision: 'Decision waiting', urgentOffer: 'Urgent offer', aog: 'Aircraft AOG', monthEnd: 'Month closed', contractStart: 'Contract starts', crewShortage: 'Crew shortage',
-  marketOffer: 'Market offer', crewHours: 'Crew out of hours', rule: 'Your rule', network: 'Network news',
-};
-
-/** Static amber badge saying why the clock stopped (no pulsing); tap goes where the reason lives. */
-function PauseBadge() {
-  const s = useStore();
-  const reason: PauseReason | null = s.blocked ? 'decision' : s.paused ? s.pauseReason : null;
-  if (!reason) return null;
-  // v0.15 a 'decision' pause with no card left to answer (a late lease return clashing with our flights): its note is
-  // in the Inbox, never a 'Decision waiting' that opens nothing.
-  const none = reason === 'decision' && !s.game?.decisions.length;
-  const label = none ? 'See the Inbox' : PAUSE_LABEL[reason];
-  const go = () => {
-    const g = s.game;
-    if (none) return s.navigate('inbox');
-    if (reason === 'decision' && s.settings.autoPause.decision && !s.decisionOpen) return s.reopenDecision();
-    // v0.15 a call put away unanswered: the badge brings it back.
-    const call = reason === 'urgentOffer' ? s.heldCall : null;
-    if (call) return s.openModal({ kind: 'offerCall', offerId: call });
-    if (reason === 'urgentOffer') s.navigate('contracts', { view: 'market' });
-    else if (reason === 'monthEnd') s.navigate('finance');
-    else if (reason === 'crewShortage' || reason === 'crewHours') {
-      // v0.7.1: Crew Control for the soonest short flight (v0.9: of that kind first); else the newest crew message's flight sheet.
-      const all = g ? shortFlights(g) : [];
-      const short = all.find((x) => (x.kind ?? 'short') === (reason === 'crewHours' ? 'hours' : 'short')) ?? all[0];
-      if (short) return s.openModal({ kind: 'crewControl', flightId: short.flightId });
-      const ref = g?.messages.find((m) => m.cat === 'crew' && m.ref?.kind === 'flight' && g.flights[m.ref.id]?.status === 'scheduled')?.ref;
-      const link = g && ref ? refTarget(g, ref) : null;
-      if (!ref || !link) return s.navigate('crew');
-      s.navigate(link.tab, { sel: link.sel, view: link.view });
-      s.openModal({ kind: 'sheet', refs: [ref] });
-    }
-    else if (reason === 'contractStart') s.navigate('schedule');
-    else if (reason === 'network') s.navigate('network');
-    else if (reason === 'rule') s.navigate('company', { view: 'team', sel: { kind: 'head', id: 'watch' } });
-    else if (reason === 'marketOffer') {
-      // v0.7.2: straight to the newest offer.
-      const o = g?.market.aircraft.filter((x) => x.expires > g.now).at(-1);
-      s.navigate('fleet', { view: 'market', sel: o ? { kind: 'market', id: o.id } : undefined });
-    }
-    else s.navigate('inbox');
-  };
-  return (
-    <button className="pause-badge" onClick={go} aria-label={`Paused: ${label}`} title={s.hold?.resume ? `Goes on at ${SPEED_LABEL[s.hold.resume]} once handled` : undefined}>
-      <span className="pb-k">Paused</span>
-      <span className="pb-r">{label}</span>
-    </button>
-  );
-}
-
 function CompanyPill() {
   const g = useGame();
   const c = g.company;
@@ -216,9 +161,8 @@ function TopBar({ compact }: { compact: boolean }) {
       <div className="tb-sep" />
       <Clock />
       <SpeedControl />
-      {/* v0.27.7 the pause badge, then the departure board: the newest event (no pop-ups). */}
+      {/* v0.27.7 the departure board: the newest event (no pop-ups). v0.28.1 it also says why the clock stopped. */}
       <div className="tb-strip">
-        <PauseBadge />
         <OpsBoard compact={compact} />
       </div>
       <div className="tb-right">

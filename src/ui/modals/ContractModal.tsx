@@ -134,7 +134,7 @@ export function ContractModal({ contractId }: { contractId: string }) {
         <KV rows={sheet.terms} />
         {c.product.kind !== 'dry' && <>
           <div className="upper dim">Programme</div>
-          <Programme o={c} />
+          <Programme o={c} typeId={g.fleet[c.aircraftIds[0]]?.typeId} />
         </>}
       </div>
     </Modal>

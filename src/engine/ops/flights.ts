@@ -23,7 +23,7 @@ import { isSoft, route, routeMinutes } from '../contracts/plan';
 import { farOutstation, relinkPositioning, ticketLead } from '../contracts/schedule';
 import { ticketBlock } from './commercial';
 import { applyDiscretion, boardCrew, crewControl, crewIssuesFor, dropStraySpares, flightCrewStatus, guardDuty, rerosterFrom, restPlan, seatRiders, crewSeatsBlocked, restSeatsBlocked, setClosedWaitHook, setRestDelayHook } from '../crew';
-import { fdpLimitAt } from '../crew/timeline';
+import { fdpLimitAt, standsBy } from '../crew/timeline';
 import { dutyLegality } from '../crew/duties';
 import { cue } from '../core/cues';
 import { markTech, noteDispatch, techHit } from '../core/techLog';
@@ -1234,12 +1234,17 @@ function lateLeg(g: GameState, f: Flight, c: Contract): void {
  * This departure can't go: seats unfilled, its own duty is illegal, or (on the duty's first leg) a crew member is
  * over a limit for it (a later duty's problem is re-rostered from there).
  */
-/** v0.10.1 crew rostered on the duty f opens who are not at its departure airport (the gate's check; the roster's agrees). */
+/**
+ * v0.10.1 crew rostered on the duty f opens who are not at its departure airport (the gate's check; the roster's agrees).
+ * v0.28.1 (17 Sep 2029 Chevron save, CS-TEC CVE1396 DLA–JNB held 21 h, 22 tries): never a set's reserve or a relief
+ * pilot who stands by (standsBy, as the roster's own check since v0.27.2): they do not fly the leg. A reserve purser at
+ * home in Lisbon held the ferry to Johannesburg at Douala for good.
+ */
 export function absentCrew(g: GameState, f: Flight): string[] {
   const dd = f.dutyId ? g.duties[f.dutyId] : undefined;
   const p = dd && dd.flightIds[0] === f.id ? g.pairings[dd.pairingId] : undefined;
   const out: string[] = [];
-  if (p) for (const s of p.slots) if (s.crewId && g.crew[s.crewId] && g.crew[s.crewId].loc !== f.from) out.push(s.crewId);
+  if (p && dd) for (const s of p.slots) if (s.crewId && g.crew[s.crewId] && g.crew[s.crewId].loc !== f.from && !standsBy(g, p, dd, s.crewId)) out.push(s.crewId);
   return out;
 }
 

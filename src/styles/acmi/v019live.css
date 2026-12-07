@@ -87,3 +87,12 @@
 .gb .gb-off { position: absolute; top: 2px; right: 14px; width: 13px; height: 13px; display: grid; place-items: center; border-radius: 4px; background: var(--warn); color: #1b1300; pointer-events: none; }
 .gb .gb-off.bad { background: var(--bad); color: #fff; }
 .gb .gb-off svg { width: 10px; height: 10px; stroke-width: 2.5; }
+
+/* v0.28.1 the scheduled flights in the way fold away (65 rotations were "miles long"): a header to tap, a summary. */
+.nw-conf-head { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 6px 0; min-height: 34px; color: inherit; cursor: pointer; text-align: left; }
+.nw-conf-n { font-size: 12px; padding: 1px 7px; border-radius: 999px; background: rgba(var(--warn-rgb), 0.18); color: var(--warn); }
+.nw-conf-chev { transition: transform 0.28s var(--spring, ease); }
+.nw-conf.open .nw-conf-chev { transform: rotate(180deg); }
+.nw-conf-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; background: none; border: 0; padding: 2px 0 4px; color: inherit; cursor: pointer; text-align: left; }
+.nw-conf-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 12px; background: rgba(var(--line-rgb), 0.1); }
+.nw-conf-sum .tiny { margin-left: auto; }

@@ -19,6 +19,7 @@
     "@fontsource-variable/space-grotesk": "^5.3.0",
     "country-flag-icons": "1.6.20",
     "d3-geo": "^3.1.1",
+    "fflate": "0.8.3",
     "lucide-react": "^1.59.0",
     "lz-string": "^1.5.0",
     "modern-screenshot": "4.7.0",

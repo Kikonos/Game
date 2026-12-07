@@ -136,6 +136,15 @@ export const FIXED_REPORTS: Record<string, FixedReport> = {
   bmxa85zzsjrzx: { version: 'v0.27.3', what: 'the Melbourne crew base for the Jetstar lease now starts with the first flights, so crews stay there on tours. The sub-charters and days off it cost are refunded.' },
   bmxa86a9ydhq3: { version: 'v0.27.3', what: 'the Melbourne crew base for the Jetstar lease now starts with the first flights, so crews stay there on tours. The sub-charters and days off it cost are refunded.' },
   bmxa88kt676wu: { version: 'v0.27.3', what: 'the Melbourne crew base for the Jetstar lease now starts with the first flights, so crews stay there on tours. The sub-charters and days off it cost are refunded.' },
+  bmxcb9rrlb4ai: { version: 'v0.28.1', what: 'repatriation and troop flights now leave from the country that asks for them, to crises near it.' },
+  bmxddiqjtjezv: { version: 'v0.28.1', what: 'the clash list on a scheduled route folds when it is long, with a count of each choice.' },
+  bmxddvr6egmmy: { version: 'v0.28.1', what: 'the Programme on an offer or contract shows the flight time of each leg.' },
+  bmxddpugr77h7: { version: 'v0.28.1', what: 'the board at the top has no time and uses short airline words, so more fits.' },
+  bmxddr4k2ixvu: { version: 'v0.28.1', what: 'the coloured dots by the board are gone, the words get the room.' },
+  bmxde15t216g: { version: 'v0.28.1', what: 'a crew shortage or AOG shows on the board with its aircraft (no PAUSED chip), and that aircraft leads the strip under the map.' },
+  bmxde3sg2jwcc: { version: 'v0.28.1', what: 'Crew Planning cards are compact again.' },
+  bmxdft2sb549q: { version: 'v0.28.1', what: 'CS-TEC no longer waits at Douala for a reserve at home. Its sub-charters are given back.' },
+  bmxdfvyzn7o58: { version: 'v0.28.1', what: 'CS-TEC no longer waits at Douala for a reserve at home. Its sub-charters are given back.' },
 };
 
 /** 'v0.17.2' → [0, 17, 2]. Pure. */

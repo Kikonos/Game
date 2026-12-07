@@ -32,7 +32,7 @@ import { DAY, fmtDate, fmtDay, fmtDayRange, fmtDuration, fmtTime, joinDays } fro
 import type { ContractOffer, CrewExtra, GameState } from '../../engine/core/types';
 import { BAL } from '../../engine/core/balance';
 import { extraCabinMax, offerExtra } from '../../engine/crew';
-import { cabinCrewSeats, cabinMinimum } from '../../engine/core/perf';
+import { blockMinutes, cabinCrewSeats, cabinMinimum } from '../../engine/core/perf';
 import type { CounterView, NegTerms } from '../../engine/contracts';
 import { ProblemCardView } from '../components/ProblemCard';
 import { Modal, Stepper, Toggle } from '../components/ui';
@@ -125,7 +125,8 @@ function Terms({ g, o, deposit, onDeposit }: { g: GameState; o: ContractOffer; /
 }
 
 /** v0.24 also the signed contract's sheet (ContractModal). */
-export function Programme({ o }: { o: Pick<ContractOffer, 'pattern'> }) {
+/** v0.28.1 typeId: the aircraft that would fly it, so each leg shows its flight time (player report). */
+export function Programme({ o, typeId }: { o: Pick<ContractOffer, 'pattern'>; typeId?: string | null }) {
   const p = o.pattern;
   if (p.kind === 'base') {
     const waves = p.waves.map((w) => `${String(Math.floor(w / 60)).padStart(2, '0')}:${String(w % 60).padStart(2, '0')}`).join(', ');
@@ -146,7 +147,7 @@ export function Programme({ o }: { o: Pick<ContractOffer, 'pattern'> }) {
         <div key={i} className="sc-leg">
           <span className="dim">{fmtDay(l.dep)}</span>
           <span className="mono">{l.flightNo}</span>
-          <span className="mono">{l.from} → {l.to}</span>
+          <span className="mono">{l.from} → {l.to}{typeId && <span className="dim sc-leg-bt"> · {fmtDuration(blockMinutes(typeId, l.from, l.to), true)}</span>}</span>
           <span className="num">{fmtTime(l.dep)} UTC <span className="dim">({fmtTime(l.dep, l.from)} local)</span></span>
           <span className="dim right">{l.pax ? `${l.pax} pax` : ''}</span>
         </div>
@@ -796,7 +797,7 @@ export function OfferModal({ offerId, neg }: { offerId: string; neg?: boolean })
           {o.product.kind !== 'dry' && <>
             <div className="upper dim">Programme</div>
             {restLine && <div className="small of-rest"><BedDouble /><span>{restLine}</span></div>}
-            <Programme o={o} />
+            <Programme o={o} typeId={sel ? g.fleet[sel.aircraftId]?.typeId : null} />
           </>}
         </div>
         <div className="sc-offer-right col gap-8">

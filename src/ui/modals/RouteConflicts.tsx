@@ -2,8 +2,8 @@
 // four choices and their real money (swap aircraft · sub-charter · move · cancel), "Same for all", and a one-line
 // verdict. The choices travel with the signature (SignOpts.routeChoices); without one the engine takes the cheapest.
 
-import { ArrowRightLeft, CalendarClock, CircleSlash, Handshake, Route as RouteIcon } from 'lucide-react';
-import { useMemo } from 'react';
+import { ArrowRightLeft, CalendarClock, ChevronDown, CircleSlash, Handshake, Route as RouteIcon } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { GameState, Minute } from '../../engine/core/types';
 import type { RouteChoice } from '../../engine/network/types';
 import { money, moneyDelta } from '../format';
@@ -37,7 +37,11 @@ export function RouteConflicts({ g, aircraftId, from, to, value, onChange, earns
   earns?: number;
 }) {
   const rows = useMemo(() => conflictRows(g, aircraftId, from, to), [g.network?.rev, aircraftId, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
+  // v0.28.1 (the player: "make it collapsible, right now it's miles long", 65 rotations) folded past 3 rows: a count of
+  // each choice and the total, Same for all still at hand.
+  const [open, setOpen] = useState<boolean | null>(null);
   if (!rows.length) return null;
+  const unfolded = open ?? rows.length <= 3;
   const chosen = (r: ConflictRow) => value[r.rotId] ?? r.best;
   const netOf = (r: ConflictRow) => r.quotes.find((q) => q.choice === chosen(r))?.net ?? 0;
   const total = rows.reduce((a, r) => a + netOf(r), 0);
@@ -47,16 +51,31 @@ export function RouteConflicts({ g, aircraftId, from, to, value, onChange, earns
     onChange(next);
   };
   const stuck = rows.filter((r) => !r.quotes.some((q) => q.ok));
+  const counts = ORDER.map((c) => [c, rows.filter((r) => chosen(r) === c).length] as const).filter(([, n]) => n > 0);
   return (
-    <div className="nw-conf">
-      <div className="row between gap-8">
-        <span className="upper dim row gap-6"><RouteIcon className="sc-ico-s" /> Your scheduled flights on this aircraft</span>
+    <div className={`nw-conf ${unfolded ? 'open' : 'folded'}`}>
+      <div className="row between gap-8 wrap">
+        <button className="nw-conf-head" aria-expanded={unfolded} onClick={() => setOpen(!unfolded)}>
+          <RouteIcon className="sc-ico-s" />
+          <span className="upper dim">Your scheduled flights on this aircraft</span>
+          <b className="nw-conf-n">{rows.length}</b>
+          <ChevronDown className="sc-ico-s nw-conf-chev" />
+        </button>
         <span className="row gap-4 nw-conf-all">
           <span className="tiny muted">Same for all:</span>
           {ORDER.map((c) => <button key={c} className="btn btn-sm btn-ghost" onClick={() => all(c)}>{CHOICE_WORD[c]}</button>)}
         </span>
       </div>
-      {rows.map((r) => (
+      {!unfolded && (
+        <button className="nw-conf-sum" onClick={() => setOpen(true)} aria-label="Show each rotation">
+          {counts.map(([c, n]) => {
+            const Icon = CHOICE_ICON[c];
+            return <span key={c} className="nw-conf-chip"><Icon className="sc-ico-s" /><b>{n}</b> {CHOICE_WORD[c].toLowerCase()}</span>;
+          })}
+          <span className="tiny muted">Tap to choose each</span>
+        </button>
+      )}
+      {unfolded && rows.map((r) => (
         <div key={r.rotId} className="nw-conf-row">
           <b className="small ellipsis">{r.label}</b>
           <div className="nw-conf-opts" role="radiogroup" aria-label={r.label}>

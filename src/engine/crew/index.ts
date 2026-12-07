@@ -81,6 +81,7 @@ export {
 import { closureTicketsOnLoad, escalateShortages, redoShortOnLoad } from './control';
 import { refundPlanLosses } from './planRefund';
 import { refundLateDeployments } from './depRefund';
+import { refundReserveHolds } from './reserveHoldRefund';
 import { repairStuckFerries } from '../ops/ferryRepair';
 import { migrateRanks, migrateRelief } from './migrate';
 import { payBuyBack } from './buyBack';
@@ -817,6 +818,7 @@ export const crewModule: SimModule = {
     (g.stats.v026 ??= {}).catC = true;
     g.stats.planRefund = 0;
     g.stats.ferryRefund = 0;
+    g.stats.reserveHold = { paid: [], money: 0 };
     g.company.policies.buyBack ??= 'auto';
     for (const c of Object.values(g.crew)) c.twoDays ??= { 0: monthKey(g.now) };
     // v0.9 roster planning from the first day (days off and standby for the published days); v0.18.1 leave by request.
@@ -895,6 +897,8 @@ export const crewModule: SimModule = {
     refundPlanLosses(g);
     // v0.27.3 the losses of a deployment set to start at its contract's end (crew/depRefund.ts; also each midnight).
     refundLateDeployments(g);
+    // v0.28.1 once: a leg held waiting for a reserve who stands by, given back (crew/reserveHoldRefund.ts).
+    refundReserveHolds(g);
     // v0.23.2 once: a ferry stuck away while its job's flights were cancelled is planned again, and the compensation given back.
     // (Its flights changed: the roster follows at once, so the loaded game holds no duty of a leg that is gone.)
     if (repairStuckFerries(g)) crewModule.settle?.(g, true);

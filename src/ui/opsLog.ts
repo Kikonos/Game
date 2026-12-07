@@ -230,6 +230,19 @@ export function aircraftMarks(needs: Need[], solved: Solved[], now: Minute): Map
   return out;
 }
 
+/**
+ * v0.28.1 the fleet strip's order (the player: "put the affected aircraft first, then put it back"): aircraft that need
+ * the player lead, most urgent first (the Needs-you order: red, then soonest), the rest keep the fleet's order. Solved
+ * ones go back to their place at once. Pure.
+ */
+export function stripOrder<T extends { id: string }>(list: T[], needs: Need[]): T[] {
+  const rank = new Map<string, number>();
+  needs.forEach((n, i) => { if (n.aircraftId && !rank.has(n.aircraftId)) rank.set(n.aircraftId, i); });
+  if (!rank.size) return list;
+  const at = new Map(list.map((x, i) => [x.id, i]));
+  return [...list].sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || at.get(a.id)! - at.get(b.id)!);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The day line: yesterday in three chips.
 

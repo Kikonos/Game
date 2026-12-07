@@ -29,7 +29,7 @@ import { callReplyMin, isCallOffer, missedCall, REPLY_MIN } from './call';
 import { answerBy } from './counter';
 import { negotiationReply, threatLapse } from './negotiation';
 import { crewChains, feasibility, ulrNeed, type CheckId, type UlrNeed } from './feasibility';
-import { adhocGroupClients, clientPrefix, clientsOf, isMarketClient, isBigClub, isCruiseLine, isDiaspora, isFederation, isGovernment, isMarineCrewing, isPilgrim, ministry, rivalFor } from './clients';
+import { adhocGroupClients, clientPrefix, clientsOf, isMarketClient, isBigClub, isCruiseLine, isDiaspora, isFederation, isGovernment, isMarineCrewing, isPilgrim, ministry, rivalFor, roleOf } from './clients';
 import * as F from './flavor';
 import { paintTermsText, rollPaint, sideRng } from './paintTerms';
 import { cabinTarget, cabinTermsText, rollCabin } from './cabinTerms';
@@ -952,16 +952,30 @@ function repatriation(ctx: Ctx): Draft | null {
   const { g, wide, o } = ctx;
   if (ctx.window && ctx.window.from > g.now + 60 * 60) return null;
   // v0.12.1 a government brings its citizens home (a tour operator never asks for a war-zone repatriation).
-  const client = (o.client && g.clients[o.client]?.kind === 'government' ? g.clients[o.client] : undefined) || ministry(g, 'Foreign Affairs');
-  if (!client) return null;
-  const home = g.company.homeBase;
-  // v0.25 where its citizens really are in trouble: a live world event in that country (×4), the state's own ties
-  // (Portugal and Angola, France and Mali; ×3), and nearer before farther.
+  // v0.28.1 home is the state's own capital, not ours (New Zealand flew 154 citizens Bissau–Lisbon), from a crisis it
+  // can reach (F.repatCrises): ours first, then a state with ties to the crisis, then any other within reach.
   const live = new Set(eventsOf(g).filter((e) => isLive(g, e)).map((e) => e.country));
-  const ties = F.REPAT_TIES[client.country] ?? [];
-  const crisis = o.airport ?? weightedPick(g, F.CRISIS_AIRPORTS.filter((c) => AIRPORT_BY_CODE[c] && c !== home), (c) =>
-    (live.has(AIRPORT_BY_CODE[c].country) ? 4 : 1) * (ties.includes(c) ? 3 : 1) / (1 + km(home, c) / 4000));
-  if (!crisis) return null;
+  const ourBase = g.company.homeBase;
+  const ourCountry = AIRPORT_BY_CODE[ourBase]?.country;
+  const asked = o.client && g.clients[o.client]?.kind === 'government' ? g.clients[o.client] : undefined;
+  const states = asked ? [asked] : clientsOf(g, ['government'], (c) => roleOf(c) === 'foreign' && !!AIRPORT_BY_CODE[c.base]);
+  const fits = (c: Client, crisis: string) => F.repatCrises(c.base).includes(crisis);
+  let client: Client | undefined;
+  let crisis: string | undefined = o.airport;
+  if (crisis) {
+    // Our own state first when it can reach the crisis (the ministry that knows us), else one with ties to it.
+    const can = states.filter((c) => fits(c, crisis!));
+    client = can.find((c) => c.country === ourCountry) ?? (can.length ? weightedPick(g, can, (c) => ((F.REPAT_TIES[c.country] ?? []).includes(crisis!) ? 3 : 1)) : undefined);
+  } else {
+    client = asked ?? (ministry(g, 'Foreign Affairs')?.country === ourCountry ? ministry(g, 'Foreign Affairs') : undefined) ?? (states.length ? pick(g, states) : undefined);
+    if (client) {
+      const ties = F.REPAT_TIES[client.country] ?? [];
+      const reach = F.repatCrises(client.base);
+      crisis = reach.length ? weightedPick(g, reach, (c) => (live.has(AIRPORT_BY_CODE[c].country) ? 4 : 1) * (ties.includes(c) ? 3 : 1) / (1 + km(ourBase, c) / 4000)) : undefined;
+    }
+  }
+  if (!client || !crisis) return null;
+  const home = client.base;
   const n = o.rotations ?? (wide ? int(g, 1, 2) : int(g, 1, 3));
   const lead = o.start !== undefined ? o.start - g.now : int(g, 24, 72) * 60;
   // v0.8 pre-release: seats = passengers, so a widebody load is drawn where the seat ask was before the fix pack (250):
@@ -1086,13 +1100,15 @@ function troopRotation(ctx: Ctx): Draft | null {
   const un = !o.client && chance(sideRng(g, `un:${g.seq}:${g.now}`), 0.3) && unOk ? Object.values(g.clients).find((c) => /^UN Department of Peace/.test(c.name)) : undefined;
   const client = (o.client && g.clients[o.client]) || un || ministry(g, 'Defence');
   if (!client) return null;
-  const home = g.company.homeBase;
+  // v0.28.1 a state's troops leave from its own capital (an Estonian contingent from Tallinn, not from our Lisbon base).
+  const home = !un && AIRPORT_BY_CODE[client.base] ? client.base : g.company.homeBase;
   // v0.24 our own state's ministry flies to where its troops really serve (flavor.ts HOME_MISSIONS), now and then elsewhere.
   const own = !un && client.country === AIRPORT_BY_CODE[home]?.country ? (F.HOME_MISSIONS[client.country] ?? []).filter((c) => AIRPORT_BY_CODE[c] && c !== home) : [];
   // v0.25 an African Union mission (AUSSOM) flies African contingents: not a European ministry's, nor the UN's.
   const african = !un && AIRPORT_BY_CODE[client.base]?.continent === 'AF';
-  const generic = F.MISSION_AIRPORTS.filter((c) => AIRPORT_BY_CODE[c] && c !== home && (F.MISSION_NAMES[c]?.org !== 'AU' || african));
-  const pool = own.length && chance(sideRng(g, `tmh:${g.seq}:${g.now}`), 0.75) ? own : generic;
+  const generic = F.MISSION_AIRPORTS.filter((c) => AIRPORT_BY_CODE[c] && c !== home && (F.MISSION_NAMES[c]?.org !== 'AU' || african) && (!!un || distance(home, c) <= F.REPAT_KM));
+  const pool = own.length && (!generic.length || chance(sideRng(g, `tmh:${g.seq}:${g.now}`), 0.75)) ? own : generic;
+  if (!o.airport && !pool.length) return null;
   const mission = o.airport ?? pick(g, pool);
   const n = o.rotations ?? int(g, 2, 4);
   let spanDays = o.days ?? int(g, 30, 90);

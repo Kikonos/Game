@@ -1,6 +1,7 @@
 // Offer flavour text (B1): causes, crises and phrasing so offers read like the job they are.
 
-import type { Airport } from '../../data/airports';
+import { AIRPORT_BY_CODE, type Airport } from '../../data/airports';
+import { distance } from '../core/geo';
 import { next, type RngHolder } from '../core/rng';
 import { DAY, toDate, toLocal } from '../core/time';
 import { hajjDates } from '../../data/worldCalendar';
@@ -316,7 +317,22 @@ export const CRISIS_AIRPORTS = ['KBL', 'BKO', 'JUB', 'MGQ', 'BGF', 'GOM', 'LAD',
 /** v0.25 repatriations: the crisis airports where a state has many citizens (language, history, diaspora). */
 export const REPAT_TIES: Record<string, string[]> = {
   PT: ['LAD', 'OXB', 'TMS', 'DIL'], FR: ['BKO', 'BGF', 'GOM', 'BEY'], BE: ['GOM'], DE: ['KBL', 'ADA'], NL: ['ADA'], GB: ['KBL'], IT: ['BEY'], ES: ['BKO'],
+  // v0.28.1 (East Timor 2006: Australia and New Zealand flew their citizens out of Dili)
+  AU: ['DIL'], NZ: ['DIL'],
 };
+/**
+ * v0.28.1 how far a state flies its citizens home on a charter: the player's "Repatriation airlift from Bissau" for New
+ * Zealand (16,600 km, to Lisbon) made no sense. A state brings them to its own capital, from a crisis within this reach.
+ */
+export const REPAT_KM = 9000;
+/** The crisis airports a state at `base` would fly its citizens home from: within reach, or its own ties (Portugal and Dili); nearest first. Pure. */
+export function repatCrises(base: string): string[] {
+  const at = AIRPORT_BY_CODE[base];
+  if (!at) return [];
+  const ties = REPAT_TIES[at.country] ?? [];
+  return CRISIS_AIRPORTS.filter((c) => c !== base && AIRPORT_BY_CODE[c] && AIRPORT_BY_CODE[c].country !== at.country && (distance(base, c) <= REPAT_KM || ties.includes(c)))
+    .sort((a, b) => distance(base, a) - distance(base, b));
+}
 /** v0.25 the share of a full load a small state brings home (fewer citizens abroad). */
 export const SMALL_STATES: Record<string, number> = { MT: 0.5, IS: 0.5, LU: 0.5, CY: 0.55, EE: 0.6, LV: 0.65, SI: 0.65, LT: 0.7 };
 export const MISSION_AIRPORTS = ['BKO', 'BGF', 'MGQ', 'JUB', 'DJI'];
