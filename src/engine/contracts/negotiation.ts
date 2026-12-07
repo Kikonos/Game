@@ -26,6 +26,7 @@ import { programmeOf } from './plan';
 import { productValue } from './pricing';
 import { bumpClient, levelOf } from './relations';
 import { rivalTakes } from './rivals';
+import { setShift, shiftCost } from './dateShift';
 
 /** Terms traded besides the price. 1 = we ask (worth something to us), −1 = we give (eases the client). */
 export interface NegTerms {
@@ -35,6 +36,8 @@ export interface NegTerms {
   pos?: 1 | -1;
   /** Softer cancellation penalties for us (half the scale): ask only. */
   cancel?: 1;
+  /** v0.28.2 the job moved this many days (later +, earlier −), same length (contracts/dateShift.ts): an ask. */
+  shift?: number;
 }
 
 export type NegReplyKind = 'accepted' | 'halfway' | 'condition' | 'refused' | 'threat' | 'walked';
@@ -170,7 +173,7 @@ function origView(o: ContractOffer): NonNullable<NonNullable<ContractOffer['coun
   const k = o.counter;
   if (k?.orig) return k.orig;
   const p = o.product;
-  return { cancel: o.penalties.cancelScale.map(([a, b]) => [a, b] as [number, number]), ...(p.kind === 'wet' ? { mgh: p.mghPerMonth, pos: p.positioningBillable } : {}) };
+  return { cancel: o.penalties.cancelScale.map(([a, b]) => [a, b] as [number, number]), at: o.start, ...(p.kind === 'wet' ? { mgh: p.mghPerMonth, pos: p.positioningBillable } : {}) };
 }
 
 /** The moves on this offer, from its original terms (a client's proposal on the table may have changed them). Pure. */
@@ -256,6 +259,8 @@ export function termMoney(o: ContractOffer, b: NegBasis, t: NegTerms | undefined
 function origOf(o: ContractOffer): NonNullable<NonNullable<ContractOffer['counter']>['orig']> {
   const k = o.counter!;
   k.orig ??= origView(o);
+  // v0.28.2 older saves: the original start (no proposal moved a job before).
+  k.orig.at ??= o.start;
   return k.orig;
 }
 
@@ -270,6 +275,8 @@ export function applyTerms(o: ContractOffer, price: number, t: NegTerms | undefi
     p.positioningBillable = t?.pos === 1 ? true : t?.pos === -1 ? false : orig.pos ?? p.positioningBillable;
   }
   o.penalties.cancelScale = orig.cancel.map(([d, f]) => [d, t?.cancel ? Math.round(f * 500) / 1000 : f] as [number, number]);
+  // v0.28.2 the dates: the original ones moved by the proposal's days (none: back to the original).
+  setShift(o, t?.shift ?? 0);
 }
 
 export interface NegOdds {
@@ -294,10 +301,10 @@ export const moodLabel = (m: number): { text: string; tone: 'good' | 'warn' | 'b
 export function proposalRatio(o: ContractOffer, price: number, t: NegTerms | undefined, b?: NegBasis): number {
   const base = o.counter?.base ?? counterBase(o);
   const r = price / Math.max(1, base);
-  if (!t || !(t.mgh || t.pos || t.cancel)) return r;
+  if (!t || !(t.mgh || t.pos || t.cancel || t.shift)) return r;
   const bb = b ?? { revBH: o.estBH, posBH: 0, cancelW: cancelWOf(o), value: o.estValue };
   const wet = o.product.kind === 'wet' && (t.mgh || t.pos) ? termsShare(o, bb, { mgh: t.mgh, pos: t.pos }) : 0;
-  return r * (1 + wet) + (t.cancel ? bb.cancelW : 0);
+  return r * (1 + wet) + (t.cancel ? bb.cancelW : 0) + shiftCost(o, t.shift);
 }
 
 /** Smooth 0→1 from x = lo to x = hi (cubic). */
@@ -403,6 +410,7 @@ export function termsText(o: Pick<ContractOffer, 'product'>, t: NegTerms | undef
   if (t.pos === 1) out.push('positioning paid');
   if (t.pos === -1) out.push('positioning on us');
   if (t.cancel) out.push('softer cancellation');
+  if (t.shift) out.push(`dates ${Math.abs(t.shift)} day${Math.abs(t.shift) === 1 ? '' : 's'} ${t.shift > 0 ? 'later' : 'earlier'}`);
   void o;
   return out.join(', ');
 }
@@ -413,6 +421,7 @@ const clean = (t: NegTerms | undefined): NegTerms | undefined => {
   if (t.mgh) r.mgh = t.mgh;
   if (t.pos) r.pos = t.pos;
   if (t.cancel) r.cancel = 1;
+  if (t.shift) r.shift = Math.round(t.shift);
   return Object.keys(r).length ? r : undefined;
 };
 
@@ -428,6 +437,7 @@ function conditionFor(o: ContractOffer, t: NegTerms | undefined, price: number, 
   if (cur.mgh === 1) cands.push({ ...cur, mgh: undefined });
   if (cur.pos === 1) cands.push({ ...cur, pos: undefined });
   if (cur.cancel) cands.push({ ...cur, cancel: undefined });
+  if (cur.shift) cands.push({ ...cur, shift: undefined });
   if (opt.pos === -1 && cur.pos === undefined) cands.push({ ...cur, pos: -1 });
   if (opt.mgh && cur.mgh === undefined) cands.push({ ...cur, mgh: -1 });
   const now = proposalRatio(o, price, cur, b);
@@ -555,7 +565,7 @@ export function negotiationReply(g: GameState, o: ContractOffer, noPaint: boolea
     table(k.price, clean(cond), 'condition');
     answered('condition');
     if (!reopen()) return;
-    const what = cond.mgh === undefined && terms?.mgh === 1 ? 'the usual guaranteed hours' : cond.pos === undefined && terms?.pos === 1 ? 'positioning at our cost' : cond.cancel === undefined && terms?.cancel ? 'the usual cancellation terms' : cond.pos === -1 ? 'positioning at our cost' : 'fewer guaranteed hours';
+    const what = cond.shift === undefined && terms?.shift ? 'the original dates' : cond.mgh === undefined && terms?.mgh === 1 ? 'the usual guaranteed hours' : cond.pos === undefined && terms?.pos === 1 ? 'positioning at our cost' : cond.cancel === undefined && terms?.cancel ? 'the usual cancellation terms' : cond.pos === -1 ? 'positioning at our cost' : 'fewer guaranteed hours';
     const cost = Math.abs(termMoney(o, basis, clean(cond)) - termMoney(o, basis, terms));
     const costText = cost >= 1000 ? ` (about $${Math.round(cost / 1000).toLocaleString('en-US')}K less on the job)` : '';
     pushMessage(g, {
@@ -573,13 +583,14 @@ export function negotiationReply(g: GameState, o: ContractOffer, noPaint: boolea
     const price = roundTo(o.product, Math.min(cap, prevTheirs + (k.price - prevTheirs) * share));
     if (price > prevTheirs) {
       const was = money(o.product, prevTheirs);
-      table(price, k.theirs?.terms, 'halfway');
+      // v0.28.2 the dates we asked for come with a partway price (they meet us on the dates, partway on the money).
+      table(price, clean({ ...(k.theirs?.terms ?? {}), shift: terms?.shift }), 'halfway');
       answered('halfway');
       k.offer = price;
       if (!reopen()) return;
       pushMessage(g, {
         tone: 'warn', cat: 'commercial', title: `${client} met us partway: ${o.title}`,
-        body: `They won't take our ${money(o.product, k.price)}, but move from ${was} to ${money(o.product, price)}. Accept by ${until()}${final ? ', or let it go' : ', counter again, or let it go'}.`,
+        body: `They won't take our ${money(o.product, k.price)}, but move from ${was} to ${money(o.product, price)}${terms?.shift ? ' on the new dates' : ''}. Accept by ${until()}${final ? ', or let it go' : ', counter again, or let it go'}.`,
         ref: { kind: 'offer', id: o.id }, problem: { kind: 'counterExpiry', ref: { kind: 'offer', id: o.id } }, hurt: { money: o.estValue, pax: 0, delayMin: 0, level: 'high' }, cue: 'counterReply',
       });
       if (o.urgency === 'urgent') requestPause('urgentOffer');
@@ -590,7 +601,7 @@ export function negotiationReply(g: GameState, o: ContractOffer, noPaint: boolea
   answered('refused');
   log.push({ t: g.now, who: 'them', price: prevTheirs, kind: 'refused' });
   if (!reopen()) return;
-  pushMessage(g, { tone: 'info', cat: 'commercial', title: `Counter refused: ${o.title}`, body: `${client} won't move. ${money(o.product, askingPrice(o))} stands until ${until()}. Asking as much again risks them walking.`, ref: { kind: 'offer', id: o.id }, cue: 'counterReply' });
+  pushMessage(g, { tone: 'info', cat: 'commercial', title: `Counter refused: ${o.title}`, body: `${client} won't move${terms?.shift ? ' and keeps their dates' : ''}. ${money(o.product, askingPrice(o))} stands until ${until()}. Asking as much again risks them walking.`, ref: { kind: 'offer', id: o.id }, cue: 'counterReply' });
   if (o.urgency === 'urgent') requestPause('urgentOffer');
 }
 

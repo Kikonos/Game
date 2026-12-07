@@ -19,6 +19,7 @@ import { typeOf } from '../core/perf';
 import { qualifyCaptainsFor } from '../crew/hr';
 import { billContractMonth, brokerCut, issueBill, mghFor, mghRemaining } from './billing';
 import { feasibility } from './feasibility';
+import { shiftNow, shiftRange, withShift } from './dateShift';
 import { baseDayOf, flownRotations, programmeOf } from './plan';
 import { productValue, tourBizPct } from './pricing';
 import { generateFlights, relinkPositioning } from './schedule';
@@ -388,12 +389,28 @@ export function counterOffer(g: GameState, offerId: string, price: number, aircr
   if (isTenderOffer(g, offerId)) return { ok: false, error: 'A won tender is signed at our bid: no counter' };
   if (!(price > 0)) return { ok: false, error: 'Enter a price' };
   const terms = opts.terms && Object.values(opts.terms).some(Boolean) ? { ...opts.terms } : undefined;
+  // v0.28.2 new dates (contracts/dateShift.ts): only on work whose dates can move, a few days either way.
+  if (terms?.shift) {
+    const rg = shiftRange(g, o);
+    terms.shift = Math.round(terms.shift);
+    if (!rg) return { ok: false, error: 'The client cannot move the dates of this job' };
+    if (terms.shift < rg.min || terms.shift > rg.max) return { ok: false, error: `Dates can move ${rg.min < 0 ? `up to ${-rg.min} days earlier or ` : ''}up to ${rg.max} days later` };
+  }
+  // The aircraft must fit on the dates we propose.
+  const fitsOn = (id: string, paint: boolean, cabin: boolean, crewExtra?: SignOpts['crewExtra']) =>
+    firstNo(withShift(o, terms?.shift ?? 0, () => feasibility(g, offerId, id, { paint, cabin, crewExtra })), !paint);
   if (prev) {
     // v0.26 a later round: the same aircraft and options, a higher ask than their proposal.
     const nb = prev.theirs ? negBasis(g, o) : undefined;
     if (prev.theirs && proposalRatio(o, price, terms, nb) <= proposalRatio(o, prev.theirs.price, prev.theirs.terms, nb) + 1e-9) return { ok: false, error: 'That is no more than their offer: accept it instead' };
     const ids = (prev.aircraftIds ?? []).filter((id) => g.fleet[id]);
     if (!ids.length) return { ok: false, error: 'Choose an aircraft' };
+    if ((terms?.shift ?? 0) !== shiftNow(o)) {
+      for (const id of ids) {
+        const no = fitsOn(id, prev.paint !== false, !!o.cabin && (prev.cabin !== false || o.cabin.required), prev.crewExtra);
+        if (no) return { ok: false, error: `${g.fleet[id].reg} on those dates: ${no.label}` };
+      }
+    }
     const replyAt = hurryReply(g, o, g.now + Math.max(15, Math.round((replyTime(g, o, ids, prev.paint !== false, prev.cabin) - g.now) / 2)));
     prev.round = (prev.round ?? 1) + 1;
     prev.price = Math.round(price);
@@ -414,8 +431,8 @@ export function counterOffer(g: GameState, offerId: string, price: number, aircr
   // v0.12.1 the counter carries the cabin choice and the extra crew, as an accept would (signed with them on reply).
   const cabinOn = !!o.cabin && (opts.cabin !== false || o.cabin.required);
   for (const id of ids) {
-    const no = firstNo(feasibility(g, offerId, id, { paint, cabin: cabinOn, crewExtra: opts.crewExtra }), !paint);
-    if (no) return { ok: false, error: `${g.fleet[id].reg}: ${no.label}` };
+    const no = fitsOn(id, paint, cabinOn, opts.crewExtra);
+    if (no) return { ok: false, error: `${g.fleet[id].reg}${terms?.shift ? ' on those dates' : ''}: ${no.label}` };
   }
   // v0.5.2: the client always answers before the offer lapses (its expiry clock pauses while the counter is
   // pending) and before the job needs to get going (an hour before the positioning leaves).

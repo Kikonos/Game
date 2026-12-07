@@ -145,6 +145,10 @@ export const FIXED_REPORTS: Record<string, FixedReport> = {
   bmxde3sg2jwcc: { version: 'v0.28.1', what: 'Crew Planning cards are compact again.' },
   bmxdft2sb549q: { version: 'v0.28.1', what: 'CS-TEC no longer waits at Douala for a reserve at home. Its sub-charters are given back.' },
   bmxdfvyzn7o58: { version: 'v0.28.1', what: 'CS-TEC no longer waits at Douala for a reserve at home. Its sub-charters are given back.' },
+  bmxdjji5q2nlf: { version: 'v0.28.2', what: 'Negotiate can ask the client for new dates, and an aircraft that fits on moved dates says so.' },
+  bmxdjkdinklj5: { version: 'v0.28.2', what: 'the Schedule has page arrows and a date to tap to jump to any day.' },
+  bmxdjlzs6501o: { version: 'v0.28.2', what: 'the board is a full row of flaps, each letter turning to its new one.' },
+  bmxdjmuxk700f: { version: 'v0.28.2', what: 'Ops panels keep their size and place, so nothing flickers.' },
 };
 
 /** 'v0.17.2' → [0, 17, 2]. Pure. */

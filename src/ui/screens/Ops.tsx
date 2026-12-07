@@ -163,13 +163,26 @@ function Masonry({ children }: { children: ReactNode }) {
     return () => ro.disconnect();
   });
   const n = Math.min(cols, Math.max(1, items.length));
+  // v0.28.2 (player: the panels flicker) each panel keeps its column while the game runs: the columns are dealt again
+  // only when their number or the panels change, or a panel folds or opens (a jump of 120 px or more), never when a
+  // list inside grows by a line.
+  const dealt = useRef<{ key: string; hs: number[]; lane: number[] } | null>(null);
+  const key = `${n}:${items.length}`;
+  const moved = !dealt.current || dealt.current.key !== key || hs.some((h, i) => Math.abs(h - (dealt.current!.hs[i] ?? 0)) >= 120);
+  if (moved && hs.length === items.length) {
+    const tall = new Array<number>(n).fill(0);
+    const lane = items.map((_, i) => {
+      let k = 0;
+      for (let j = 1; j < n; j++) if (tall[j] < tall[k]) k = j;
+      tall[k] += (hs[i] || 200) + COL_GAP;
+      return k;
+    });
+    dealt.current = { key, hs, lane };
+  }
   const lanes: { i: number; node: ReactNode }[][] = Array.from({ length: n }, () => []);
-  const tall = new Array<number>(n).fill(0);
   items.forEach((node, i) => {
-    let k = 0;
-    for (let j = 1; j < n; j++) if (tall[j] < tall[k]) k = j;
-    lanes[k].push({ i, node });
-    tall[k] += (hs[i] || 200) + COL_GAP;
+    const k = dealt.current?.key === key ? dealt.current.lane[i] : i % n;
+    lanes[Math.min(n - 1, k)].push({ i, node });
   });
   return (
     <div className="occ-grid" ref={ref}>
@@ -297,13 +310,20 @@ function FleetPanel({ g }: { g: GameState }) {
 
 const BOARD_LABEL: Record<BoardRow['status'], string> = { onTime: 'On time', late: 'Late', boarding: 'Boarding', gone: 'Departed', cancelled: 'Cancelled' };
 
+/** v0.28.2 the departures board always has this many lines (blank ones too), like the real ones: it never jumps. */
+const BOARD_SLOTS = 8;
+const ALERT_SLOTS = 5;
+
 function BoardPanel({ g }: { g: GameState }) {
-  const rows = departures(g, 8, 12);
+  const all = departures(g, 8, 50);
+  const rows = all.slice(0, all.length > BOARD_SLOTS ? BOARD_SLOTS - 1 : BOARD_SLOTS);
   const late = rows.filter((r) => r.status === 'late').length;
+  const blanks = BOARD_SLOTS - rows.length - (all.length > rows.length ? 1 : 0);
   return (
     <Panel id="board" title="Departures" icon={<PlaneTakeoff />} tone={late ? 'amber' : undefined} live={<span className="occ-chip">next 8 h</span>}>
-      {rows.length === 0 ? <div className="occ-empty">Nothing leaving in the next 8 hours</div> : (
+      {(
         <div className="occ-board" role="table">
+          {rows.length === 0 && <div className="occ-flap blank note" role="row"><span>Nothing leaving in the next 8 hours</span></div>}
           {rows.map((r) => (
             <div key={r.id} className={`occ-flap st-${r.status} ${r.kind}`} role="row">
               <span className="num occ-flap-t">{r.status === 'late' || (r.late > 15 && r.status !== 'cancelled') ? <><s>{fmtTime(r.sched)}</s> {fmtTime(r.t)}</> : fmtTime(r.t)}</span>
@@ -313,6 +333,8 @@ function BoardPanel({ g }: { g: GameState }) {
               <span className="occ-flap-st">{BOARD_LABEL[r.status]}{r.status === 'late' ? ` +${r.late}` : ''}</span>
             </div>
           ))}
+          {all.length > rows.length && <div className="occ-flap blank more" role="row"><span>+{all.length - rows.length} more</span></div>}
+          {Array.from({ length: Math.max(0, blanks - (rows.length === 0 ? 1 : 0)) }, (_, i) => <div key={`b${i}`} className="occ-flap blank" aria-hidden />)}
         </div>
       )}
     </Panel>
@@ -373,16 +395,18 @@ function AlertPanel({ g }: { g: GameState }) {
   return (
     <Panel id="alerts" title="Alerts" icon={<TriangleAlert />} tone={red ? 'red' : list.length ? 'amber' : 'good'}
       live={list.length ? <>{red > 0 && <span className="occ-chip bad">{red}</span>}<span className="occ-chip warn">{list.length - red}</span></> : <span className="occ-chip good"><ShieldCheck /> clear</span>}>
-      {list.length === 0 ? <div className="occ-empty good"><ShieldCheck /> All clear</div> : (
+      {(
         <div className="occ-alerts">
-          {list.slice(0, 7).map((p) => (
+          {list.length === 0 && <div className="occ-alert blank clear"><ShieldCheck /> All clear</div>}
+          {list.slice(0, list.length > ALERT_SLOTS ? ALERT_SLOTS - 1 : ALERT_SLOTS).map((p) => (
             <button key={`${p.subject.kind}:${p.subject.ref.id}:${p.title}`} className={`occ-alert ${p.severity}`} onClick={() => store.openModal({ kind: 'problem', subject: p.subject })}>
               <span className="occ-alert-bar" />
               <span className="grow">{p.title}</span>
               {p.by !== undefined && p.by > g.now && <span className="occ-chip"><Hourglass /> {inDays(p.by, g.now)}</span>}
             </button>
           ))}
-          {list.length > 7 && <div className="occ-more">+{list.length - 7} more on the bell</div>}
+          {list.length > ALERT_SLOTS && <div className="occ-alert blank more">+{list.length - ALERT_SLOTS + 1} more on the bell</div>}
+          {Array.from({ length: Math.max(0, ALERT_SLOTS - Math.max(1, Math.min(list.length, ALERT_SLOTS))) }, (_, i) => <div key={`b${i}`} className="occ-alert blank" aria-hidden />)}
         </div>
       )}
     </Panel>

@@ -16,6 +16,23 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.28.2',
+    name: 'New dates, a real flap board',
+    features: [
+      'Ask a client to move a job a few days. In Negotiate, pick a new first day. Green marks show the days your aircraft fits.',
+      'An aircraft that only misses a job by a few days says so: "Fits if moved 3 days later". Tap it to negotiate.',
+      'The board at the top is a full row of flaps. When news comes in, each letter turns through the drum to its new one.',
+      'Schedule: arrows page back and forward by the days on screen. Tap the dates to jump to any day.',
+    ],
+    improvements: [
+      'Ops holds still. Panels keep their place, aircraft keep their line, the boards keep the same number of lines.',
+      'Numbers in Ops keep one width, and the bars glide to their new size.',
+    ],
+    fixes: [
+      'The Schedule could sit empty after a scroll. It now always draws the days on screen.',
+    ],
+  },
+  {
     version: 'v0.28.1',
     name: 'A board that says more',
     features: [

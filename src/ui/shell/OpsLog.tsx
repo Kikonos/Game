@@ -20,6 +20,7 @@ import { SPEED_LABEL, store, useGame, useStore } from '../store';
 import { boardAbbr } from '../boardAbbr';
 import type { PauseReason } from '../../engine/core/pause';
 import { pauseGo, pauseNow } from './pauseFace';
+import { flapPath, rowChars } from './flapRow';
 
 /** The registration a line is about (its aircraft, its flight's aircraft, its check's aircraft). */
 export function regOf(g: GameState, ref?: Ref): string | undefined {
@@ -97,13 +98,66 @@ export function boardFace(g: GameState, log: LogEntry[], needs: Need[], unseen: 
   return { key: 'empty', head: '', sub: 'News shows here as it comes', tone: 'next' };
 }
 
-/** One row of split-flap cells; a new face flips in cell by cell. */
-function Flaps({ text, cls, k }: { text: string; cls: string; k: string }) {
+/** Each cell starts this long after the one on its left, and shows each flap this long. */
+const FLAP_STAGGER = 16;
+const FLAP_MS = 55;
+
+/**
+ * v0.28.2 (player) one full row of split-flap cells across the board, blank cells included. When the text changes,
+ * only the cells whose letter changes turn, each through a few letters of the drum to its new one, left to right.
+ * One animation loop writes the letters (no React render per flap); reduced motion sets them at once.
+ */
+function FlapRow({ text, regLen, cells }: { text: string; regLen: number; cells: number }) {
+  const row = useRef<HTMLSpanElement>(null);
+  const shown = useRef<string[]>([]);
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const spans = [...el.children] as HTMLElement[];
+    const want = rowChars(text, spans.length);
+    const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const put = (i: number, c: string, flip: boolean) => {
+      shown.current[i] = c;
+      const sp = spans[i];
+      sp.textContent = c === ' ' ? '\u00a0' : c;
+      if (flip) {
+        sp.classList.remove('flip');
+        void sp.offsetWidth;
+        sp.classList.add('flip');
+      }
+    };
+    // Cells new to the row start blank.
+    for (let i = 0; i < spans.length; i++) if (shown.current[i] === undefined) put(i, ' ', false);
+    shown.current.length = spans.length;
+    const runs = want.map((c, i) => ({ i, p: flapPath(shown.current[i], c), at: 0 })).filter((r) => r.p.length);
+    if (!runs.length) return;
+    if (reduce) {
+      for (const r of runs) put(r.i, r.p[r.p.length - 1], false);
+      return;
+    }
+    runs.forEach((r, k) => (r.at = k * FLAP_STAGGER));
+    const t0 = performance.now();
+    const step = new Array<number>(spans.length).fill(-1);
+    let raf = 0;
+    const tick = (now: number) => {
+      let left = false;
+      for (const r of runs) {
+        const n = Math.min(r.p.length - 1, Math.floor((now - t0 - r.at) / FLAP_MS));
+        if (n < r.p.length - 1) left = true;
+        if (n >= 0 && n !== step[r.i]) {
+          step[r.i] = n;
+          put(r.i, r.p[n], true);
+        }
+      }
+      raf = left ? requestAnimationFrame(tick) : 0;
+    };
+    raf = requestAnimationFrame(tick);
+    // A newer text starts from the letters on show now.
+    return () => cancelAnimationFrame(raf);
+  }, [text, cells]);
   return (
-    <span className={`ob-flaps ${cls}`} aria-hidden>
-      {[...text].map((c, i) => (
-        <span key={`${k}:${i}`} className="ob-cell" style={{ animationDelay: `${Math.min(i, 30) * 22}ms` }}>{c === ' ' ? ' ' : c}</span>
-      ))}
+    <span ref={row} className="ob-flaps" aria-hidden>
+      {Array.from({ length: cells }, (_, i) => <span key={i} className={`ob-cell${i < regLen ? ' r' : ''}`} />)}
     </span>
   );
 }
@@ -139,8 +193,7 @@ export function OpsBoard({ compact }: { compact: boolean }) {
     <button ref={box} className={`ob-board t-${face.tone}${face.held ? ' held' : ''}`} onClick={open} aria-label={`${face.reg ? `${face.reg}, ` : ''}${face.head}. ${face.sub}. ${face.held ? 'Open it' : 'Open the Ops log'}`} title={face.held ? (s.hold?.resume ? `Goes on at ${SPEED_LABEL[s.hold.resume]} once handled` : 'Paused') : 'Ops log'}>
       <span className="ob-lines">
         <span className="ob-line1">
-          {reg && <Flaps text={reg} cls="ob-reg" k={face.key} />}
-          {headCut && <Flaps text={headCut} cls="ob-head" k={face.key} />}
+          <FlapRow text={reg ? `${reg} ${headCut}` : headCut} regLen={reg.length} cells={cells} />
         </span>
         {!compact && <span className="ob-sub">{face.sub}</span>}
       </span>

@@ -25,11 +25,14 @@ describe('OCC wall', () => {
     expect(w.fleet).toBe(Object.values(g.fleet).filter((a) => acState(g, a) !== 'away').length);
     expect(w.onTime).toBeLessThanOrEqual(w.landed);
   });
-  it('lists the fleet AOG first, then airborne, then by next time', () => {
+  it('lists the fleet AOG first, then by registration (each aircraft keeps its line)', () => {
     const rows = fleetRows(g);
     expect(rows.length).toBe(wallStats(g).fleet);
-    const order = { aog: 0, air: 1, ground: 2, check: 3, away: 4 };
-    for (let i = 1; i < rows.length; i++) expect(order[rows[i - 1].state]).toBeLessThanOrEqual(order[rows[i].state]);
+    for (let i = 1; i < rows.length; i++) {
+      const [a, b] = [rows[i - 1], rows[i]];
+      if (a.state !== 'aog' && b.state !== 'aog') expect(a.reg < b.reg).toBe(true);
+      if (b.state === 'aog') expect(a.state).toBe('aog');
+    }
     for (const r of rows) if (r.progress !== null) expect(r.progress).toBeGreaterThanOrEqual(0), expect(r.progress).toBeLessThanOrEqual(1);
     const based = rows.find((r) => r.id === owned(g).id)!;
     expect(based.next).not.toBeNull();

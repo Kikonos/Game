@@ -4,12 +4,12 @@
 // DESIGN.md §6.3.
 
 import { talkHolds } from '../../engine/contracts/talks';
-import { CalendarRange, Crosshair } from 'lucide-react';
+import { CalendarRange, ChevronLeft, ChevronRight, Crosshair } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { KEY_EVENT } from '../keymap';
 import { flightsRev } from '../../engine/core/entities';
 import { typeOf } from '../../engine/core/perf';
-import { DAY, dayStart, fmtDay, fmtTime, localOffset } from '../../engine/core/time';
+import { DAY, dayStart, fmtDay, fmtDayRange, fmtTime, fromUTC, localOffset, toDate } from '../../engine/core/time';
 import type { Aircraft, GameState } from '../../engine/core/types';
 import { TailBadge } from '../components/Logo';
 import { ColourLegend } from '../components/ColourLegend';
@@ -249,12 +249,36 @@ export function ScheduleScreen() {
   // v0.8: an aircraft leased out dry keeps its row (the lease block sits between its two ferries).
   const fleet = Object.values(g.fleet);
 
+  // v0.28.2 the first day on screen, for the date between the page arrows.
+  const [leftDay, setLeftDay] = useState(() => Math.floor(g.now / DAY));
   const syncWin = () => {
     const el = scroller.current;
     if (!el) return;
     const w = visibleWindow(el.scrollLeft, el.clientWidth, from, ppm);
     setWin((cur) => (cur[0] === w[0] && cur[1] === w[1] ? cur : w));
+    const d = Math.floor((from + (el.scrollLeft + 4) / ppm) / DAY);
+    setLeftDay((cur) => (cur === d ? cur : d));
   };
+  // v0.28.2 (player: "a better way to navigate", the board once sat empty) the drawn window follows the scroll after
+  // every render too, so a scroll the browser moved without a scroll event never leaves the rows blank.
+  useEffect(() => {
+    syncWin();
+  });
+  /** A page back or forward: the span on screen (3, 7 or 28 days), landing on the start of a day. */
+  const page = (dir: 1 | -1) => {
+    const el = scroller.current;
+    if (!el) return;
+    const t = dayStart(from + (el.scrollLeft + 4) / ppm) + dir * zoom * DAY;
+    el.scrollTo({ left: Math.max(0, (t - from) * ppm), behavior: 'smooth' });
+  };
+  /** Jump to a day picked in the date field (YYYY-MM-DD), placed at the left edge. */
+  const jump = (v: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (!m) return;
+    const t = fromUTC(+m[1], +m[2], +m[3]);
+    if (Number.isFinite(t)) scrollTo(Math.min(Math.max(t, from), to - zoom * DAY), 0);
+  };
+  const isoDay = (t: number) => toDate(t).toISOString().slice(0, 10);
 
   const scrollTo = (t: number, frac = 0.1) => {
     const el = scroller.current;
@@ -783,6 +807,16 @@ export function ScheduleScreen() {
   return (
     <div className="screen sc-schedule">
       <ScreenHead title="Schedule" sub={<>Times in UTC · {base} local is {offLabel}</>}>
+        {/* v0.28.2 page arrows by the span on screen, the dates shown between them (tap: pick a day). */}
+        <span className="gnav">
+          <button className="btn gnav-step" aria-label={`Back ${zoom} days`} onClick={() => page(-1)} disabled={leftDay * DAY <= from}><ChevronLeft /></button>
+          <label className="gnav-date" title="Go to a day">
+            <CalendarRange />
+            <span className="num">{fmtDayRange(leftDay * DAY, (leftDay + zoom - 1) * DAY)}</span>
+            <input type="date" aria-label="Go to a day" min={isoDay(from)} max={isoDay(to - DAY)} value={isoDay(leftDay * DAY)} onChange={(e) => jump(e.target.value)} />
+          </label>
+          <button className="btn gnav-step" aria-label={`Forward ${zoom} days`} onClick={() => page(1)} disabled={(leftDay + zoom) * DAY >= to}><ChevronRight /></button>
+        </span>
         <button className="btn" onClick={() => scrollTo(g.now)}><Crosshair /> Today</button>
         <Seg<ZoomDays> value={zoom} onChange={setZoom} options={ZOOMS.map((z) => ({ value: z, label: `${z} days` }))} />
         <ColourLegend title="Schedule colours" hint="schedule" items={[

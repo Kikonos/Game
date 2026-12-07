@@ -3,7 +3,7 @@
 
 import { askSublease, SchedulePortal } from './OfferPortal';
 import { clashTrips, freeUpOf, subleaseGroups } from './offerPortalLogic';
-import { BedDouble, Check, ChevronRight, CircleSlash, Handshake, LineChart, Palette, Scale, Sofa, Swords, Users, X } from 'lucide-react';
+import { BedDouble, CalendarRange, Check, ChevronRight, CircleSlash, Handshake, LineChart, Palette, Scale, Sofa, Swords, Users, X } from 'lucide-react';
 import { offerPrestigeLines } from '../../engine/contracts/prestige';
 import { ClientStars } from '../components/ClientStars';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -33,7 +33,7 @@ import type { ContractOffer, CrewExtra, GameState } from '../../engine/core/type
 import { BAL } from '../../engine/core/balance';
 import { extraCabinMax, offerExtra } from '../../engine/crew';
 import { blockMinutes, cabinCrewSeats, cabinMinimum } from '../../engine/core/perf';
-import type { CounterView, NegTerms } from '../../engine/contracts';
+import { fitShift, shiftRange, type CounterView, type NegTerms } from '../../engine/contracts';
 import { ProblemCardView } from '../components/ProblemCard';
 import { Modal, Stepper, Toggle } from '../components/ui';
 import { money } from '../format';
@@ -279,7 +279,7 @@ function misfitLine(g: GameState, rs: FeasibilityReport[], client?: string): str
   return `Not offered: ${regs.join(', ')}. ${why.join('. ')}.`;
 }
 
-function AircraftRow({ g, r, on, onPick, billBH, lift = 1, offerId, long, portal }: { g: GameState; r: FeasibilityReport; on: boolean; onPick: () => void; billBH: number; lift?: number; offerId: string; long: boolean; portal?: ReactNode }) {
+function AircraftRow({ g, r, on, onPick, billBH, lift = 1, offerId, long, portal, shift, onShift }: { g: GameState; r: FeasibilityReport; on: boolean; onPick: () => void; billBH: number; lift?: number; offerId: string; long: boolean; portal?: ReactNode; shift?: number | null; onShift?: () => void }) {
   const ac = g.fleet[r.aircraftId];
   if (!ac) return null;
   // v0.6: the client-paid extra crew lifts the price (as on the Accept button); the extra crew's cost is already in estCost.
@@ -314,6 +314,12 @@ function AircraftRow({ g, r, on, onPick, billBH, lift = 1, offerId, long, portal
           <span className="tiny dim">margin</span>
         </span>
       </button>
+      {/* v0.28.2 (player, Sal wet lease) it misses only on timing and a few days' move makes it fit: ask for new dates. */}
+      {shift && onShift && (
+        <button className="of-shift" onClick={onShift} title="Ask the client to move the job so this aircraft fits">
+          <CalendarRange /><span className="grow">Fits if moved {Math.abs(shift)} day{Math.abs(shift) === 1 ? '' : 's'} {shift > 0 ? 'later' : 'earlier'}</span><b>Negotiate</b><ChevronRight />
+        </button>
+      )}
       {portal}
       {on && (
         <div className="sc-feas-checks">
@@ -646,6 +652,14 @@ export function OfferModal({ offerId, neg }: { offerId: string; neg?: boolean })
   const notShown = reports.filter(typeMisfit);
   // v0.18 none can take it: the one closest to it (busy before needs work before impossible; contracts/blockers.ts).
   const best = shown.find((r) => !blocked(r)) ?? bestByRank(shown) ?? shown[0];
+  // v0.28.2 the aircraft that miss only on timing: the smallest move of the dates that makes each fit (null: none).
+  const movable = !!o && (o.status === 'open') && !o.counter && !!shiftRange(g, o);
+  const shiftFits = useMemo(() => {
+    const out: Record<string, number | null> = {};
+    if (!o || !movable) return out;
+    for (const r of shown) if (blocked(r)) out[r.aircraftId] = fitShift(g, o.id, r.aircraftId, { paint, cabin }, r);
+    return out;
+  }, [reports, movable]); // eslint-disable-line react-hooks/exhaustive-deps
   const [pick, setPick] = useState<string | null>(null);
   const [step, setStep] = useState(2);
   // v0.19 what to do with our scheduled rotations on the chosen aircraft (empty: the engine takes the cheapest).
@@ -689,7 +703,8 @@ export function OfferModal({ offerId, neg }: { offerId: string; neg?: boolean })
   const again = !!cv?.again && live && !countered && !tenderWon && !scenLock;
   const negStep = again ? Math.max(step, negMinStep(o, negBase)) : step;
   const price = negPrice(o, negBase, negStep);
-  const canCounter = (live && !countered && !o.counter && !tenderWon && !!sel && !blocked(sel) && !scenLock) || again;
+  const selShift = sel ? shiftFits[sel.aircraftId] ?? null : null;
+  const canCounter = (live && !countered && !o.counter && !tenderWon && !!sel && (!blocked(sel) || selShift !== null) && !scenLock) || again;
   const sheet = negOpen && canCounter;
   const canAccept = live && !countered && !!sel && !blocked(sel) && !mustPaint && !scenLock;
   // v0.18 the verdict (contracts/blockers.ts): the chosen aircraft's most important reason, the rest folded beneath;
@@ -723,6 +738,18 @@ export function OfferModal({ offerId, neg }: { offerId: string; neg?: boolean })
     if (s0 !== undefined) setStep(s0);
     else if (again) setStep(negMinStep(o, negBase));
     if (again && o.counter?.terms) setTerms(o.counter.terms);
+    // v0.28.2 an aircraft that fits only on new dates: the sheet opens with that move.
+    else if (!again && sel && blocked(sel) && selShift !== null && !terms.shift) {
+      setTerms({ ...terms, shift: selShift });
+      if (s0 === undefined) setStep(0);
+    }
+    setNegOpen(true);
+  };
+  // v0.28.2 asking for new dates alone: at the asking price (the move is the ask).
+  const askShift = (id: string, d: number) => {
+    setPick(id);
+    setStep(0);
+    setTerms({ ...terms, shift: d });
     setNegOpen(true);
   };
   const decline = () => {
@@ -779,7 +806,7 @@ export function OfferModal({ offerId, neg }: { offerId: string; neg?: boolean })
           {live && sel && g.network && <RouteConflicts g={g} aircraftId={sel.aircraftId} from={o.start - 720} to={o.end + 720} value={routeChoices} onChange={setRouteChoices} earns={o.estValue} />}
           <p className="muted sc-blurb">{blurbOf(o)}</p>
           <Chips chips={[...v09Chips(o), ...reqChips(o.requirements, o.pattern, { shape: true, g }), ...riskChips(o.risk, cl), ...effectChips(o)]} />
-          {(sheet || (o.counter && live)) && <div ref={negRef} className="neg-anchor"><NegotiationSheet g={g} o={o} base={negBase} step={negStep} setStep={setStep} terms={terms} setTerms={setTerms} fmtP={fmtP} lift={lift} editable={sheet} aircraftId={again ? o.counter?.aircraftIds?.[0] : sel?.aircraftId} /></div>}
+          {(sheet || (o.counter && live)) && <div ref={negRef} className="neg-anchor"><NegotiationSheet g={g} o={o} base={negBase} step={negStep} setStep={setStep} terms={terms} setTerms={setTerms} fmtP={fmtP} lift={lift} editable={sheet} aircraftId={again ? o.counter?.aircraftIds?.[0] : sel?.aircraftId} fitOpts={{ paint, cabin }} /></div>}
           <AnalystBlock g={g} offerId={o.id} fmtP={fmtP} steps={steps} lift={lift} onUse={live && !countered && !o.counter && !tenderWon ? openSheet : undefined} />
           {live && <CompetitionLine g={g} o={o} />}
           <ArchPanel g={g} o={o} aircraftId={sel?.aircraftId} />
@@ -811,6 +838,7 @@ export function OfferModal({ offerId, neg }: { offerId: string; neg?: boolean })
           {reports.length > 0 && !shown.length && <div className="small muted">None of our aircraft is what {cl?.name ?? 'the client'} asked for.</div>}
           {shown.map((r) => (
             <AircraftRow key={r.aircraftId} g={g} r={r} on={sel?.aircraftId === r.aircraftId} onPick={() => setPick(r.aircraftId)} billBH={o.estBH} lift={lift / bizLift} offerId={o.id} long={!!restLine}
+              shift={shiftFits[r.aircraftId]} onShift={canCounter || (live && !countered && !o.counter && !tenderWon && !scenLock) ? () => askShift(r.aircraftId, shiftFits[r.aircraftId]!) : undefined}
               portal={o.product.kind !== 'dry' ? <SchedulePortal g={g} o={o} aircraftId={r.aircraftId} candidates={shown.map((x) => x.aircraftId)} report={r} open={sel?.aircraftId === r.aircraftId} /> : undefined} />
           ))}
           {notShown.length > 0 && <div className="tiny dim of-misfit">{misfitLine(g, notShown, cl?.name)}</div>}

@@ -664,7 +664,7 @@ export interface ContractOffer {
     /** Our proposal's round (1–3), the round-one asking price every round compares against, and the terms we traded. */
     round?: number; base?: number; terms?: NegTerms;
     /** The offer's own terms before any round (applyTerms starts from them). */
-    orig?: { mgh?: number; pos?: boolean; cancel: [number, number][] };
+    orig?: { mgh?: number; pos?: boolean; cancel: [number, number][]; /** v0.28.2 the original start (a proposal may move the dates). */ at?: Minute };
     /** The client's proposal on the table (their price and terms are then on the offer: a signing takes them as final). */
     theirs?: { price: number; terms?: NegTerms }; table?: boolean;
     /** The client's mood 0–1, the rounds so far, a rival's name that signs at the deadline, and a bold ask taken. */

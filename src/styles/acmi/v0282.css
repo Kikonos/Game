@@ -1,0 +1,45 @@
+/* v0.28.2 Schedule: page arrows by the span on screen, the dates between them, a tap picks a day. */
+.gnav { display: inline-flex; align-items: center; gap: 4px; }
+.gnav-step { min-width: 44px; min-height: 44px; padding: 0 10px; justify-content: center; }
+.gnav-step svg { width: 20px; height: 20px; }
+.gnav-date { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 12px;
+  border: 1px solid var(--border-strong); background: var(--panel-2); color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.gnav-date svg { width: 16px; height: 16px; color: var(--text-2); flex: none; }
+.gnav-date .num { min-width: 13ch; text-align: center; font-variant-numeric: tabular-nums; }
+/* The native date field covers the label: a tap opens the system calendar. */
+.gnav-date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; margin: 0; }
+.gnav-date input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+@media (max-width: 900px) {
+  .gnav-date { padding: 0 8px; font-size: 12px; }
+  .gnav-date svg { display: none; }
+  .gnav-date .num { min-width: 11ch; }
+  .gnav-step { min-width: 38px; padding: 0 6px; }
+}
+
+/* v0.28.2 (player: "the panels flicker, make them a fixed size, elegantly") the Ops panels hold still while the clock
+   runs: fixed columns, figures of one width, the same number of lines on the boards (blank ones like an idle board),
+   bars that glide to their new size. */
+.sc-ops .num, .sc-ops .occ-ac-next b, .sc-ops .occ-flap-t, .sc-ops .occ-chip, .sc-ops .occ-tile > b, .sc-ops .occ-time { font-variant-numeric: tabular-nums; }
+.occ-ac { grid-template-columns: 26px 7.4rem 4.6rem minmax(0, 1fr) 6.8rem; gap: 8px; }
+.occ-ac-id, .occ-ac-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.occ-ac-next { min-width: 0; overflow: hidden; }
+.occ-track > span { transition: width 0.9s linear; }
+.occ-track-plane { transition: left 0.9s linear; }
+@media (max-width: 760px) {
+  .occ-ac { grid-template-columns: 24px 6.6rem 4.4rem minmax(0, 1fr) 6.2rem; gap: 6px; }
+}
+/* Departures: a fixed board of lines. */
+.occ-flap { min-height: 30px; box-sizing: border-box; }
+.occ-flap.blank { display: flex; border-left-color: rgba(var(--line-rgb), 0.25); background: rgba(var(--line-rgb), 0.05); color: var(--text-3); font-size: 11.5px; }
+.occ-flap.blank.note, .occ-flap.blank.more { color: var(--text-2); }
+/* Alerts: a fixed stack of slots, the empty ones faint. */
+.occ-alert.blank { cursor: default; background: rgba(var(--line-rgb), 0.04); border: 1px dashed rgba(var(--line-rgb), 0.16); color: var(--text-3); }
+.occ-alert.blank.clear { color: var(--good); border-style: solid; border-color: rgba(var(--good-rgb), 0.3); background: rgba(var(--good-rgb), 0.06); }
+.occ-alert.blank.clear svg { width: 16px; height: 16px; }
+.occ-alert.blank.more { color: var(--text-2); }
+.occ-alert .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Crew: the stacked bars glide. */
+.occ-stack span { transition: flex-grow 0.8s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .occ-track > span, .occ-track-plane, .occ-stack span { transition: none; }
+}

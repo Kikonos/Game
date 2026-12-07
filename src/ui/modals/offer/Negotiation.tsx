@@ -6,13 +6,15 @@
 
 import { useMemo, type ReactNode } from 'react';
 import {
-  ArrowLeftRight, Briefcase, CalendarClock, ClipboardCheck, Clock, Coins, DoorClosed, Hand, Handshake, Heart, HeartHandshake, History, Landmark, Minus, Plane,
+  ArrowLeftRight, Briefcase, CalendarClock, CalendarRange, ClipboardCheck, Clock, Coins, DoorClosed, Hand, Handshake, Heart, HeartHandshake, History, Landmark, Minus, Plane,
   PlaneTakeoff, Plus, ShieldCheck, Snowflake, Star, Sun, Timer, Wallet,
 } from 'lucide-react';
 import { Help } from '../../components/Help';
 import {
-  MAX_ROUNDS, moodLabel, moodOf, NEG_STYLE_NAME, negBasis, negProfile, offerTermOptions, riskBand, riskLabel, termMoney, termsText, type NegTerms, type TellIcon,
+  feasibility, jobDayRange, MAX_ROUNDS, moodLabel, moodOf, NEG_STYLE_NAME, negBasis, negProfile, offerTermOptions, origStart, riskBand, riskLabel, shiftRange, termMoney, termsText, withShift,
+  type NegTerms, type TellIcon,
 } from '../../../engine/contracts';
+import { DAY, toDate } from '../../../engine/core/time';
 import type { ContractOffer, GameState } from '../../../engine/core/types';
 import { moneyDelta } from '../../format';
 
@@ -101,9 +103,61 @@ const pctOf = (v: number, base: number) => (v / Math.max(1, base) - 1) * 100;
 /** Where a price sits on the track (−5 % … +40 %), as a CSS left %. */
 const at = (pct: number) => `${Math.max(0, Math.min(100, ((pct + 5) / 45) * 100)).toFixed(2)}%`;
 
-export function NegotiationSheet({ g, o, base, step, setStep, terms, setTerms, fmtP, lift, editable, aircraftId }: {
+const WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+/**
+ * v0.28.2 (player, Sal wet lease) new dates: the start day as a row of day cells a week either side of theirs, each
+ * marked when the aircraft fits starting that day, their day ringed, ours filled. The job keeps its length.
+ */
+function DatePicker({ g, o, shift, setShift, aircraftId, fitOpts }: {
+  g: GameState; o: ContractOffer; shift: number; setShift: (d: number) => void; aircraftId?: string; fitOpts?: { paint?: boolean; cabin?: boolean };
+}) {
+  const rg = shiftRange(g, o)!;
+  const s0 = origStart(o);
+  const days = Array.from({ length: rg.max - rg.min + 1 }, (_, i) => rg.min + i);
+  // Which start days the aircraft fits (quick checks, once per aircraft, game hour and option).
+  const fits = useMemo(() => {
+    if (!aircraftId || !g.fleet[aircraftId]) return null;
+    const out: Record<number, boolean> = {};
+    for (const d of days) out[d] = !withShift(o, d, () => feasibility(g, o.id, aircraftId, { ...fitOpts, quick: true })).checks.some((c) => c.level === 'no' && !(c.id === 'paint' && fitOpts?.paint === false));
+    return out;
+  }, [o.id, aircraftId, Math.floor(g.now / 60), fitOpts?.paint, fitOpts?.cabin, rg.min]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reg = aircraftId ? g.fleet[aircraftId]?.reg : undefined;
+  const range = withShift(o, shift, () => jobDayRange(o));
+  const ok = fits?.[shift];
+  return (
+    <div className="neg-dates">
+      <div className="row gap-8 neg-dates-head">
+        <CalendarRange className="sc-ico-s" />
+        <span className="small grow"><b>{range}</b>{shift ? <span className="muted"> · {Math.abs(shift)} day{Math.abs(shift) === 1 ? '' : 's'} {shift > 0 ? 'later' : 'earlier'}</span> : <span className="muted"> · their dates</span>}</span>
+        {reg && fits && <span className={`tiny neg-dates-fit ${ok ? 'good' : 'bad'}`}>{reg} {ok ? 'fits' : 'does not fit'}</span>}
+        <Help title="New dates">
+          <p>Ask the client to move the whole job a few days. It keeps its length.</p>
+          <p>Pick the first day. A green mark: the aircraft fits starting that day. The ring is their day.</p>
+          <p>Moving costs them a little, like a small price rise. The gauge shows the risk.</p>
+        </Help>
+      </div>
+      <div className="neg-days" role="radiogroup" aria-label="First day">
+        {days.map((d) => {
+          const t = toDate(s0 + d * DAY);
+          return (
+            <button key={d} role="radio" aria-checked={d === shift} className={`neg-day ${d === shift ? 'on' : ''} ${d === 0 ? 'theirs' : ''} ${fits ? (fits[d] ? 'fit' : 'nofit') : ''}`}
+              title={`${d === 0 ? 'Their first day' : `${Math.abs(d)} day${Math.abs(d) === 1 ? '' : 's'} ${d > 0 ? 'later' : 'earlier'}`}${fits ? (fits[d] ? ': fits' : ': does not fit') : ''}`}
+              onClick={() => setShift(d)}>
+              <span className="neg-day-wd">{WD[t.getUTCDay()]}</span>
+              <span className="neg-day-n num">{t.getUTCDate()}</span>
+              <i />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function NegotiationSheet({ g, o, base, step, setStep, terms, setTerms, fmtP, lift, editable, aircraftId, fitOpts }: {
   g: GameState; o: ContractOffer; base: number; step: number; setStep: (s: number) => void; terms: NegTerms; setTerms: (t: NegTerms) => void;
-  fmtP: (v: number) => string; lift: number; editable: boolean; aircraftId?: string;
+  fmtP: (v: number) => string; lift: number; editable: boolean; aircraftId?: string; fitOpts?: { paint?: boolean; cabin?: boolean };
 }) {
   const pr = negProfile(g, o);
   const k = o.counter;
@@ -166,6 +220,7 @@ export function NegotiationSheet({ g, o, base, step, setStep, terms, setTerms, f
           <p>The shaded zone on the price bar is the room they seem to have: a guess, not a promise. The hints and knowing them well make it narrower. The gauge moves as you set the price; its pale band is the uncertainty.</p>
           <p>A "no" means no: asking as much again will likely end it. A rival's deadline is matched or lost, not countered. Three rounds at most; a yes is signed, also under the asking price.</p>
           <p>Each term shows its money on this job: more guaranteed hours count only where the plan flies fewer hours; positioning counts its own empty legs; softer cancellation halves what we would pay if we cancel, times the small chance we do.</p>
+          <p>Some jobs can move a few days. Pick a new first day to make it fit your schedule.</p>
         </Help>
       </div>
 
@@ -236,6 +291,10 @@ export function NegotiationSheet({ g, o, base, step, setStep, terms, setTerms, f
           {opt.pos === -1 && tile('pos', -1, <PlaneTakeoff />, 'Positioning on us', 'We fly the empty positioning legs at our cost')}
           {opt.cancel && tile('cancel', 1, <ShieldCheck />, 'Softer cancel', 'Halves the penalty if we cancel: worth that, times the small chance we do')}
         </div>
+      )}
+
+      {editable && shiftRange(g, o) && (
+        <DatePicker g={g} o={o} shift={terms.shift ?? 0} setShift={(d) => setTerms({ ...terms, shift: d || undefined })} aircraftId={ac} fitOpts={fitOpts} />
       )}
 
       {theirTerms && k?.result !== 'accepted' && o.status === 'open' && (

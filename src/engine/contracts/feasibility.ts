@@ -316,7 +316,7 @@ export function quickReports(g: GameState, offerId: string): FeasibilityReport[]
   if (!readCache()) return fresh();
   const o = g.offers[offerId];
   if (!o) return fresh();
-  let sig = `${Math.floor(g.now / 60)}:${flightsRev(g)}:${crewRev(g)}:${uiRev()}:${o.status}:${o.expires}:${o.counter?.result ?? ''}:${o.counter?.price ?? ''}:${o.counter?.replyAt ?? ''}:${o.product.kind === 'wet' ? o.product.ratePerBH : o.product.kind === 'charter' ? o.product.price : ''}`;
+  let sig = `${Math.floor(g.now / 60)}:${flightsRev(g)}:${crewRev(g)}:${uiRev()}:${o.status}:${o.expires}:${o.start}:${o.counter?.result ?? ''}:${o.counter?.price ?? ''}:${o.counter?.replyAt ?? ''}:${o.product.kind === 'wet' ? o.product.ratePerBH : o.product.kind === 'charter' ? o.product.price : ''}`;
   sig += `:${Object.keys(g.maintenance).length}:${g.company.approvals.length}:${Math.round(g.company.cash / 1000)}:${g.world?.events.length ?? 0}`;
   for (const ac of Object.values(g.fleet)) sig += `|${ac.id}:${ac.status}:${ac.cabin.label}:${Math.round(ac.maint.fhSinceA)}:${Math.round(ac.maint.fhSinceC)}:${ac.returning ? 1 : 0}:${ac.delivery ? 1 : 0}`;
   let m = quickMemo.get(g);

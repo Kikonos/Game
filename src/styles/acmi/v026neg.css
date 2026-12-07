@@ -177,3 +177,29 @@
   .neg-tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .neg-tile { min-height: 52px; padding: 6px 10px; }
 }
+
+/* v0.28.2 new dates: the first day as a row of day cells, a green mark where the aircraft fits, their day ringed. */
+.neg-dates { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--panel-2); }
+.neg-dates-head svg { width: 18px; height: 18px; color: var(--text-2); flex: none; }
+.neg-dates-head { align-items: center; }
+.neg-dates-fit { font-weight: 700; white-space: nowrap; }
+.neg-dates-fit.good { color: var(--good); }
+.neg-dates-fit.bad { color: var(--bad); }
+.neg-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(26px, 1fr)); gap: 3px; }
+.neg-day { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0 7px; min-height: 44px; border-radius: 8px;
+  border: 1.5px solid transparent; background: rgba(var(--line-rgb, 148, 170, 220), 0.08); color: var(--text-2); cursor: pointer; font: inherit; transition: background 0.15s, border-color 0.15s; }
+.neg-day-wd { font-size: 9px; color: var(--text-3); }
+.neg-day-n { font-size: 13px; font-weight: 600; }
+.neg-day i { position: absolute; left: 25%; right: 25%; bottom: 3px; height: 3px; border-radius: 2px; background: transparent; }
+.neg-day.fit i { background: var(--good); }
+.neg-day.nofit .neg-day-n { color: var(--text-3); }
+.neg-day.theirs { border-color: var(--text-3); border-style: dashed; }
+.neg-day.on { background: rgba(var(--accent-rgb, 62, 230, 255), 0.22); border-color: var(--accent); border-style: solid; color: var(--text); }
+.neg-day:active { transform: scale(0.95); }
+
+/* v0.28.2 an aircraft that fits on moved dates: one tap opens the negotiation with that move. */
+.of-shift { display: flex; align-items: center; gap: 8px; width: calc(100% - 16px); margin: 0 8px 8px; padding: 8px 10px; min-height: 40px; border-radius: 10px;
+  border: 1px dashed rgba(var(--accent-rgb, 62, 230, 255), 0.6); background: rgba(var(--accent-rgb, 62, 230, 255), 0.08); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.of-shift svg { width: 16px; height: 16px; flex: none; color: var(--accent); }
+.of-shift b { color: var(--accent); font-size: 12px; }
+.of-shift:active { transform: scale(0.98); }

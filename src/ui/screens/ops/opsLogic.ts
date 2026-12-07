@@ -83,7 +83,7 @@ export interface FleetRow {
   late: number;
 }
 
-/** One line per aircraft in service, flying first, then the next to leave. Pure. */
+/** One line per aircraft in service, AOG first, then by registration (each keeps its place). Pure. */
 export function fleetRows(g: GameState): FleetRow[] {
   const nextLeg = new Map<string, Flight>();
   for (const f of Object.values(g.flights)) {
@@ -116,8 +116,9 @@ export function fleetRows(g: GameState): FleetRow[] {
     }
     rows.push(row);
   }
-  const order: Record<AcState, number> = { aog: 0, air: 1, ground: 2, check: 3, away: 4 };
-  return rows.sort((a, b) => order[a.state] - order[b.state] || (a.next?.t ?? Infinity) - (b.next?.t ?? Infinity) || (a.reg < b.reg ? -1 : 1));
+  // v0.28.2 (player: the panels flicker) each aircraft keeps its line: AOG on top, then by registration (the icon and
+  // the bar show the state). Sorting by state and time moved every line at each take-off and landing.
+  return rows.sort((a, b) => (a.state === 'aog' ? 0 : 1) - (b.state === 'aog' ? 0 : 1) || (a.reg < b.reg ? -1 : a.reg > b.reg ? 1 : 0));
 }
 
 export type BoardStatus = 'onTime' | 'late' | 'boarding' | 'gone' | 'cancelled';
