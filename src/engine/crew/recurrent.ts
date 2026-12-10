@@ -59,7 +59,7 @@ export function seedChecks(g: GameState, c: CrewMember): CrewChecks {
   const first = monthKey(g.now + 21 * DAY) + 1;
   for (const k of checkKinds(c)) {
     const n = MONTHS[k];
-    const exp = fresh ? newExpiry(k, Math.max(c.hired, g.now)) : monthStart(first + Math.floor(hashUnit(`chk:${k}:${c.id}`) * n));
+    const exp = fresh ? newExpiry(k, Math.max(c.hired, g.now)) : monthStart(first + Math.floor(hashUnit(`${c.id}:${k}:stagger the checks`) * n));
     chk[k] = exp;
     // The check before (mid-month, n months before expiry) for the history.
     const done = fresh ? Math.max(c.hired, g.now) : monthStart(monthKey(exp - 1) - n) + 14 * DAY;
@@ -200,15 +200,18 @@ function renew(g: GameState, c: CrewMember, k: CheckKind): void {
   }
 }
 
+/** Whether the OPC on the day from `from` fails (about 4 %, a hash of the person and the day: no game RNG). Pure. */
+export const opcFails = (crewId: string, from: Minute): boolean => hashUnit(`${from}:${crewId}:sim check result`) < R().failP;
+
 /** A day just done: passed (validity renewed), failed (an OPC, about 4 %: retake), or missed (sick, on leave). */
 function finishDay(g: GameState, c: CrewMember, notes: Notes): void {
   const chk = c.chk!;
   const bk = chk.bk!;
   delete chk.bk;
-  // Missed: sick or on leave over the day (the next pass books again; past expiry, a lapse).
-  if ((c.blocks ?? []).some((x) => !x.rc && x.why !== 'training' && x.from < bk.to && x.to > bk.from)) return;
+  // Missed: sick, on leave or on a course over the day (the next pass books again; past expiry, a lapse).
+  if ((c.blocks ?? []).some((x) => !x.rc && x.from < bk.to && x.to > bk.from)) return;
   post(g, 'training', -checkCost(c));
-  if (bk.k === 'opc' && !bk.retake && hashUnit(`opcfail:${c.id}:${bk.from}`) < R().failP) {
+  if (bk.k === 'opc' && !bk.retake && opcFails(c.id, bk.from)) {
     (chk.hist ??= []).push(['opc', g.now, 0]);
     const day = retakeDay(g, c, dayIndex(c.base, g.now) + 3);
     book(g, c, day, true, groundStart(g, c));
@@ -245,7 +248,7 @@ export function dailyChecks(g: GameState): number {
       if (left < 90 * DAY) {
         for (const e of c.log) {
           if (e.end <= g.now - DAY || e.end > g.now || e.block <= 0) continue;
-          if (left < R().lineSure * DAY || hashUnit(`line:${c.id}:${e.start}`) < R().lineP) {
+          if (left < R().lineSure * DAY || hashUnit(`${e.start}:${c.id}:line check on board`) < R().lineP) {
             renew(g, c, 'line');
             break;
           }
@@ -348,16 +351,17 @@ export function checkStrip(g: GameState, c: CrewMember): CheckStrip {
       const i = at(t);
       if (i >= 0 && marks[i] !== 'fail') marks[i] = ok ? 'done' : 'fail';
     }
-    if (r.state === 'lapsed') {
+    const chk = c.chk!;
+    if (chk.lapsed?.includes(r.kind) || r.exp <= g.now) {
       const i = Math.max(0, at(Math.min(r.exp, g.now)));
       marks[i] = 'lapsed';
-    } else {
+    } else if (r.state !== 'lapsed') {
       const i = at(r.exp - 1);
       if (i >= 0 && !marks[i]) marks[i] = 'due';
     }
     if (r.day !== undefined) {
       const i = at(r.day);
-      if (i >= 0 && marks[i] !== 'lapsed') marks[i] = 'booked';
+      if (i >= 0 && marks[i] !== 'lapsed' && marks[i] !== 'fail') marks[i] = 'booked';
     }
     return { kind: r.kind, marks };
   });
