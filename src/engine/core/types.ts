@@ -1139,7 +1139,9 @@ export type MoraleDriver = 'policy' | 'hotel' | 'tour' | 'offAway' | 'workload' 
   /** Bug 1108b a published day off moved or taken (was counted under 'daysOff'). */
   | 'offMoved'
   /** v0.23.1 a report time logged later than the crew reported (crew/logLater.ts). */
-  | 'logLater';
+  | 'logLater'
+  /** Records round: a warning given (crew/record.ts giveWarning). */
+  | 'warning';
 
 /** v0.9 standby kinds (UPDATE-0.9.md §R.3): home (SBY), hotel at a station away from base, airport (ASBY), reserve (RES). */
 export type StandbyKind = 'home' | 'hotel' | 'airport' | 'reserve';
@@ -1234,6 +1236,34 @@ export interface CrewMember {
   leaveAskAt?: Minute;
   /** Bug 1108b the end of the last annual leave whose morale lift was given (crew/morale.ts: rested for a few months). */
   leaveBack?: Minute;
+  /**
+   * Records round (crew/record.ts): the record's counts per calendar month (MonthKey), only what the game keeps nowhere
+   * else for a year. Pruned to the last 13 months at each month close. Absent on older saves (an empty record).
+   */
+  rec?: Record<MonthKey, CrewRecMonth>;
+  /** Records round: a warning on file (1 a talk, 2 written, 3 final), with when and why. Removed after a clean 12 months. */
+  warn?: { level: 1 | 2 | 3; at: Minute; why: string };
+  /** Records round: when they were last picked as crew of the month (crew/crewMonth.ts). */
+  cotm?: Minute;
+}
+
+/** Records round: one month of a crew member's record (crew/record.ts). Every count is optional (absent = 0). */
+export interface CrewRecMonth {
+  /** Legs operated (not as a passenger), and of them those that left on time (our own lateness 15 min or less). */
+  l?: number;
+  ot?: number;
+  /** Sick calls (spells) and sick days, by the month the call came in. */
+  ss?: number;
+  sd?: number;
+  /** Commander's discretion uses: the month's CrewMember.discretion, written at the month close. */
+  ds?: number;
+  /** Late roster changes taken (crew/morale.ts lateChange). */
+  lc?: number;
+  /** Service on revenue legs: the sum of the leg scores ×100 (an integer) and the legs scored. */
+  sv?: number;
+  sn?: number;
+  /** Checks failed: fed by the recurrent-checks feature through crew/record.ts noteCheckFail. */
+  cf?: number;
 }
 
 /** v0.18.1 one flown leg: flight number (an airline's 'TP 1342' for a ticket), ends, off and on blocks, type. */
@@ -1970,6 +2000,8 @@ export interface Stats {
   /** v0.27.4 the v0.10.1 missed-ticket repair (crew/index.ts repairMissedTickets) has run on this save: it reads crew
    *  away from a ride's station with no flight out on record as never boarded, wrong once that flight is pruned. */
   missedOnLoad?: boolean;
+  /** Records round: the sick calls still on file (40 days) were copied into the crew records once on load (crew/record.ts). */
+  recOnLoad?: boolean;
   /** v0.22.1 the one-off refund for the crew-planning error (crew/planRefund.ts): the amount given back (0: nothing to refund); absent on an older save until it loads. */
   planRefund?: number;
   /** v0.23.2 the one-off repair and refund for ferries stuck away while their job's flights were cancelled (ops/ferryRepair.ts): the amount given back (0: nothing); absent on an older save until it loads. */
@@ -2320,6 +2352,11 @@ export interface GameState {
   autoHold?: { speed?: number; manual?: boolean; items: { reason: string; keys: string[] }[] } | null;
   /** Alarm self-check (crew/selfCheck.ts): crew alarms confirmed and withheld, the withheld ones' records. */
   selfCheck?: SelfCheckState;
+  /**
+   * Records round: the latest crew of the month choice (crew/crewMonth.ts): the month it is for, the nominees (best
+   * first), when the choice closes and who was picked. Absent until the first month close with nominees.
+   */
+  crewAward?: { mk: MonthKey; ids: string[]; until: Minute; picked?: string };
 }
 
 /** v0.12 Scenarios mode: what the daily scan counts from the scenario's start (engine/scenario/index.ts). */

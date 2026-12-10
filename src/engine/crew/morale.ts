@@ -15,6 +15,7 @@ import { crewName } from './generate';
 import { crewIx, touchCrew } from './timeline';
 import { payLeaver } from './costs';
 import { notOursCancel } from '../ops/latePolicy';
+import { bumpRec } from './recCount';
 
 export interface MoraleDriverView {
   key: MoraleDriver;
@@ -45,8 +46,8 @@ export interface MoraleSummary {
 
 export const MORALE_LABEL: Record<MoraleDriver, string> = {
   policy: 'Pay & tours', hotel: 'Hotels', tour: 'Long tour', offAway: 'Days off away', workload: 'Workload', lateChange: 'Late changes',
-  discretion: 'Extended duties', mission: 'Missions', extraCrew: 'Extra crew', career: 'New type', pay: 'Pay', recognition: 'Client thanks',
-  standby: 'Long standby runs', daysOff: 'Days off', leave: 'Leave', offMoved: 'Day off moved', logLater: 'Report times changed',
+  discretion: 'Extended duties', mission: 'Missions', extraCrew: 'Extra crew', career: 'New type', pay: 'Pay', recognition: 'Recognition',
+  standby: 'Long standby runs', daysOff: 'Days off', leave: 'Leave', offMoved: 'Day off moved', logLater: 'Report times changed', warning: 'Warning',
 };
 
 const M = () => BAL.morale;
@@ -105,6 +106,8 @@ export function lateChange(g: GameState, crewId: string, report: Minute | null):
   if (!c || c.notice || c.status === 'joining' || (c.lateAt !== undefined && c.lateAt > g.now - DAY)) return;
   c.lateAt = g.now;
   moraleShock(g, c, 'lateChange', M().lateChange);
+  // Records round: a late change taken counts on their record (crew/record.ts).
+  bumpRec(c, g.now, 'lc');
 }
 
 /** The report of a pairing's next duty still to fly (null when none). */

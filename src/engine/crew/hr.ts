@@ -28,6 +28,7 @@ import { block28, crewIx, crewRev, segsOf, touchCrew } from './timeline';
 import type { Seg } from './rules';
 import { lockOf, noteHired } from '../scenario/rules';
 import { crewTypeBlock } from '../leasing/aoc';
+import { noteSick } from './record';
 
 export interface HireRequest {
   role: Role;
@@ -754,6 +755,8 @@ export function dailySickness(g: GameState): void {
     for (const d of rosterOf(g, c.id, g.now, from)) if (d.report < from) from = Math.max(from, d.release);
     const to = from + days * DAY;
     c.blocks = [...(c.blocks ?? []), { from, to, why: 'sick' }];
+    // Records round: the sick call on their record (crew/record.ts).
+    noteSick(c, g.now, days);
     const spares = g.stats.sparesCovered ?? 0;
     const res = removeCrew(g, c.id, from, to);
     // Crew-planning round: the legs left without crew carry who fell sick (the shortage notices say so plainly).
