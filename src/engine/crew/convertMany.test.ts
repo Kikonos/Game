@@ -9,7 +9,7 @@ import type { GameState } from '../core/types';
 import { addAircraft, newGame } from '../contracts/testkit';
 import { addCrew, everyTypeOnAoc } from './fixtures';
 import { classOf, conversionEarliest } from './conversion';
-import { bidChance, bidsFor, bookMove, crewBids, defaultMove, MOVE, moveCandidates, moveProposal } from './convertMany';
+import { bidChance, bidsFor, bookMove, crewBids, defaultMove, MOVE, moveCandidates, moveProposal, type MoveRequest } from './convertMany';
 import { staffing } from './hr';
 
 /** Three 737-800s and a 777-200, 737 crews with spare first officers, two 777 crews. */
@@ -20,7 +20,7 @@ function fleet(seed = 11): { g: GameState; fo737: string[] } {
   for (const t of ['b738', 'b738', 'b738', 'b772']) addAircraft(g, t);
   for (const id of old) delete g.fleet[id];
   g.company.cash = 50_000_000;
-  g.company.approvals = [...new Set([...g.company.approvals, 'widebody'])];
+  if (!g.company.approvals.includes('widebody')) g.company.approvals.push('widebody');
   addCrew(g, { CPT: 16, PUR: 16, CC: 60 }, 'B737');
   const fo737 = addCrew(g, { FO: 26 }, 'B737');
   addCrew(g, { CPT: 2, FO: 2 }, 'B777');
@@ -120,7 +120,7 @@ describe('move crew to another type (one step)', () => {
     }
     expect(found).not.toBeNull();
     const { g, bidder, junior } = found!;
-    const req = { from: 'B737', role: 'FO', to: 'B777', n: 1, start: conversionEarliest(g), picks: [junior] } as const;
+    const req: MoveRequest = { from: 'B737', role: 'FO', to: 'B777', n: 1, start: conversionEarliest(g), picks: [junior] };
     const p = moveProposal(g, req);
     expect(p.passedOver).toContain(bidder);
     const m0 = g.crew[bidder].morale;
