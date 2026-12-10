@@ -85,6 +85,7 @@ import { refundReserveHolds } from './reserveHoldRefund';
 import { repairStuckFerries } from '../ops/ferryRepair';
 import { migrateRanks, migrateRelief } from './migrate';
 import { payBuyBack } from './buyBack';
+import { dailyChecks, seedAllChecks } from './recurrent';
 export { migrateRanks, migrateRelief } from './migrate';
 // v0.7.2 (UPDATE-0.7.2.md §12).
 export { crewAway, type CrewAway } from './away';
@@ -107,6 +108,7 @@ export {
 } from './dayPlan';
 export { answerLeave, capOf as leaveCap, decideBy, leaveBalance, leaveDaysFor, leavePolicy, leaveVerdict, setLeavePolicy, type LeaveBalance, type LeaveVerdict } from './leave';
 export { dutyNeed, restNeedLine, type ChainShape, type DutyNeed } from './duties';
+export { CHECK_LABEL, checkFails, checkKinds, checkRows, checkStrip, checksSummary, type CheckRow, type CheckState, type CheckStrip, type ChecksSummary, type StripMark } from './recurrent';
 export {
   EXT_TABLE, extFdp, disruptiveKinds, FTL_TYPE, STANDBY, standbyAwakeOk, standbyCut, TZ_NIGHTS, tzNights, WOCL, cabinFdpCap,
 } from './rules';
@@ -677,6 +679,8 @@ function dailyCrew(g: GameState) {
   // v0.9 roster planning (UPDATE-0.9.md §R): annual leave and days off up to the horizon before the roster run.
   // v0.18.1 leave requests decided and made (crew/leave.ts), before the days off are planned.
   dailyLeave(g);
+  // Recurrent checks (crew/recurrent.ts): days done settled, days booked ahead of expiry, a lapse grounds.
+  dailyChecks(g);
   // v0.27.4 an older base whose crews change a few days apart: one common change day from the end of its planned tours.
   alignDeployments(g);
   // v0.18.2 deployments sized again on the programme ahead (fewer sets on station when fewer fly it all).
@@ -833,6 +837,8 @@ export const crewModule: SimModule = {
     g.leaveRequests = [];
     leavePolicy(g);
     dayPlanInit(g);
+    // Recurrent checks: staggered dates for the starting crew.
+    seedAllChecks(g);
     queueAlert(g);
   },
   load(g) {
@@ -870,6 +876,8 @@ export const crewModule: SimModule = {
     rebuildFlown(g);
     // v0.26 Category C airports: the pilots who already flew there (or are rostered there) hold the qualification.
     seedAirportQuals(g);
+    // Recurrent checks: an older save's crew get staggered dates (nobody due at once).
+    seedAllChecks(g);
     // Crew bug round: long standby runs are no longer a morale driver.
     repairStandbyMorale(g);
     // Bug 1108b: no 'days off away' driver; 'Days off' only for a month below the legal minimum ('Day off moved' apart).

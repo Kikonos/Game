@@ -15,6 +15,7 @@ import { dayIndex, midnight, offOn, publishDayOf, rosterHorizon } from './dayPla
 import { offsetAt, tzDeltaH } from './rules';
 import { crewIx, dutyFlights, reserveStation, revenueRide, segsOf, standsBy } from './timeline';
 import { coversOther } from './tours';
+import { checkBlockWhat } from './recurrent';
 
 export type CalKind = 'duty' | 'positioning' | 'deadhead' | 'sick' | 'joining' | 'training' | 'leave' | 'off' | 'standby' | 'rest';
 
@@ -84,7 +85,7 @@ const TRAINING_WHAT: Record<TrainingKind, string> = { typeRating: 'type rating',
 
 function trainingWhat(g: GameState, c: CrewMember, from: Minute, to: Minute): string {
   const it = g.training.find((x) => x.crewId === c.id && x.start < to && x.end > from);
-  if (!it) return 'Training';
+  if (!it) return checkBlockWhat(c, from, to) ?? 'Training';
   return it.kind === 'typeRating' || it.kind === 'conversion' ? `${it.family} ${TRAINING_WHAT[it.kind]}` : TRAINING_WHAT[it.kind];
 }
 

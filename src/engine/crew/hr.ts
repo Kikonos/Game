@@ -27,6 +27,7 @@ import { dropStandby } from './standby';
 import { block28, crewIx, crewRev, segsOf, touchCrew } from './timeline';
 import type { Seg } from './rules';
 import { lockOf, noteHired } from '../scenario/rules';
+import { renewOnCourse } from './recurrent';
 import { crewTypeBlock } from '../leasing/aoc';
 
 export interface HireRequest {
@@ -638,8 +639,9 @@ export function staffingAssign(g: GameState): { lines: StaffingLine[]; homeOf: M
   return { lines: out, homeOf };
 }
 
-function clearBlock(c: CrewMember, why: 'joining' | 'training'): void {
-  c.blocks = (c.blocks ?? []).filter((b) => b.why !== why);
+function clearBlock(c: CrewMember, why: 'joining' | 'training', now = -Infinity): void {
+  // (A recurrent check day still to come, or its grounding, is not this course's: crew/recurrent.ts settles it.)
+  c.blocks = (c.blocks ?? []).filter((b) => b.why !== why || (b.rc && b.to > now));
   if (!c.blocks.length) delete c.blocks;
 }
 
@@ -675,8 +677,10 @@ export function onTrainingDone(g: GameState, ev: SimEvent): void {
   } else if (item.kind === 'airport' && item.airport) grantAirport(c, item.airport);
   else if (item.kind === 'command') c.role = 'CPT';
   else if (item.kind === 'sccm') c.role = 'PUR';
+  // A type rating's skill test, a command or purser course: the recurrent checks are current again.
+  if (item.kind !== 'airport') renewOnCourse(g, c);
   c.salary = crewPay(g, c);
-  clearBlock(c, 'training');
+  clearBlock(c, 'training', g.now);
   if (c.status === 'training') c.status = 'available';
   const what = item.kind === 'airport' ? `${catCCity(item.airport ?? '')} airport qualification (Category C)` : item.kind === 'command' ? 'command upgrade' : item.kind === 'sccm' ? 'Purser course' : `${item.family} ${item.kind === 'conversion' ? 'conversion' : 'type rating'}`;
   pushMessage(g, { tone: 'good', cat: 'crew', title: `${crewName(c)} finished training`, body: `Completed the ${what}.`, ref: { kind: 'crew', id: c.id }, cue: 'crewJoined' });

@@ -24,6 +24,7 @@ import { baseDay, CREW_STATUS_LABEL, filterCrew, isPilotRole, limitTone, NO_FILT
 import { ScreenHint } from '../components/ScreenHint';
 import { hiresLeft, lockOf } from '../../engine/scenario';
 import { LockNote, lockedProps } from '../components/Locked';
+import { ChecksChip } from '../components/Checks';
 
 const STATUS_TONE: Record<CrewStatus, 'good' | 'warn' | 'bad' | 'info' | 'off'> = {
   available: 'good', onDuty: 'info', resting: 'off', off: 'off', leave: 'off', sick: 'bad', training: 'warn', joining: 'warn',
@@ -196,6 +197,7 @@ export function CrewScreen() {
       <ScreenHead hint={view === 'board' ? 'crewBoard' : view === 'plan' ? 'crewPlan' : 'crewPeople'} title="Crew" sub={`${all.length} people · ${all.filter((c) => c.status === 'onDuty').length} on duty now`}>
         <Seg<CrewView> value={view} onChange={setView} options={[{ value: 'people', label: <><List className="sc-ico-s" /> <span className="seg-lbl">People</span></> }, { value: 'board', label: <><LayoutGrid className="sc-ico-s" /> <span className="seg-lbl">Roster board</span></> }, { value: 'plan', label: <><Layers className="sc-ico-s" /> <span className="seg-lbl">Planning</span></> }, { value: 'leave', label: <><Palmtree className="sc-ico-s" /> <span className="seg-lbl">Leave</span>{leaveWaiting > 0 && !leavePolicy(g).auto ? <span className="lv-count">{leaveWaiting}</span> : null}</> }, { value: 'use', label: <><Gauge className="sc-ico-s" /> <span className="seg-lbl">Utilisation</span></> }]} />
         <MoraleChip g={g} />
+        {view === 'people' && <ChecksChip g={g} />}
         {classes.length > 0 && (
           <button className="btn" onClick={() => store.openModal({ kind: 'classes' })}>
             <GraduationCap /> {running ? `${running} class${running === 1 ? '' : 'es'} running` : `${classes.length} class${classes.length === 1 ? '' : 'es'} booked`}
