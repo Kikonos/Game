@@ -197,6 +197,8 @@ export type ModalSpec =
   /** v0.6: bulk type-rating conversion for the selected crew; the classes list (cancel per class / member). */
   | { kind: 'convert'; crewIds: string[]; family?: RatingFamily; onBooked?: () => void; advice?: { from: RatingFamily; role: Role; n: number } }
   | { kind: 'classes' }
+  /** v0.28.4 Move crew to another type in one step (Crew › People header, a crew-needed meter: its type and rank). */
+  | { kind: 'moveCrew'; hint?: { family: RatingFamily; role: Role } }
   /** v0.23 the class planner (Crew › Planning › Plan classes) and Remove type rating for cabin crew (ui/modals/ClassPlanModal.tsx). */
   | { kind: 'classPlan'; family?: RatingFamily; group?: 'cabin' | 'pilot'; crewIds?: string[]; onBooked?: () => void }
   /** v0.27.2 Category C airport training for many captains at once. */

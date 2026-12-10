@@ -1,0 +1,93 @@
+/* ==========================================================================
+   v0.28.4 Move crew to another type (modals/MoveCrewModal.tsx) and the crew-needed strip on Crew › People
+   (screens/CrewNeed.tsx). Built on the conversion dialog's pieces (.cv-*).
+   ========================================================================== */
+
+/* ---- crew-needed strip ---- */
+.cn-strip { display: flex; gap: var(--tile-gap); overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.cn-strip::-webkit-scrollbar { display: none; }
+.cn-card {
+  flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; min-width: 188px; padding: 6px 8px 6px 10px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+}
+.cn-card.short { border-color: rgba(var(--bad-rgb), 0.45); }
+.cn-head { display: flex; align-items: baseline; gap: 6px; min-height: 26px; padding: 0; background: none; border: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.cn-head b { font-size: 14px; }
+.cn-meters { display: flex; flex-direction: column; gap: 0; }
+.cn-meter {
+  display: grid; grid-template-columns: 38px minmax(60px, 1fr) 34px; align-items: center; gap: 6px; min-height: 22px; padding: 0 2px;
+  background: none; border: none; border-radius: 6px; color: inherit; font: inherit; cursor: pointer; text-align: left;
+}
+.cn-meter:hover:not(:disabled) { background: rgba(var(--line-rgb), 0.08); }
+.cn-meter:disabled { cursor: default; }
+.cn-lbl { color: var(--text-2); font-weight: 600; }
+.cn-bar { position: relative; height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.cn-bar span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--good); transition: width 0.4s ease; }
+.cn-meter.bad .cn-bar span { background: var(--bad); }
+.cn-meter.info .cn-bar span { background: var(--info); }
+.cn-num { text-align: right; color: var(--text-2); }
+@media (pointer: coarse) { .cn-meter { min-height: 28px; } }
+
+/* ---- the Bid tag (People rows, the move dialog) ---- */
+.mv-bid {
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; padding: 0 6px; height: 18px; border-radius: 9px;
+  font-size: 11px; font-weight: 700; color: var(--accent); background: rgba(var(--accent-rgb), 0.12); border: 1px solid rgba(var(--accent-rgb), 0.35);
+}
+.mv-bid svg { width: 11px; height: 11px; }
+.mv-bid.passed { color: var(--warn); background: rgba(var(--warn-rgb), 0.12); border-color: rgba(var(--warn-rgb), 0.4); }
+.mv-bid-key { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+
+/* ---- the dialog ---- */
+.mv-modal.modal.wide { width: min(900px, 100%); }
+.mv-route { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+.mv-route-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.mv-route-row .cv-chips { flex-wrap: nowrap; }
+.mv-chip { min-width: 58px; min-height: 40px; }
+.mv-lbl { min-width: 0; }
+.mv-arrow-big { width: 20px; height: 20px; color: var(--text-3); flex-shrink: 0; }
+.mv-arrow { width: 12px; height: 12px; vertical-align: -1px; color: var(--text-3); }
+.mv-covers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.mv-cover { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); min-width: 0; }
+.mv-cover.bad { border-color: rgba(var(--bad-rgb), 0.5); }
+.mv-cover.warn { border-color: rgba(var(--warn-rgb), 0.5); }
+.mv-meter { position: relative; height: 10px; border-radius: 5px; background: rgba(var(--line-rgb), 0.1); }
+.mv-meter > span { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 5px; transition: width 0.35s ease, left 0.35s ease; }
+.mv-m-now { background: rgba(var(--line-rgb), 0.28); }
+.mv-m-after { background: var(--good); opacity: 0.9; }
+.mv-m-after.warn { background: var(--warn); }
+.mv-m-after.bad { background: var(--bad); }
+.mv-meter > .mv-m-need { width: 2px; top: -3px; bottom: -3px; border-radius: 1px; background: var(--text); }
+.mv-meter > .mv-m-during { width: 2px; top: -2px; bottom: -2px; border-radius: 1px; background: var(--warn); }
+.mv-people { max-height: 340px; overflow-y: auto; overscroll-behavior: contain; }
+.mv-person { width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; padding-right: 10px; }
+.mv-person.on { border-color: rgba(var(--accent-rgb), 0.45); }
+.mv-person:not(.on) { opacity: 0.8; }
+.mv-person .rb-check { flex-shrink: 0; }
+
+/* ---- planner Gantt (weeks) ---- */
+.mv-gantt { display: flex; flex-direction: column; gap: 3px; }
+.mv-g-head, .mv-g-row { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 6px; align-items: center; }
+.mv-g-head { height: 14px; }
+.mv-g-track { position: relative; height: 14px; }
+.mv-g-wk { position: absolute; top: 0; white-space: nowrap; font-size: 10px; }
+.mv-g-row { height: 16px; }
+.mv-g-lbl { color: var(--text-3); }
+.mv-g-row.mine .mv-g-lbl { color: var(--text); font-weight: 600; }
+.mv-g-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(var(--line-rgb), 0.12); }
+.mv-g-bar { position: absolute; top: 2px; bottom: 2px; display: flex; overflow: hidden; border-radius: 3px; background: rgba(var(--line-rgb), 0.3); }
+.mv-g-bar.mine { background: var(--info); }
+.mv-g-bar.mine.cabin { background: var(--c-bg-c084fc); }
+.mv-g-load { height: 22px; margin-top: 2px; }
+.mv-g-load .mv-g-track { height: 20px; }
+.mv-g-cell { position: absolute; top: 0; bottom: 0; display: flex; align-items: flex-end; padding: 0 1px; }
+.mv-g-fill { position: relative; display: flex; flex-direction: column-reverse; width: 100%; border-radius: 2px 2px 0 0; background: rgba(var(--line-rgb), 0.25); overflow: hidden; }
+.mv-g-mine { width: 100%; background: var(--accent); }
+
+@media (max-width: 900px) {
+  .mv-route-row .cv-chips { flex-wrap: wrap; }
+  .mv-role-lbl { display: none; }
+}
+@media (max-width: 760px) {
+  .mv-covers { grid-template-columns: 1fr; gap: 8px; }
+  .mv-people { max-height: none; }
+}
