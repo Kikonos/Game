@@ -2,8 +2,9 @@
 // own sheet (modals/PersonSheet.tsx: monthly roster, totals, limits, morale; Train / Hire similar). DESIGN.md §6.3.
 
 import { RankMark } from '../components/RankMark';
-import { CalendarRange, Check, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Palmtree, Search, UserMinus, UserPlus, Users, X, Mountain } from 'lucide-react';
-import { CrewPlanView, DeploymentStrip, PeakHeadsUp, PlanStrip } from './CrewPlan';
+import { ArrowRightLeft, CalendarRange, Check, Hand, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Palmtree, Search, UserMinus, UserPlus, Users, X, Mountain } from 'lucide-react';
+import { CrewPlanView, DeploymentStrip, PeakHeadsUp } from './CrewPlan';
+import { CrewNeedStrip } from './CrewNeed';
 import { LeaveView } from './CrewLeave';
 import { UtilisationView } from './CrewUtil';
 import { useEffect, useMemo, useState } from 'react';
@@ -11,7 +12,7 @@ import { flightsRev } from '../../engine/core/entities';
 import { DAY, HOUR, fmtDay } from '../../engine/core/time';
 import type { CrewMember, CrewStatus, GameState } from '../../engine/core/types';
 import {
-  classOf, conversionClasses, crewRev, crewStatusView, crewTravelNow, type CrewTravelNow, crewWindows, familyLabel, leavePolicy, LIMITS, moraleSummary, type CrewWindows,
+  classOf, conversionClasses, crewBids, crewRev, crewStatusView, crewTravelNow, type CrewTravelNow, crewWindows, familyLabel, leavePolicy, LIMITS, moraleSummary, type CrewWindows,
 } from '../../engine/crew';
 import { problemAt } from '../../engine/problems';
 import { Why } from '../components/Why';
@@ -31,7 +32,7 @@ const STATUS_TONE: Record<CrewStatus, 'good' | 'warn' | 'bad' | 'info' | 'off'> 
 const PAGE = 60;
 const h = (min: number) => min / HOUR;
 
-function CrewRow({ g, c, w, on, t, selecting, checked, onTap }: { g: GameState; c: CrewMember; w: CrewWindows; on: boolean; t: CrewTravelNow | null; selecting: boolean; checked: boolean; onTap: () => void }) {
+function CrewRow({ g, c, w, on, t, selecting, checked, onTap, bid }: { g: GameState; c: CrewMember; w: CrewWindows; on: boolean; t: CrewTravelNow | null; selecting: boolean; checked: boolean; onTap: () => void; bid?: string }) {
   // v0.5.2: travelling as a passenger beats the stored status ('Deadheading · DUB→LIS').
   const where = t ? `${t.kind === 'deadhead' ? 'Deadheading' : 'Positioning'} · ${t.phase === 'air' ? `${t.from}→${t.to}` : t.from}` : null;
   // v0.6: a conversion class ('Conversion A330 · until 15 Jul', or booked) and the leave date of crew on notice.
@@ -46,6 +47,8 @@ function CrewRow({ g, c, w, on, t, selecting, checked, onTap }: { g: GameState; 
       <span className="col sc-crew-name">
         <span className="row gap-8"><span className={`rb-morale ${moraleTone(c.morale)}`} aria-label={`Morale ${Math.round(c.morale)}`} title={`Morale ${Math.round(c.morale)}`} /><span className={`sc-role r-${c.role}`}>{c.role}</span><b className="ellipsis">{c.last}, {c.first}</b><RankMark role={c.role} /></span>
         <span className="tiny muted row gap-4 ellipsis">
+          {/* v0.28.4 asked to move to a type short of their rank. */}
+          {bid && <span className="mv-bid" title={`Asked to move to the ${bid}`}><Hand /> {bid}</span>}
           {prob ? <Why refs={{ kind: 'crew', id: c.id }} tone={prob.severity === 'red' ? 'bad' : 'warn'} /> : null}
           {where ? <>{!prob && <Dot tone="info" />}{where}</> : training ? <>{!prob && <Dot tone="warn" />}{training}</> : <>{!prob && <Dot tone={STATUS_TONE[c.status]} />}{CREW_STATUS_LABEL[c.status]} · {c.loc}{c.loc !== c.base ? ` (base ${c.base})` : ''}{booked}</>}
           {c.notice && <span className="bad nowrap"> · Leaves {fmtDay(c.notice.leaves - 1)}</span>}
@@ -187,6 +190,10 @@ export function CrewScreen() {
   };
   // v0.18 a tap opens the person's own sheet (monthly roster first).
   const tap = (id: string) => (selecting ? onSelect([id], !picked.has(id)) : store.openPerson(id));
+  // v0.28.4 crew who asked to move to a type short of their rank (a Bid tag).
+  const day = Math.floor(g.now / DAY);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const bids = useMemo(() => (view === 'people' ? crewBids(g) : new Map()), [g, day, view, crewRev(g)]);
   const allShown = list.length > 0 && list.every((c) => picked.has(c.id));
   // v0.15 a scenario's hiring allowance (none, a few, or open).
   const hireLock = lockOf(g, 'hiring');
@@ -201,6 +208,10 @@ export function CrewScreen() {
             <GraduationCap /> {running ? `${running} class${running === 1 ? '' : 'es'} running` : `${classes.length} class${classes.length === 1 ? '' : 'es'} booked`}
           </button>
         )}
+        {/* v0.28.4 move crew to another type in one step. */}
+        {all.length > 0 && view === 'people' && (
+          <button className={`btn ${lockOf(g, 'training') ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'moveCrew' })} disabled={!!lockOf(g, 'training')} aria-label="Move crew to another type"><ArrowRightLeft /> <span className="sc-sel-long">Move crew</span></button>
+        )}
         {all.length > 0 && (
           <button className={`btn ${selecting ? 'btn-on' : ''}`} onClick={() => setSelecting(!selecting)} aria-pressed={selecting}><CheckSquare /> Select</button>
         )}
@@ -209,7 +220,8 @@ export function CrewScreen() {
       {hireLock && view === 'people' && <LockNote why={hireLock} className="mb-8" />}
       {view !== 'leave' && view !== 'use' && <ScreenHint id={view === 'board' ? 'crewBoard' : view === 'plan' ? 'crewPlan' : 'crewPeople'} />}
       {/* v0.7.4 one calm line per type family (sets complete of needed); the detail lives in Planning. */}
-      {view === 'people' && <PlanStrip g={g} onOpen={() => setView('plan')} />}
+      {/* v0.28.4 crew needed per type: a meter per rank, a tap moves crew (was one line per family, PlanStrip). */}
+      {view === 'people' && <CrewNeedStrip g={g} onPlan={() => setView('plan')} />}
       {view === 'people' && <PeakHeadsUp g={g} />}
       {view === 'people' && <DeploymentStrip g={g} />}
       {view === 'plan' ? (
@@ -247,7 +259,7 @@ export function CrewScreen() {
               )}
             </div>
             <div className="card sc-crew-list v18-list">
-              {shown.map((c) => <CrewRow key={c.id} g={g} c={c} w={wins.get(c.id) ?? crewWindows(g, c, g.now)} on={false} t={crewTravelNow(g, c)} selecting={selecting} checked={picked.has(c.id)} onTap={() => tap(c.id)} />)}
+              {shown.map((c) => <CrewRow key={c.id} g={g} c={c} w={wins.get(c.id) ?? crewWindows(g, c, g.now)} on={false} t={crewTravelNow(g, c)} selecting={selecting} checked={picked.has(c.id)} onTap={() => tap(c.id)} bid={bids.has(c.id) ? familyLabel(bids.get(c.id)!) : undefined} />)}
               {!list.length && <div className="muted small sc-pad">Nobody matches these filters.</div>}
               {list.length > shown.length && <button className="btn btn-ghost sc-more" onClick={() => setMore(true)}>Show all {list.length}</button>}
             </div>

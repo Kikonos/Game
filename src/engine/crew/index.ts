@@ -66,6 +66,11 @@ export {
   applyConvertOption, CONVERT, convertAdvice, convertCandidates, convertOptions, convertTargets, convertWhyNot,
   type ConvertAdvice, type ConvertClass, type ConvertOption, type ConvertSwap, type ConvertTarget,
 } from './convertAdvice';
+// v0.28.4 Move crew to another type in one step, crew bids (crew/convertMany.ts).
+export {
+  bidChance, bidsFor, bookMove, centreUse, crewBids, defaultMove, MOVE, MOVE_ROLES, moveCandidates, moveCourseDays, moveFamilies, moveProposal, moveSources,
+  type MoveCandidate, type MoveCoverage, type MoveProposal, type MoveRequest,
+} from './convertMany';
 export {
   MORALE_LABEL, moraleOf, moraleShock, moraleSummary, moraleTarget, onContractDoneMorale, policyPreview, resignChance, resignNow, sickMult,
   type MoraleDriverView, type MoraleSummary, type MoraleView,
