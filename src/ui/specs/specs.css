@@ -44,7 +44,9 @@
 .rd-rim { fill: none; stroke: var(--border-strong); stroke-width: 1.2; }
 .rd-city { fill: var(--text); stroke: var(--panel-solid); stroke-width: 1.2; }
 
-.sp-map-head .seg { flex-wrap: wrap; }
+.sp-map-head .seg { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+/* v0.28.3 the caption wraps under the tabs as a whole (seven A380 cabins squeezed it to one word a line on iPhone). */
+.sp-map-head > .tiny { white-space: nowrap; flex: 0 0 auto; }
 .sp-own-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; }
 .sp-map { display: grid; grid-template-columns: minmax(250px, 340px) 1fr; gap: 18px; align-items: start; }
 .sp-map-col { position: relative; min-width: 0; }
@@ -52,6 +54,8 @@
 .sp-map-svg { margin: 0 auto; padding: 8px 0; min-width: 100%; }
 .sp-zoom { position: absolute; z-index: 2; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 6px; }
 .sp-zoom .btn { background: var(--panel-solid); }
+/* v0.28.3 two decks: the buttons go to the bottom corner, clear of the upper deck's nose. */
+.sp-map-col.two .sp-zoom { top: auto; bottom: 8px; }
 .sp-map-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .sp-classes { display: flex; flex-direction: column; gap: 10px; }
 .sp-class { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel-2); border-left: 4px solid var(--sm-y); }

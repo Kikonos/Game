@@ -537,7 +537,7 @@ export function fleetLayout(g: GameState, typeId: string): CabinLayout | null {
   const n = new Map<CabinLayout, number>();
   for (const a of fleetOfType(g, typeId)) {
     const l = (a.cabin.layout as CabinLayout | undefined) ?? (a.cabin.j + a.cabin.w > 0 ? 'two-class' : 'all-economy');
-    const k: CabinLayout = l === 'three-class' ? 'two-class' : l;
+    const k: CabinLayout = l === 'three-class' || l === 'four-class' ? 'two-class' : l;
     n.set(k, (n.get(k) ?? 0) + 1);
   }
   let best: CabinLayout | null = null;

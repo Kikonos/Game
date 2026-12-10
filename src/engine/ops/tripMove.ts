@@ -7,6 +7,7 @@
 //
 // Not re-exported from ops/index: it settles the copy through sim.ts, which imports the ops module.
 
+import { layoutMeets } from '../../data/acmiTypes';
 import { returnStart } from './leaving';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { BAL } from '../core/balance';
@@ -202,7 +203,7 @@ function requirementGapsSplit(g: GameState, c: Contract, src: Aircraft, tgt: Air
   else if (pax > cab.total) out.push(`${pax} passengers are booked; ${tgt.reg} has ${cab.total} seats`);
   if (req.maxSeats && cab.total > req.maxSeats) soft.push(`The client wants at most ${req.maxSeats} seats; ${tgt.reg} has ${cab.total}`);
   const want = layoutsOf(fullLoadReq(req, c.archetype, t.body));
-  if (want && !want.includes(cab.layout)) soft.push(`The client asked for ${want.map(layoutName).join(' or ')} seats; ${tgt.reg} is ${layoutName(cab.layout)}`);
+  if (want && !layoutMeets(cab.layout, want)) soft.push(`The client asked for ${want.map(layoutName).join(' or ')} seats; ${tgt.reg} is ${layoutName(cab.layout)}`);
   else if (req.minPremium && cab.j + cab.w < req.minPremium) soft.push(`The client asked for ${req.minPremium}+ business seats; ${tgt.reg} has ${cab.j + cab.w || 'none'}`);
   if (req.families?.length && !req.families.includes(t.family)) soft.push(`The client only takes ${req.families.join(' or ')} aircraft; ${tgt.reg} is ${an(typeWord(tgt.typeId)).toLowerCase()} ${typeWord(tgt.typeId)}`);
   if (req.body && req.body !== t.body) soft.push(bodyText(req.body, tgt.reg, tgt.typeId));

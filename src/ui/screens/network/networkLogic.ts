@@ -438,7 +438,7 @@ export function rotationResult(rot: Rotation): number | null {
 /** The route contracts don't count among ACMI contracts (counts, filters, the Active list's main rows). */
 export const isRouteContract = (c: { archetype: string; sched?: unknown }): boolean => c.archetype === 'scheduled' || !!c.sched;
 
-export const LAYOUT_WORD: Record<string, string> = { 'all-economy': 'all economy', 'two-class': 'business and economy', 'three-class': 'three classes', vip: 'VIP' };
+export const LAYOUT_WORD: Record<string, string> = { 'all-economy': 'all economy', 'two-class': 'business and economy', 'three-class': 'three classes', 'four-class': 'four classes', vip: 'VIP' };
 
 /** '767-300ER · business and economy' for a series (its pinned aircraft's cabin when pinned). */
 export function seriesAircraft(g: GameState, s: Pick<RouteSeries, 'typeId' | 'layout' | 'tail'>): string {

@@ -116,7 +116,7 @@ function SeatMapSection({ d }: { d: SpecData }) {
       </div>
       {m.ok ? (
         <div className="sp-map">
-          <div className="sp-map-col">
+          <div className={`sp-map-col ${m.decks.length > 1 ? 'two' : ''}`}>
             <div className="sp-zoom">
               <button className="btn btn-icon btn-sm" onClick={() => setZoom((z) => Math.max(1, z / 1.5))} disabled={zoom <= 1} aria-label="Zoom out"><ZoomOut /></button>
               <button className="btn btn-icon btn-sm" onClick={() => setZoom((z) => Math.min(3.4, z * 1.5))} disabled={zoom >= 3.3} aria-label="Zoom in"><ZoomIn /></button>

@@ -70,6 +70,26 @@ describe('crew travelling', () => {
     expect(past.filter((b) => b.at === 'JFK')).toEqual([]);
   });
 
+  it('v0.28.3 bmxgxup2yfy5k: past days off read where they were, from the flown log (LIS before EK 17, not DXB all month)', () => {
+    const g = fixtureGame(53);
+    const [id] = addCrew(g, { CC: 1 });
+    const c = g.crew[id];
+    c.off = [];
+    const t0 = g.now;
+    g.now = t0 + 20 * DAY;
+    // Home all month; EK 17 to Dubai on day 18 (its flight already pruned, only the record kept), now at DXB.
+    const dep = t0 + 18 * DAY;
+    c.flown = [{ s: dep - 60, e: dep + 450, legs: [['EK 17', 'LIS', 'DXB', dep, dep + 450, 'deadhead']], pax: true }];
+    c.loc = 'DXB';
+    const past = crewCalendar(g, id, t0, t0 + 17 * DAY).filter((b) => b.kind === 'off' || b.kind === 'rest');
+    expect(past.length).toBeGreaterThan(0);
+    expect(past.filter((b) => b.at === 'DXB')).toEqual([]);
+    // After the flight, a day off is at DXB.
+    c.off = [];
+    const after = crewCalendar(g, id, dep + DAY, g.now - 60).filter((b) => b.kind === 'off' || b.kind === 'rest');
+    expect(after.every((b) => b.at === 'DXB')).toBe(true);
+  });
+
   it('round 4: after an uncalled home standby the pill reads Resting with the rest the gauge and calendar book, not Available', () => {
     const g = fixtureGame(11);
     const [id] = addCrew(g, { CC: 1 });

@@ -993,6 +993,12 @@ function planDay(g: GameState, D: number, crew: CrewMember[], facts: Map<string,
  * already in where they are (c.loc): a past duty to Sal followed by a ticket home no longer puts them at Sal.
  */
 const whereAt = (c: CrewMember, segs: Seg[], t: Minute, now = -Infinity) => locAt(c, now > -Infinity ? segs.filter((s) => s.end > now) : segs, t) || c.base;
+/**
+ * v0.28.3 (bmxgxup2yfy5k) where a standby at `t` is: where they are now when nothing moves them before it (a ticket
+ * home from Nairobi next month does not put this week at Nairobi), else where the plan has them.
+ */
+const placeAt = (c: CrewMember, segs: Seg[], t: Minute, now: Minute): string =>
+  segs.some((x) => x.kind !== 'sby' && x.kind !== 'log' && x.start < t && x.end > now) ? whereAt(c, segs, t, now) : c.loc || c.base;
 /** Debug round: where the day planner would put a window starting at `from` (where they are at 06:00 that base day). */
 const stationFor = (c: CrewMember, segs: Seg[], from: Minute, now?: Minute) => whereAt(c, segs, midnight(c.base, dayIndex(c.base, from)) + 6 * 60, now);
 
@@ -1279,6 +1285,18 @@ export function planStandby(g: GameState): void {
         clean = all.every((i) => i.level === 'legal');
       }
     }
+    // v0.28.3 (bmxgxup2yfy5k) a window starting within 36 h planned for another place (home standby while a
+    // deployment has them in Brussels): dropped, and the day below plans it again where they will be.
+    for (const w of [...(c.standby ?? [])]) {
+      if (w.calledAt !== undefined || w.from <= g.now || w.from > g.now + 36 * 60 || w.kind === 'reserve') continue;
+      const rest = segs.filter((x) => !(x.kind === 'sby' && x.start === w.from));
+      if ((w.at ?? c.base) === placeAt(c, rest, w.from, g.now)) continue;
+      c.standby = c.standby!.filter((x) => x !== w);
+      if (!c.standby.length) delete c.standby;
+      segs = rest;
+      changed = true;
+      clean = false;
+    }
     // Windows starting within 36 h: still legal with everything planned since?
     for (const w of clean ? [] : [...(c.standby ?? [])]) {
       if (w.calledAt !== undefined || w.from <= g.now || w.from > g.now + 36 * 60) continue;
@@ -1314,7 +1332,7 @@ export function planStandby(g: GameState): void {
         prevShift = null;
         continue;
       }
-      const at = whereAt(c, segs, m + 6 * 60, g.now);
+      const at = placeAt(c, segs, m + 6 * 60, g.now);
       const f = factsOf(X);
       const raw = rawWindow(c, X, at, f, prevShift);
       // Clip: after the rest from earlier work (06:00 after a day off), before the rest the next work needs.

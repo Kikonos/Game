@@ -101,7 +101,7 @@ describe('seat map', () => {
 
   it('v0.27.6 the Emirates A380: First and business upstairs with the bar, economy downstairs, the main-deck crew rest', () => {
     const p = cabinPresets('a388');
-    expect(p.map((x) => [x.label, x.j + x.w + x.y])).toEqual([['14F/76J/399Y', 489], ['14F/76J/401Y', 491], ['14F/76J/427Y', 517], ['14F/76J/429Y', 519], ['58J/557Y', 615]]);
+    expect(p.map((x) => [x.label, x.j + x.w + x.y])).toEqual([['14F/76J/399Y', 489], ['14F/76J/401Y', 491], ['14F/76J/427Y', 517], ['14F/76J/429Y', 519], ['58J/557Y', 615], ['14F/76J/56W/338Y', 484], ['700Y', 700]]);
     const m = seatMap('a388', p[0]);
     if (!m.ok) throw new Error('no map');
     const [main, upper] = m.decks;
@@ -176,8 +176,8 @@ describe('data completeness', () => {
     expect(Math.abs(lineNumber('a333', 2011, 'a').n - 1300)).toBeLessThan(120);
     expect(Math.abs(lineNumber('b763', 2002, 'a').n - 900)).toBeLessThan(40);
   });
-  it('every type with a seat map but the 777X (not in service)', () => {
-    expect(ACMI_TYPES_LIST.filter((t) => LOPA[t.id]?.noMap).map((t) => t.id).sort()).toEqual(['b778', 'b779']);
+  it('every type has a seat map, the 777X included (v0.28.3)', () => {
+    expect(ACMI_TYPES_LIST.filter((t) => LOPA[t.id]?.noMap).map((t) => t.id)).toEqual([]);
     expect(sum(ACMI_TYPES_LIST.map((t) => (LOPA[t.id] ? 1 : 0)))).toBe(ACMI_TYPES_LIST.length);
   });
 });

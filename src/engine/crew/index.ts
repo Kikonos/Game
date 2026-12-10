@@ -339,7 +339,10 @@ export function reserveStoodBy(g: GameState, c: CrewMember, p: Pairing, d: Duty)
     // v0.25 the free days before it end here: a recovery rest taken then goes on record first (dayPlan notes it at a
     // standby's start; this window is written after the fact). Bot seed 7: a captain held at Incheon read 361 h.
     noteRecovery(c, from, g);
-    c.standby = [...(c.standby ?? []), { from, to, kind: 'hotel' as const, at: reserveStation(g, p, d) }].sort((a, b) => a.from - b.from);
+    // v0.28.3 (bmxgxup2yfy5k) where they really stood by: a reserve never taken out to the station (still at Lisbon)
+    // is not on record at Nairobi.
+    const at = c.loc && c.loc !== reserveStation(g, p, d) ? c.loc : reserveStation(g, p, d);
+    c.standby = [...(c.standby ?? []), at === c.base ? { from, to } : { from, to, kind: 'hotel' as const, at }].sort((a, b) => a.from - b.from);
   }
   if (c.status === 'onDuty') c.status = c.restUntil > g.now ? 'resting' : 'available';
 }
@@ -436,7 +439,12 @@ function onFlightArrCrew(g: GameState, ev: SimEvent): void {
     } else if (last && last.sectors > 0 && last.start <= (f.atd ?? f.std) && last.end > (f.atd ?? f.std)) {
       // (A late landing only moves the rest after it: the log keeps the duty as released.)
       c.restUntil = Math.max(c.restUntil, c.restUntil + Math.max(0, (f.ata ?? f.sta) - last.end));
-    } else if (!mergedFor(dutyOf(id))) {
+      // v0.28.3 (bmxgxup2yfy5k) the ride still goes on their record of legs: without it the calendar had them at
+      // Frankfurt until a ticket from Lisbon days later, with no flight home in between.
+      noteFlown(g, c, (f.atd ?? f.std) - checkInOf(f), f.ata ?? f.sta, flownLegs(g, [f]), true);
+    } else if (mergedFor(dutyOf(id))) {
+      noteFlown(g, c, (f.atd ?? f.std) - checkInOf(f), f.ata ?? f.sta, flownLegs(g, [f]), true);
+    } else {
       const off = f.atd ?? f.std;
       const on = f.ata ?? f.sta;
       // Crew-planning round: checked in as the plan reads the ticket (a private jet 30 min at the FBO, not an airline's

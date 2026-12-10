@@ -1,6 +1,7 @@
 // v0.7.1 aircraft and delivery problems as ProblemCards (UPDATE-0.7.1.md §9.4): a delivery stuck at the seller for
 // want of pilots, an uncrewed ferry, a missed refit slot, a lease return coming up. Pure.
 
+import { layoutMeets } from '../../data/acmiTypes';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { BAL } from '../core/balance';
 import { typeOf } from '../core/perf';
@@ -82,7 +83,7 @@ export function refitMissedCard(g: GameState, maintId: string): ProblemCard | nu
   const m = g.maintenance[maintId];
   const ac = m ? g.fleet[m.aircraftId] : undefined;
   if (!m || !ac || m.kind !== 'refit' || m.status !== 'cancelled' || !m.booked || m.booked < g.now - 14 * DAY) return null;
-  const job = Object.values(g.contracts).find((c) => (c.status === 'signed' || c.status === 'active') && c.aircraftIds.includes(ac.id) && c.requirements.layouts?.length && !c.requirements.layouts.includes(ac.cabin.layout));
+  const job = Object.values(g.contracts).find((c) => (c.status === 'signed' || c.status === 'active') && c.aircraftIds.includes(ac.id) && c.requirements.layouts?.length && !layoutMeets(ac.cabin.layout, c.requirements.layouts));
   return {
     subject: { kind: 'refit', ref: { kind: 'maint', id: m.id } }, severity: job ? 'red' : 'amber',
     title: `${ac.reg}'s refit slot at ${city(m.at)} was missed`, what: `${ac.reg}'s refit slot at ${city(m.at)} was missed`,

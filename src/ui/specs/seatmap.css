@@ -39,3 +39,6 @@
 .sm-svg .sm-deck { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-anchor: middle; fill: var(--sm-mon-t); text-transform: uppercase; }
 .sm-svg .sm-rest-t { font-size: 7.5px; font-weight: 700; letter-spacing: 0.05em; text-anchor: middle; fill: var(--sm-rest); }
 .sm-svg .sm-rest-t.lower { fill: var(--sm-rest-low); }
+/* v0.28.3 the type's planform: intakes and the 747 hump. */
+.sm-svg .sm-intake { fill: var(--sm-hull-line); opacity: 0.55; }
+.sm-svg .sm-hump { fill: none; stroke: var(--sm-hull-line); stroke-width: 1.4; stroke-dasharray: 5 4; opacity: 0.8; }

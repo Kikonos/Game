@@ -115,15 +115,15 @@ function FamilyCard({ p, lock, trainLock, booked, held }: { p: FamilyPlan; lock?
       <div className="row gap-6 cp-notes tiny muted">
         <span><Term id="crewSet">One set</Term>: {p.types.map((x) => `${p.types.length > 1 ? `${x.short} ` : ''}${setWords(x.set)}`).join(' · ')}{p.augmented ? ' · plus a third pilot on long days' : ''}</span>
         {(p.alsoRated.length > 0 || p.backupFrom.length > 0) && (
-          <span className="cp-chip">{sharedChip(p)}
+          <span className="cp-pill">{sharedChip(p)}
             <Help title="Crew rated on two fleets">
               {p.alsoRated.map((b) => <p key={`a${b.family}`}>{b.spill ? `${backupWho(b)} hired for the ${b.label} also rated here. Counted here.` : `${backupWho(b)} also rated on the ${b.label}. Counted here.`}</p>)}
               {p.backupFrom.map((b) => <p key={`f${b.family}`}>{b.spill ? `${backupWho(b)} hired here also rated on the ${b.label}. Counted in the ${b.label}.` : `${backupWho(b)} from the ${b.label} also rated here. Counted in the ${b.label}.`}</p>)}
             </Help>
           </span>
         )}
-        {p.clientCabin > 0 && <span className="cp-chip"><Term id="dampLease">Mixed crew</Term> {p.clientCabin} client cabin</span>}
-        {p.dryLeased > 0 && <span className="cp-chip">{p.dryLeased} dry-leased out</span>}
+        {p.clientCabin > 0 && <span className="cp-pill"><Term id="dampLease">Mixed crew</Term> {p.clientCabin} client cabin</span>}
+        {p.dryLeased > 0 && <span className="cp-pill">{p.dryLeased} dry-leased out</span>}
       </div>
       {booked && <div className="tiny muted cp-backup">{booked}</div>}
       {/* v0.15 a scenario's hiring allowance. */}

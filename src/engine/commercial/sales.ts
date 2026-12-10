@@ -272,6 +272,8 @@ function stateWork(c: Client): Archetype[] {
 
 export function leadArchetypes(c: Client, focus: Archetype[] = []): Archetype[] {
   // An AOG cover is asked for the same day (a call, a market offer), never worked through a proposal: not a lead kind.
+  // v0.28.3 (bmxgxr4y1be9d) a polar operator wants Antarctic flights, never holiday flights.
+  if (roleOf(c) === 'polar') return ['antarctic'];
   const base: Archetype[] = c.kind === 'airline' ? ['seasonBase', 'capacityLease']
     : c.kind === 'tourOperator' ? ['adhoc', 'tourSeries']
     : c.kind === 'government' ? stateWork(c)

@@ -5,6 +5,7 @@
 import { ArrowRightLeft, CalendarClock, ChevronDown, CircleSlash, Handshake, Route as RouteIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { GameState, Minute } from '../../engine/core/types';
+import { QUICK_OVER } from '../../engine/network/conflicts';
 import type { RouteChoice } from '../../engine/network/types';
 import { money, moneyDelta } from '../format';
 import { net } from '../screens/network/netApi';
@@ -22,8 +23,11 @@ export interface ConflictRow {
 
 /** The rotations in the way and their quotes, best (cheapest that works: sub-charter, swap, move, cancel) first. */
 export function conflictRows(g: GameState, aircraftId: string, from: Minute, to: Minute): ConflictRow[] {
-  return net.conflicts(g, aircraftId, from, to).map((c) => {
-    const quotes = net.choices(g, c.rotId, { aircraftId, from, to });
+  const all = net.conflicts(g, aircraftId, from, to);
+  // Quick quotes past QUICK_OVER rotations, as signing does (bmxdkx545gxwm).
+  const quick = all.length > QUICK_OVER;
+  return all.map((c) => {
+    const quotes = net.choices(g, c.rotId, { aircraftId, from, to, quick });
     const ok = quotes.filter((q) => q.ok);
     const best = ok.length ? ok.reduce((a, b) => (b.net > a.net ? b : a)).choice : null;
     return { rotId: c.rotId, label: c.label, quotes, best };

@@ -16,6 +16,30 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.28.3',
+    name: 'New cabins',
+    features: [
+      'Every widebody now comes in four, three, two and one class cabins, with real seat counts for each type.',
+      'The 777-200 gets a two-class cabin.',
+      'Cabin maps are redrawn. Both sides match, aisles run clear past every galley and toilet, and the outline is the real shape of the type.',
+      'The 777-8 and 777-9 have seat maps too.',
+    ],
+    improvements: [
+      'A two-class job takes a three or four-class aircraft as it is. No refit needed.',
+      'Lessors that answer a request now always tell you, even with market alerts off.',
+      'A long list of trips in the way folds to three. Tap to show all.',
+      'Route conflicts open fast, even with a hundred trips to check.',
+    ],
+    fixes: [
+      'The crew calendar shows where each person really spent past days off.',
+      'A ride home after a duty is now logged, so the calendar knows where crew went.',
+      'Standby is planned where the crew member really is.',
+      'The Antarctic expeditions client only asks for polar flights.',
+      'On station cards on the Crew screen draw as cards again.',
+      'The cabin map no longer squeezes its title on a phone.',
+    ],
+  },
+  {
     version: 'v0.28.2',
     name: 'New dates, a real flap board',
     features: [

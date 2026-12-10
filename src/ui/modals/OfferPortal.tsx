@@ -12,7 +12,7 @@
 // timeline still scrolls with a swipe), a mouse drags at once; a tap or click picks it.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRightLeft, Handshake, Menu, TriangleAlert, X } from 'lucide-react';
+import { ArrowRightLeft, ChevronDown, Handshake, Menu, TriangleAlert, X } from 'lucide-react';
 import { DAY, fmtDay, fmtDayRange, fmtTime, joinDays } from '../../engine/core/time';
 import type { ContractOffer, GameState, Minute } from '../../engine/core/types';
 import type { FeasibilityReport } from '../../engine/contracts';
@@ -101,8 +101,11 @@ function TripActions({ g, offerId, flightId, others, onClose, back, alone }: { g
   );
 }
 
+const FOLD = 3;
+
 /** The open aircraft's work in the way of the new job: each trip (tap: what it can do), programmes without flights yet, checks. */
 function ClashList({ g, o, r, trips, picked, onPick, others, back }: { g: GameState; o: ContractOffer; r: FeasibilityReport; trips: ClashTrip[]; picked: string | null; onPick: (id: string | null) => void; others: string[]; back?: ModalSpec }) {
+  const [unfold, setUnfold] = useState(false);
   const progs = r.conflicts.programmes.map((id) => g.contracts[id]).filter((c) => !!c);
   const checks = r.conflicts.maintenance.map((id) => g.maintenance[id]).filter((m) => !!m);
   const groups = subleaseGroups(trips);
@@ -123,7 +126,8 @@ function ClashList({ g, o, r, trips, picked, onPick, others, back }: { g: GameSt
         )}
       </div>
       {all && !all.fits && <div className="small warn v12-clash-nofit">Moving or sub-leasing {trips.length === 1 ? 'this trip' : 'these trips'} won't make room for this job: {all.still}.</div>}
-      {trips.map((t) => (
+      {/* v0.28.3 (bmxdmzux32x98) a long list folds to its first trips (the picked one always shows). */}
+      {(unfold || trips.length <= FOLD + 1 ? trips : trips.filter((t, i) => i < FOLD || t === pickedTrip)).map((t) => (
         <div key={t.key} className="col">
           <button className={`v12-clash-row ${pickedTrip === t ? 'on' : ''}`} onClick={() => onPick(pickedTrip === t ? null : t.flightId)} aria-expanded={pickedTrip === t}>
             <span className="v12-clash-when num">{fmtDay(t.start)} <span className="dim">{fmtTime(t.start)}</span></span>
@@ -137,6 +141,11 @@ function ClashList({ g, o, r, trips, picked, onPick, others, back }: { g: GameSt
           {pickedTrip === t && <TripActions g={g} offerId={o.id} flightId={t.flightId} others={others} onClose={() => onPick(null)} back={back} alone={alone} />}
         </div>
       ))}
+      {trips.length > FOLD + 1 && (
+        <button className="btn btn-ghost btn-sm v12-clash-fold" onClick={() => setUnfold((u) => !u)} aria-expanded={unfold}>
+          <ChevronDown style={{ transform: unfold ? 'rotate(180deg)' : undefined }} /> {unfold ? 'Show fewer' : `Show all ${trips.length}`}
+        </button>
+      )}
       {progs.map((c) => (
         <div key={c.id} className="small muted v12-clash-prog">
           {c.dry

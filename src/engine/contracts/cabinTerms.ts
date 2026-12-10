@@ -3,7 +3,7 @@
 // or half, often put back after at the same share. rollCabin draws from a side stream of the engine PRNG at offer
 // generation (the main sequence untouched); the rest is pure.
 
-import type { CabinLayout } from '../../data/acmiTypes';
+import { layoutMeets, type CabinLayout } from '../../data/acmiTypes';
 import { cabinPresets } from '../../data/cabins';
 import { BAL } from '../core/balance';
 import { typeOf } from '../core/perf';
@@ -75,7 +75,7 @@ export function rollCabin(game: GameState, o: ContractOffer, ref: string, force?
   };
 }
 
-const LAYOUT_WORDS: Record<CabinLayout, string> = { 'all-economy': 'an all-economy cabin', 'two-class': 'a two-class cabin (business and economy)', 'three-class': 'a three-class cabin' };
+const LAYOUT_WORDS: Record<CabinLayout, string> = { 'all-economy': 'an all-economy cabin', 'two-class': 'a two-class cabin (business and economy)', 'three-class': 'a three-class cabin', 'four-class': 'a four-class cabin' };
 
 /** One plain line for the blurb and the offer card: 'They want a two-class cabin (12J/156Y on an A320) for the contract: …'. */
 export function cabinTermsText(t: CabinTerms, typeId?: string): string {
@@ -100,7 +100,7 @@ export function termsProduct(o: Pick<ContractOffer, 'product' | 'paint' | 'cabin
 /** Per aircraft: the reconfiguration (and change back) cost on its own type, and the client's share. Pure. */
 export function cabinQuote(t: CabinTerms, typeId: string, fromLayout: CabinLayout): { cost: number; back: number; reimbursed: number; days: number; label: string | null } {
   const target = cabinTarget(typeId, t.layout);
-  if (!target || fromLayout === t.layout) return { cost: 0, back: 0, reimbursed: 0, days: 0, label: target?.label ?? null };
+  if (!target || layoutMeets(fromLayout, [t.layout])) return { cost: 0, back: 0, reimbursed: 0, days: 0, label: target?.label ?? null };
   const q = quickTerms(typeId, t.layout) ?? { days: t.days, cost: t.cost };
   const b = t.revert ? quickTerms(typeId, fromLayout) : null;
   const back = b?.cost ?? 0;

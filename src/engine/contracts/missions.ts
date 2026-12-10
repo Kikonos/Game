@@ -459,7 +459,7 @@ const POLAR: Record<string, [string, string]> = {
 function antarctic(ctx: Ctx): Draft | null {
   const { g, o } = ctx;
   if (standingOf(g) < 1) return null;
-  const client = nearClient({ ...ctx, window: undefined }, clientsOf(g, ['tourOperator', 'government', 'agency'], (c) => !!POLAR[c.name]));
+  const client = nearClient({ ...ctx, window: undefined }, clientsOf(g, ['tourOperator', 'government', 'agency'], (c) => !!POLAR[c.name], true));
   if (!client) return null;
   const [base, ice] = POLAR[client.name];
   if (!exists(base) || !exists(ice)) return null;

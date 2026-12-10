@@ -79,6 +79,7 @@
 .cp-table.cp-tight .cp-shared { display: inline; margin-right: 6px; }
 .cp-table.cp-tight .cp-role-w { white-space: nowrap; }
 .cp-notes { flex-wrap: wrap; align-items: center; row-gap: 4px; }
-.cp-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+/* v0.28.3 own class: it once shared .cp-chip and turned the On station cards into circles (bmxgy504betbn). */
+.cp-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
 .cp-card:has(.cp-tight) .cp-actions .btn { min-height: 34px; }
 @media (max-width: 700px) { .cp-table.cp-tight .cp-role-w { display: none; } }

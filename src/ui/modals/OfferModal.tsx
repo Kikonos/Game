@@ -13,7 +13,7 @@ import { SummerChip } from '../components/SummerChip';
 import { EXTRA_CREW_NOTE } from '../notes';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { flag } from '../../data/countries';
-import { artFor } from '../../data/acmiTypes';
+import { artFor, layoutMeets } from '../../data/acmiTypes';
 import {
   acceptOffer, askingPrice, brokerCut, cabinQuote, cabinTarget, counterOffer, counterView, declineOffer, isTenderOffer, deportationCleanHit, feasibilityAll, leadDays, markOfferSeen, offerClientLine, offerCompetition,
   offerRestLine, paintQuote, paintTermsText, termsProduct, tourBizPct, tourCrew, tourSight, tourStops, type FeasibilityReport, typeMisfit,
@@ -198,7 +198,9 @@ function PaintTermsCard({ g, o, typeId, on, onToggle, fmtP }: { g: GameState; o:
 function CabinTermsCard({ g, o, aircraftId, on, onToggle, fmtP }: { g: GameState; o: ContractOffer; aircraftId: string | null; on: boolean; onToggle: (v: boolean) => void; fmtP: (v: number) => string }) {
   const t = o.cabin!;
   const ac = aircraftId ? g.fleet[aircraftId] : undefined;
-  const target = ac ? cabinTarget(ac.typeId, t.layout) : null;
+  // v0.28.3 any cabin with more than one class meets a two-class ask (its own layout then stands).
+  const has = !!ac && layoutMeets(ac.cabin.layout, [t.layout]);
+  const target = ac ? (has ? ac.cabin : cabinTarget(ac.typeId, t.layout)) : null;
   const q = ac ? cabinQuote(t, ac.typeId, ac.cabin.layout) : null;
   const ours = q ? q.cost + q.back - q.reimbursed : 0;
   const offPrice = askingPrice({ product: termsProduct(o, { cabin: false }) });
@@ -210,7 +212,7 @@ function CabinTermsCard({ g, o, aircraftId, on, onToggle, fmtP }: { g: GameState
         <span className={`badge ${t.required ? 'warn' : 'info'}`}>{t.required ? 'Required' : 'Optional'}</span>
       </div>
       <KV rows={[
-        ['Cabin', `${words}${target ? ` · ${target.label}` : ''}${ac ? (target && ac.cabin.label === target.label ? ` · ${ac.reg} already has it` : ` · ${ac.reg} is ${ac.cabin.label} now`) : ''}`],
+        ['Cabin', `${words}${target ? ` · ${target.label}` : ''}${ac ? (has || (target && ac.cabin.label === target.label) ? ` · ${ac.reg} already has it` : ` · ${ac.reg} is ${ac.cabin.label} now`) : ''}`],
         ['Work', q && q.days ? `Quick reconfiguration · ${q.days * 24} h in our hangar before the start${t.revert ? '; put back after' : ''}` : q ? 'Nothing to change' : `Quick reconfiguration · about ${t.days * 24} h`],
         ['Who pays', `${t.clientShare >= 1 ? 'They pay all of it' : 'They pay half'}${t.revert ? ' (also putting it back)' : ''}${q && q.cost ? ` · ${money(q.cost + q.back)}${ours > 0 ? `, our share ${money(ours)}` : ''}` : ''}`],
       ]} />
@@ -580,7 +582,7 @@ const blurbOf = (o: ContractOffer) => {
   let b = o.blurb;
   if (o.paint) b = b.replace(paintTermsText(o.paint), '');
   // Only the cabin sentence (cabinTermsText: one sentence, no inner full stop); later lines stay.
-  if (o.cabin) b = b.replace(/ They want (an all-economy|a two-class|a three-class|a VIP) cabin[^.]*\./, '');
+  if (o.cabin) b = b.replace(/ They want (an all-economy|a two-class|a three-class|a four-class|a VIP) cabin[^.]*\./, '');
   return b.trim();
 };
 

@@ -55,7 +55,8 @@ const OLD = ['b763', 'a332', 'a343', 'b752', 'b744', 'b753', 'a342', 'a345', 'a3
  * from the offer id's own hash (the offer's random stream is untouched, so nothing else shifts). Deterministic.
  */
 export const marketCabin = (t: AcmiType, id: string): Cabin => {
-  const p = t.cabinRoll ? t.cabins[(hash(`${id}:cabin`) >>> 0) % t.cabins.length] : t.cabins[0];
+  const roll = t.cabins.filter((c) => !c.noRoll);
+  const p = t.cabinRoll ? roll[(hash(`${id}:cabin`) >>> 0) % roll.length] : t.cabins[0];
   return presetCabin(p);
 };
 

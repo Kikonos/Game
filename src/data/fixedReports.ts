@@ -149,6 +149,13 @@ export const FIXED_REPORTS: Record<string, FixedReport> = {
   bmxdjkdinklj5: { version: 'v0.28.2', what: 'the Schedule has page arrows and a date to tap to jump to any day.' },
   bmxdjlzs6501o: { version: 'v0.28.2', what: 'the board is a full row of flaps, each letter turning to its new one.' },
   bmxdjmuxk700f: { version: 'v0.28.2', what: 'Ops panels keep their size and place, so nothing flickers.' },
+  bmxdkx545gxwm: { version: 'v0.28.3', what: 'route conflicts and capacity leases open fast, even with many trips in the way.' },
+  bmxdmzux32x98: { version: 'v0.28.3', what: 'a long list of trips in the way folds to three, with a tap to show all.' },
+  bmxfz1a04ef0v: { version: 'v0.28.3', what: 'you always hear when lessors answer a request, even with market alerts off.' },
+  bmxgxr4y1be9d: { version: 'v0.28.3', what: 'the Antarctic expeditions client only asks for polar flights.' },
+  bmxgxup2yfy5k: { version: 'v0.28.3', what: 'the crew calendar shows where each person really spent past days.' },
+  bmxgy3h571jua: { version: 'v0.28.3', what: 'a two-class job takes a three-class aircraft as it is, with no refit.' },
+  bmxgy504betbn: { version: 'v0.28.3', what: 'On station cards on the Crew screen draw as cards again.' },
 };
 
 /** 'v0.17.2' → [0, 17, 2]. Pure. */

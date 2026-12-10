@@ -448,7 +448,8 @@ function summary(g: GameState, rfp: Rfp): void {
   for (const a of rfp.answers) if (a.kind && a.kind !== 'proposal') by[a.kind] = (by[a.kind] ?? 0) + 1;
   for (const [k, c] of Object.entries(by)) parts.push(`${c} ${KIND_WORD[k] ?? k}`);
   pushMessage(g, {
-    tone: n ? 'good' : 'info', cat: 'company', topic: 'market', cue: n ? 'offerNew' : null,
+    // v0.28.3 (bmxfz1a04ef0v) every answer to our own request is announced, a 'no' included.
+    tone: n ? 'good' : 'info', cat: 'company', topic: 'market', cue: n ? 'offerNew' : 'message',
     title: `${t.short} request: ${n ? `${n} proposal${n > 1 ? 's' : ''}` : by.later ? 'later than asked' : 'no proposal'}`,
     body: `${parts.join(' · ')}.${n ? ' On Fleet › Market › Offers.' : by.later ? ' The later ones are on Fleet › Market › Offers.' : ' Try another age, a later start, or ask again in a month.'}`,
     ref: { kind: 'rfp', id: rfp.id },

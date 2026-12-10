@@ -1,7 +1,7 @@
 // Feasibility and aircraft selection (B1). DESIGN.md §5.1.5. Pure: no RNG, no ids, no writes.
 
 import { returnStart } from '../ops/leaving';
-import { ACMI_TYPES, ACMI_TYPES_LIST, type CabinLayout } from '../../data/acmiTypes';
+import { ACMI_TYPES, ACMI_TYPES_LIST, layoutMeets, type CabinLayout } from '../../data/acmiTypes';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { BAL } from '../core/balance';
 import { flightsOf, flightsRev } from '../core/entities';
@@ -103,7 +103,7 @@ const ETOPS_APPROVALS: [ApprovalId, number][] = [['etops240', 240], ['etops180',
 /** v0.7: approval names for the check lines. */
 const APPROVAL_NAME: Partial<Record<ApprovalId, string>> = Object.fromEntries(APPROVALS.map((x) => [x.id, x.name]));
 const nm = (v: number) => `${Math.round(v).toLocaleString('en-US')} nm`;
-const LAYOUT_NAME: Record<string, string> = { 'all-economy': 'all-economy', 'two-class': 'two-class', 'three-class': 'three-class', vip: 'VIP' };
+const LAYOUT_NAME: Record<string, string> = { 'all-economy': 'all-economy', 'two-class': 'two-class', 'three-class': 'three-class', 'four-class': 'four-class', vip: 'VIP' };
 
 /** v0.7: when a delivering aircraft is home (the delivery ferry's last arrival, else the handover). */
 function homeBy(g: GameState, ac: Aircraft): Minute {
@@ -361,8 +361,10 @@ export function feasibility(g: GameState, offerId: string, aircraftId: string, o
   const { cabin: cab0, refitEnd } = cabinAt(g, ac, o.start);
   // v0.7.4 a client cabin request (on): the work flies the client's layout after a quick reconfiguration.
   const cabinOn = !!o.cabin && (opts.cabin !== false || o.cabin.required);
-  const target = o.cabin ? cabinTarget(ac.typeId, o.cabin.layout) : null;
-  const changing = cabinOn && !!target && cab0.layout !== o.cabin!.layout;
+  // v0.28.3 a cabin with more than one class already meets a two-class (or more) ask: nothing to change.
+  const meets = !!o.cabin && layoutMeets(cab0.layout, [o.cabin.layout]);
+  const target = o.cabin ? (meets ? { ...cab0, layout: cab0.layout } : cabinTarget(ac.typeId, o.cabin.layout)) : null;
+  const changing = cabinOn && !!target && !meets;
   const cab = changing ? cabinOf(target!) : cab0;
   const after = changing ? ' after the client’s reconfiguration' : refitEnd !== null ? ` ${afterRefit(refitEnd)}` : '';
   const seats = cab.total;

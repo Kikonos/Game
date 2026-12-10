@@ -1155,7 +1155,8 @@ class GameStore {
 
   /** v0.7: whether the Inbox, badges and toasts show this message (market alerts can be turned off). */
   shows(m: Message): boolean {
-    return m.topic !== 'market' || this.settings.marketAlerts;
+    // v0.28.3 an answer to our own request to lessors always shows: the switch is for unasked market offers.
+    return m.topic !== 'market' || this.settings.marketAlerts || m.ref?.kind === 'rfp';
   }
 
   /** v0.7: player edits so far (actions and direct updates); useThrottledNow passes these through at once. */

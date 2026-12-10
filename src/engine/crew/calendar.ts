@@ -285,21 +285,29 @@ export function crewCalendar(g: GameState, crewId: string, from: Minute, to: Min
   const busy = [...work, ...status];
   const off: CalBlock[] = [];
   const horizon = g.now + BAL.rosterHorizonDays * DAY;
-  // Past days: where the first movement after the day left from (the timeline only knows where they are now).
-  let moves: { std: Minute; from: string }[] | null = null;
+  // Past days: where they last landed before the day (v0.28.3: their flown log, the roster and tickets), else where
+  // the first movement after it left from (the timeline only knows where they are now).
+  let moves: { std: Minute; from: string; sta: Minute; to: string }[] | null = null;
   const pastAt = (t: Minute): string => {
     if (!moves) {
       moves = [];
-      for (const d of rosterOf(g, crewId, from, g.now + DAY)) {
-        const f = dutyFlights(g, d).find((x) => x.status !== 'cancelled');
-        if (f) moves.push({ std: f.std, from: f.from });
+      for (const d of rosterOf(g, crewId, from - 3 * DAY, g.now + DAY)) {
+        for (const f of dutyFlights(g, d)) if (f.status !== 'cancelled') moves.push({ std: f.std, from: f.from, sta: f.sta, to: f.to });
       }
       // v0.18 like the duties, only travel up to tomorrow: a ticket home from a trip next week (JFK–LIS) does not put
       // last week's days off at JFK.
-      for (const f of travelOf(g, crewId)) if (f.status !== 'cancelled' && f.std <= g.now + DAY) moves.push({ std: f.std, from: f.from });
+      for (const f of travelOf(g, crewId)) if (f.status !== 'cancelled' && f.std <= g.now + DAY) moves.push({ std: f.std, from: f.from, sta: f.sta, to: f.to });
+      // v0.28.3 (bmxgxup2yfy5k) the log of what they flew: a ticket or a duty already gone from the roster still says
+      // where they were (LIS before EK 17 to DXB, not DXB the whole month).
+      for (const fd of c.flown ?? []) for (const l of fd.legs) if (!moves.some((m) => m.std === l[3])) moves.push({ std: l[3], from: l[1], sta: l[4], to: l[2] });
       moves.sort((a, b) => a.std - b.std);
     }
-    return moves.find((m) => m.std >= t)?.from ?? c.loc;
+    let last: (typeof moves)[number] | undefined;
+    for (const m of moves) if (m.sta <= t) last = m; else break;
+    // In the air at t (left, not landed): where it left from.
+    const air = moves.find((m) => m.std <= t && m.sta > t);
+    if (air) return air.from;
+    return last?.to ?? moves.find((m) => m.std >= t)?.from ?? c.loc;
   };
   // v0.9 (§R): from the first day the v0.9 rules plan, a day off is a planned one; a published day with nothing on it is
   // rest the limits asked for; before, an old save's free days read as days off as they did.

@@ -244,7 +244,7 @@ function SeriesControls({ g, r, s, o, set, isNew }: { g: GameState; r: Route; s:
   const fleetTypes = [...new Set([s.typeId, ...Object.values(g.fleet).filter((a) => a.status !== 'leasedOut').map((a) => a.typeId)])];
   const tails = Object.values(g.fleet).filter((a) => a.typeId === s.typeId && a.status !== 'leasedOut').sort((a, b) => (a.reg < b.reg ? -1 : 1));
   const busy = s.tail ? net.tailBusy(g, s.tail, r.id) : 0;
-  const layouts: CabinLayout[] = s.layout === 'three-class' ? ['two-class', 'all-economy', 'three-class'] : ['two-class', 'all-economy'];
+  const layouts: CabinLayout[] = s.layout === 'three-class' || s.layout === 'four-class' ? ['two-class', 'all-economy', s.layout] : ['two-class', 'all-economy'];
   const toggle = (i: number) => { const days = s.days ^ (1 << i); if (days & 127) set({ days }); };
   return (
     <>
@@ -284,7 +284,7 @@ function SeriesControls({ g, r, s, o, set, isNew }: { g: GameState; r: Route; s:
           </select>
         </Row>
         <Row label="Cabin" changed={s.layout !== o.layout}>
-          <Seg<CabinLayout> value={s.layout} onChange={(v) => set({ layout: v })} options={layouts.map((l) => ({ value: l, label: l === 'two-class' ? 'J + Y' : l === 'all-economy' ? 'Y only' : 'F + J + Y' }))} />
+          <Seg<CabinLayout> value={s.layout} onChange={(v) => set({ layout: v })} options={layouts.map((l) => ({ value: l, label: l === 'two-class' ? 'J + Y' : l === 'all-economy' ? 'Y only' : l === 'four-class' ? 'F + J + W + Y' : 'Three classes' }))} />
         </Row>
         {/* v0.27.1 the cabin comparison the Sales tab had (now and after, a flight / week / month, business passengers moved). */}
         {!isNew && (s.layout === 'all-economy') !== (o.layout === 'all-economy') && <CabinCompare g={g} r={r} to={s.layout === 'all-economy' ? 'all-economy' : 'two-class'} />}

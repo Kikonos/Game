@@ -37,6 +37,8 @@ export interface RotationChoiceQuote {
   /** Swap: the aircraft; move: the shift (minutes). */
   targetId?: string;
   delta?: number;
+  /** v0.28.3 swap, quick quote: every aircraft that passes the checks, the likeliest first (each is fully checked as it is tried). */
+  targets?: string[];
 }
 
 const live = (g: GameState, rot: Rotation) => rot.sectors.map((s) => (s.flightId ? g.flights[s.flightId] : undefined)).filter((f) => !!f && f.status === 'scheduled');
@@ -105,7 +107,11 @@ function downgradeCost(g: GameState, route: Route, rot: Rotation, targetId: stri
 }
 
 /** §H.2 the four quotes for a rotation (pure). `aircraftId`/`from`/`to`: the job that wants the aircraft. */
-export function rotationChoices(g: GameState, rotId: string, opts: { aircraftId?: string; from?: Minute; to?: Minute } = {}): RotationChoiceQuote[] {
+/**
+ * `quick` (v0.28.3, bmxdkx545gxwm): a swap from the trip-move checks alone, its money as the downgrade refunds (a full
+ * quote previews the move on a copy of the game: 127 rotations in the way of a 10-month lease took 5 s to open).
+ */
+export function rotationChoices(g: GameState, rotId: string, opts: { aircraftId?: string; from?: Minute; to?: Minute; quick?: boolean } = {}): RotationChoiceQuote[] {
   const at = findRotation(g, rotId);
   if (!at) return [];
   const { route, rot } = at;
@@ -117,14 +123,17 @@ export function rotationChoices(g: GameState, rotId: string, opts: { aircraftId?
   // Swap: another free aircraft, the trip-move money plus the product effect.
   let swap: RotationChoiceQuote = { choice: 'swap', ok: false, net: 0, why: 'No other aircraft is free for it.' };
   if (first) {
+    const fits: { id: string; net: number }[] = [];
     for (const id of candidates(g, route, rot).filter((x) => x !== (opts.aircraftId ?? rot.aircraftId))) {
-      const q = quoteTripMove(g, first.id, id);
+      const q = quoteTripMove(g, first.id, id, { quick: !!opts.quick });
       if (!q.ok) continue;
       const d = downgradeCost(g, route, rot, id);
-      const net = Math.round(q.net - d.cost);
+      const net = Math.round((opts.quick ? 0 : q.net) - d.cost);
+      fits.push({ id, net });
       const why = `${g.fleet[id].reg}${d.n ? `: ${d.n} business passenger${d.n === 1 ? '' : 's'} downgraded, refunds about ${usd(d.cost)}` : ': same cabin'}`;
       if (!swap.ok || net > swap.net) swap = { choice: 'swap', ok: true, net, why, targetId: id };
     }
+    if (swap.ok) swap.targets = fits.sort((a, b) => b.net - a.net).map((x) => x.id);
   }
   out.push(swap);
   // Sub-charter: the rival's price, and the flying costs we no longer pay. No penalty.
@@ -165,7 +174,7 @@ export function bestChoice(qs: RotationChoiceQuote[]): RotationChoiceQuote | nul
 }
 
 /** §H.2 applies one choice. False when it could not be applied. */
-export function resolveRotation(g: GameState, rotId: string, choice: RouteChoice, expect?: { aircraftId?: string; from?: Minute; to?: Minute; net?: number }): boolean {
+export function resolveRotation(g: GameState, rotId: string, choice: RouteChoice, expect?: { aircraftId?: string; from?: Minute; to?: Minute; net?: number; quick?: boolean }): boolean {
   const at = findRotation(g, rotId);
   if (!at) return false;
   const { route, rot } = at;
@@ -175,9 +184,10 @@ export function resolveRotation(g: GameState, rotId: string, choice: RouteChoice
   if (choice === 'swap') {
     const first = live(g, rot)[0];
     if (!first || !q.targetId) return false;
-    const r = moveTrip(g, first.id, q.targetId);
-    if (!r.ok) return false;
-    rot.aircraftId = q.targetId;
+    // Each aircraft that passed the checks, fully checked as it is tried (moveTrip): the first that takes it.
+    const to = (q.targets ?? [q.targetId]).find((id) => moveTrip(g, first.id, id).ok);
+    if (!to) return false;
+    rot.aircraftId = to;
     rot.notice = g.now;
     g.network!.stats.swaps++;
   } else if (choice === 'sub') {
@@ -208,14 +218,22 @@ export function resolveRotation(g: GameState, rotId: string, choice: RouteChoice
   return true;
 }
 
+/** More rotations than this in the way of one job: quick quotes (no trip-move money). */
+export const QUICK_OVER = 8;
+
 /** Signing a job: frees the aircraft of our rotations in its window (the player's choices, else the cheapest). */
 export function clearForJob(g: GameState, aircraftId: string, from: Minute, to: Minute, choices: Record<string, RouteChoice> = {}): string | null {
-  for (const c of routeConflicts(g, aircraftId, from, to)) {
-    const qs = rotationChoices(g, c.rotId, { aircraftId, from, to });
+  const all = routeConflicts(g, aircraftId, from, to);
+  // v0.28.3 bmxdkx545gxwm: many rotations in the way (a long lease) use the quick checks, a full quote each would take seconds.
+  const quick = all.length > QUICK_OVER;
+  for (const c of all) {
+    const qs = rotationChoices(g, c.rotId, { aircraftId, from, to, quick });
     const want = choices[c.rotId];
     const pick = (want && qs.find((q) => q.choice === want && q.ok)) || bestChoice(qs);
     if (!pick) return `${c.label}: no way to free the aircraft from it`;
-    if (!resolveRotation(g, c.rotId, pick.choice, { aircraftId, from, to })) return `${c.label}: could not ${pick.choice === 'sub' ? 'sub-charter' : pick.choice} it`;
+    // v0.28.3 the choice, else the next best that works (a swap the full check refuses: sub-charter instead).
+    const order = [pick, ...qs.filter((q) => q.ok && q !== pick).sort((a, b) => b.net - a.net)];
+    if (!order.some((q) => resolveRotation(g, c.rotId, q.choice, { aircraftId, from, to, quick }))) return `${c.label}: could not ${pick.choice === 'sub' ? 'sub-charter' : pick.choice} it`;
   }
   return null;
 }

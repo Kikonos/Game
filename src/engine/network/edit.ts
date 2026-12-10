@@ -74,7 +74,7 @@ export function editDraft(g: GameState, routeId: string): RouteEdit | null {
 
 const DAY3 = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-const LAYOUT: Record<string, string> = { 'all-economy': 'all economy', 'two-class': 'business and economy', 'three-class': 'three classes' };
+const LAYOUT: Record<string, string> = { 'all-economy': 'all economy', 'two-class': 'business and economy', 'three-class': 'three classes', 'four-class': 'four classes' };
 const FARE: Record<FareLevel, string> = { low: 'low', market: 'market', high: 'high' };
 const typeName = (id: string) => typeOf(id)?.short ?? id;
 

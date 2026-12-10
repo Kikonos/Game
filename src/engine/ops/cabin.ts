@@ -3,7 +3,7 @@
 // work starts; at the end the cabin changes and future duties are re-rostered for the new complement.
 
 import { leavesBy, returnStart } from './leaving';
-import type { CabinLayout, CabinPreset } from '../../data/acmiTypes';
+import { layoutMeets, type CabinLayout, type CabinPreset } from '../../data/acmiTypes';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { cabinPresets, presetCabin } from '../../data/cabins';
 import { MRO_STATIONS } from '../../data/market';
@@ -51,7 +51,7 @@ export interface RefitSlot { start: Minute; end: Minute; ok: boolean; why: strin
 /** v0.7.2 the label refitSlots takes for fitting or removing crew rest seats; v0.7.3 also 'rest:<RestRefitId>'. */
 export const REST_SEATS = 'restSeats';
 
-const LAYOUT_NAME: Record<CabinLayout, string> = { 'all-economy': 'all-economy', 'two-class': 'two-class', 'three-class': 'three-class' };
+const LAYOUT_NAME: Record<CabinLayout, string> = { 'all-economy': 'all-economy', 'two-class': 'two-class', 'three-class': 'three-class', 'four-class': 'four-class' };
 export const layoutName = (l: CabinLayout) => LAYOUT_NAME[l];
 
 /** The type's cabin presets (all-economy, two-class, three-class where listed). Pure. */
@@ -432,7 +432,7 @@ export function fullLoadReq<R extends Pick<Requirements, 'layout' | 'layouts'>>(
 /** Does a cabin meet the work's layout and premium-seat rules? */
 export function cabinFits(c: Pick<Cabin, 'j' | 'w' | 'layout'>, req: Pick<Requirements, 'layout' | 'layouts' | 'minPremium'>): boolean {
   const ls = layoutsOf(req);
-  return (!ls || ls.includes(c.layout)) && (!req.minPremium || c.j + c.w >= req.minPremium);
+  return layoutMeets(c.layout, ls) && (!req.minPremium || c.j + c.w >= req.minPremium);
 }
 
 /** Why a cabin can't carry the work ("needs 174+ seats (refit gives 168)"), else null. Pure. */
@@ -442,7 +442,7 @@ export function cabinBreak(c: Cabin, req: Pick<Requirements, 'minSeats' | 'maxSe
   const ls = layoutsOf(req);
   // v0.12.1 'an all-economy cabin' (the article follows the first word).
   const names = ls?.map(layoutName).join(' or ') ?? '';
-  if (ls && !ls.includes(c.layout)) return `needs ${/^[aeiou]/i.test(names) ? 'an' : 'a'} ${names} cabin (refit gives ${c.label})`;
+  if (ls && !layoutMeets(c.layout, ls)) return `needs ${/^[aeiou]/i.test(names) ? 'an' : 'a'} ${names} cabin (refit gives ${c.label})`;
   if (req.minPremium && c.j + c.w < req.minPremium) return `needs ${req.minPremium}+ premium seats (refit gives ${c.j + c.w})`;
   return null;
 }

@@ -135,7 +135,7 @@ export const net = {
   setSeries: (g: GameState, routeId: string, s: RouteSeries): string | null => NET.setSeries(g, routeId, s),
   removeSeries: (g: GameState, routeId: string, seriesId: string, from?: Minute): string | null => call<string | null>('removeSeries', 'Not available yet.', g, routeId, seriesId, from),
   conflicts: (g: GameState, aircraftId: string, from: Minute, to: Minute) => NET.routeConflicts(g, aircraftId, from, to),
-  choices: (g: GameState, rotId: string, opts?: { aircraftId?: string; from?: Minute; to?: Minute }) => NET.rotationChoices(g, rotId, opts),
+  choices: (g: GameState, rotId: string, opts?: { aircraftId?: string; from?: Minute; to?: Minute; quick?: boolean }) => NET.rotationChoices(g, rotId, opts),
   resolve: (g: GameState, rotId: string, c: RouteChoice, expect?: { net?: number }) => NET.resolveRotation(g, rotId, c, expect),
   setFares: (g: GameState, routeId: string, level: FareLevel) => setRoute(g, routeId, 'setFareLevel', (r) => { r.fares.level = level; }, level),
   setOverbook: (g: GameState, routeId: string, on: boolean) => setRoute(g, routeId, 'setOverbook', (r) => { r.fares.overbook = on || undefined; }, on),

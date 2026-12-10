@@ -327,7 +327,7 @@ export const BAL = {
     /** v0.7.2: 0, a refit starts as soon as the aircraft is free (at home base). */
     leadDays: 0,
     nb: { 'all-economy': [2, 30_000], 'two-class': [2, 40_000] } as Record<string, [number, number]>,
-    wb: { 'all-economy': [2, 80_000], 'two-class': [2, 95_000], 'three-class': [3, 140_000] } as Record<string, [number, number]>,
+    wb: { 'all-economy': [2, 80_000], 'two-class': [2, 95_000], 'three-class': [3, 140_000], 'four-class': [3, 160_000] } as Record<string, [number, number]>,
     /**
      * v0.12.1 a full retrofit with new premium seats scales with the seats installed (v0.27.6 only the A380's First
      * suites; the VIP layout is gone). Per seat installed: a narrowbody recliner business seat $25–35K, a

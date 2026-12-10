@@ -190,7 +190,7 @@ export function RefitModal({ aircraftId, layout, offerId, rest, restOption, afte
                   );
                 })}
               </div>
-              <div className="small muted"><Term id="quickRefit" extra="VIP is a full retrofit with new premium seats.">Quick reconfiguration</Term> · about 48 h</div>
+              <div className="small muted"><Term id="quickRefit">Quick reconfiguration</Term> · about 48 h</div>
             </>
           ) : (
             <>

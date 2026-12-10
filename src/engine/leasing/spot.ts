@@ -154,7 +154,7 @@ export function dailySpot(g: GameState): void {
       const no = q.answers.length - yes.length;
       const fam = shortName(typeOf(q.typeId));
       pushMessage(g, {
-        tone: yes.length ? 'good' : 'info', cat: 'company', topic: 'market', ...(yes.length ? { cue: 'offerNew' as const } : {}),
+        tone: yes.length ? 'good' : 'info', cat: 'company', topic: 'market', cue: yes.length ? 'offerNew' : 'message',
         title: `Short-term ${fam}: ${yes.length ? `${yes.length} offer${yes.length > 1 ? 's' : ''}` : 'no offers'}`,
         body: `${yes.length ? `${yes.map((a) => a.lessorId).join(', ')} can sublease one for ${q.months} months. ` : ''}${no ? `${no} had none spare.` : ''}`.trim(),
         ...(yes.length && yes[0].offerIds?.[0] ? { ref: { kind: 'market' as const, id: yes[0].offerIds[0] } } : {}),

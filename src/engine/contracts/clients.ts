@@ -130,8 +130,9 @@ export function seedRivals(g: GameState): void {
   }
 }
 
-export function clientsOf(g: GameState, kinds: ClientKind[], pred: (c: Client) => boolean = () => true): Client[] {
-  return Object.values(g.clients).filter((c) => kinds.includes(c.kind) && pred(c));
+/** v0.28.3 (bmxgxr4y1be9d) polar operators fly only to the ice: they come up for Antarctic work alone (`polar`). */
+export function clientsOf(g: GameState, kinds: ClientKind[], pred: (c: Client) => boolean = () => true, polar = false): Client[] {
+  return Object.values(g.clients).filter((c) => kinds.includes(c.kind) && (ROLE_BY_NAME[c.name] === 'polar') === polar && pred(c));
 }
 
 /** The home country's ministry ('Foreign Affairs' or 'Defence'), falling back to any. */

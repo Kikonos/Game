@@ -71,6 +71,8 @@ export interface TypeLopa {
   yDense?: number[];
   w?: number[];
   j: number[];
+  /** v0.28.3 First suites abreast (default 1-2-1 on a widebody). */
+  f?: number[];
   /** Upper deck patterns (two-deck types). */
   upper?: { y: number[]; w?: number[]; j: number[] };
   /** Where bunks go when fitted (pilots, cabin crew). */
@@ -186,6 +188,23 @@ const B77W: DeckGeo = {
     M(40, ['WC', 'L'], ['WC', 'R']), D('A'), S(420), M(40, ['WC', 'L'], ['WC', 'C'], ['WC', 'R']), D('A'), S(660), M(40, ['WC', 'L'], ['G', 'C'], ['WC', 'R']), D('A'), M(50, ['G', 'LCR'])],
   wing: [['d', 2, 160], ['d', 3, 40]],
 };
+/**
+ * v0.28.3 the 777X: no cabin flies yet, so drawn from its siblings with Boeing's figures. The cabin is about 4 in
+ * wider (new sidewalls); the 777-9 is the 777-300ER stretched about 2.9 m (five door pairs), the 777-8 the
+ * 777-200LR stretched about 4.0 m (four door pairs). An estimate, marked as such.
+ */
+const B779: DeckGeo = {
+  id: 'main', width: 235, nose: 240, tail: 580,
+  segs: [M(40, ['G', 'LCR']), D('A'), M(34, ['WC', 'L'], ['G', 'C']), S(330), M(36, ['WC', 'L'], ['G', 'C'], ['WC', 'R']), D('A'), S(410),
+    M(40, ['WC', 'L'], ['WC', 'R']), D('A'), S(450), M(40, ['WC', 'L'], ['WC', 'C'], ['WC', 'R']), D('A'), S(700), M(40, ['WC', 'L'], ['G', 'C'], ['WC', 'R']), D('A'), M(50, ['G', 'LCR'])],
+  wing: [['d', 2, 180], ['d', 3, 50]],
+};
+const B778: DeckGeo = {
+  id: 'main', width: 235, nose: 240, tail: 540,
+  segs: [M(40, ['G', 'LCR']), D('A'), M(34, ['WC', 'L'], ['G', 'C']), S(300), M(36, ['WC', 'L'], ['G', 'C'], ['WC', 'R']), D('A'), S(540),
+    M(40, ['WC', 'L'], ['WC', 'C'], ['WC', 'R']), D('A'), S(700), M(40, ['WC', 'L'], ['G', 'C'], ['WC', 'R']), D('A'), M(50, ['G', 'LCR'])],
+  wing: [['d', 2, 170], ['d', 3, -20]],
+};
 const b787 = (a: number, b: number, c: number, tail: number): DeckGeo => ({
   id: 'main', width: 216, nose: 220, tail,
   segs: [M(40, ['G', 'LCR']), D('A'), M(30, ['WC', 'L']), S(a), M(40, ['WC', 'L'], ['G', 'C'], ['WC', 'R']), D('A'), S(b),
@@ -241,21 +260,21 @@ export const LOPA: Record<string, TypeLopa> = {
   b739: { decks: [B739], y: [3, 3], j: NARROW_J, src: 'Boeing 737 ACAPS (mid-cabin exits)' },
   b752: { decks: [B752], y: [3, 3], j: NARROW_J, src: 'Boeing 757 ACAPS; Aircraft Commerce 757 guide' },
   b753: { decks: [B753], y: [3, 3], j: NARROW_J, src: 'Boeing 757 ACAPS' },
-  b763: { decks: [B763], y: [2, 4, 2], j: [1, 2, 1], src: 'Euro Atlantic CS-TSU and CS-TST spec sheets', rest: { fc: { where: 'room', deck: 'main', door: 1, len: 50 } } },
+  b763: { decks: [B763], y: [2, 4, 2], w: [2, 3, 2], f: [1, 1, 1], j: [1, 2, 1], src: 'Euro Atlantic CS-TSU and CS-TST spec sheets', rest: { fc: { where: 'room', deck: 'main', door: 1, len: 50 } } },
   a332: { decks: [A332], y: [2, 4, 2], yDense: [3, 3, 3], w: [2, 4, 2], j: [2, 2, 2], rest: LDMCR, src: 'Euro Atlantic CS-TGD spec sheet; Airbus A330 AC' },
   a333: { decks: [A333], y: [2, 4, 2], yDense: [3, 3, 3], w: [2, 4, 2], j: [2, 2, 2], rest: LDMCR, src: 'Euro Atlantic CS-TGI spec sheet; Airbus A330 AC' },
-  a339: { decks: [A333], y: [2, 4, 2], yDense: [3, 3, 3], w: [2, 4, 2], j: [1, 2, 1], rest: LDMCR, src: 'Airbus A330neo AC; operator seat maps' },
+  a339: { decks: [A333], y: [2, 4, 2], yDense: [3, 3, 3], w: [2, 3, 2], j: [1, 2, 1], rest: LDMCR, src: 'Airbus A330neo AC; operator seat maps' },
   a342: { decks: [a34(A332)], y: [2, 4, 2], w: [2, 4, 2], j: [2, 2, 2], rest: LDMCR, src: 'Airbus A340 AC (door 3 Type I)' },
   a343: { decks: [a34(A333)], y: [2, 4, 2], w: [2, 4, 2], j: [2, 2, 2], rest: LDMCR, src: 'Airbus A340 AC (door 3 Type I)' },
   a345: { decks: [A345], y: [2, 4, 2], w: [2, 3, 2], j: [2, 2, 2], rest: LDMCR, src: 'Airbus A340 AC' },
   a346: { decks: [A346], y: [2, 4, 2], w: [2, 4, 2], j: [2, 2, 2], rest: LDMCR, src: 'Airbus A340 AC; FAA TCDS (4 Type A + 1 Type III pair)' },
   b772: { decks: [B772], y: [3, 3, 3], yDense: [3, 4, 3], w: [2, 4, 2], j: [1, 2, 1], rest: OVERHEAD(4), src: 'Euro Atlantic CS-TSW spec sheet; Boeing 777 ACAPS' },
   b77w: { decks: [B77W], y: [3, 4, 3], w: [2, 4, 2], j: [1, 2, 1], rest: OVERHEAD(5), src: 'Boeing 777 ACAPS; operator seat maps' },
-  b778: { decks: [], y: [3, 4, 3], j: [1, 2, 1], noMap: 'No 777-8 flies passengers yet: Boeing\'s figures only', src: 'Boeing 777X brochure' },
-  b779: { decks: [], y: [3, 4, 3], j: [1, 2, 1], noMap: 'No 777-9 flies passengers yet: Boeing\'s figures only', src: 'Boeing 777X brochure' },
+  b778: { decks: [B778], y: [3, 4, 3], w: [2, 4, 2], j: [1, 2, 1], rest: OVERHEAD(4), src: 'Boeing 777X brochure; drawn from the 777-200LR, an estimate' },
+  b779: { decks: [B779], y: [3, 4, 3], w: [2, 4, 2], j: [1, 2, 1], rest: OVERHEAD(5), src: 'Boeing 777X brochure; drawn from the 777-300ER, an estimate' },
   b788: { decks: [b787(270, 430, 400, 460)], y: [3, 3, 3], w: [2, 3, 2], j: [1, 2, 1], rest: OVERHEAD(4), src: 'Boeing 787 ACAPS; operator seat maps' },
   b789: { decks: [b787(320, 500, 470, 480)], y: [3, 3, 3], w: [2, 3, 2], j: [1, 2, 1], rest: OVERHEAD(4), src: 'Boeing 787 ACAPS; operator seat maps' },
-  b78x: { decks: [b787(360, 560, 520, 480)], y: [3, 3, 3], w: [2, 3, 2], j: [1, 2, 1], rest: OVERHEAD(4), src: 'Boeing 787 ACAPS; operator seat maps' },
+  b78x: { decks: [b787(400, 590, 540, 480)], y: [3, 3, 3], w: [2, 3, 2], j: [1, 2, 1], rest: OVERHEAD(4), src: 'Boeing 787 ACAPS; operator seat maps' },
   a359: { decks: [a350(360, 540, 500, 500)], y: [3, 3, 3], w: [2, 4, 2], j: [1, 2, 1], rest: OVERHEAD(4), src: 'Airbus A350 AC; operator seat maps' },
   a35u: { decks: [a350(360, 540, 500, 500)], y: [3, 3, 3], w: [2, 4, 2], j: [1, 2, 1], rest: OVERHEAD(4), src: 'Airbus A350 AC; Singapore Airlines A350-900ULR' },
   a35k: { decks: [a350(450, 620, 580, 520)], y: [3, 3, 3], w: [2, 4, 2], j: [1, 2, 1], rest: OVERHEAD(4), src: 'Airbus A350-1000 AC' },
