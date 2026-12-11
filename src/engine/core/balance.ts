@@ -956,4 +956,25 @@ export const BAL = {
     aogX: { low: 1, medium: 0.75, high: 0.45 },
     deferredX: { low: 1, medium: 0.7, high: 0.35 },
   },
+  /**
+   * Records round (crew/record.ts, crew/crewMonth.ts): the crew record's score, crew of the month and warnings.
+   * Score weights add to 100. On time: share of legs that left on time, 0 at `otFloor`, full at 100 %. Sickness: the
+   * Bradford factor (spells² × days over the window, as UK airlines use it), 0 at `bradfordMax`. Discretion: uses a
+   * year, 0 at `discYear`. Late changes taken: half marks with none, full at `lateYear` a year. Service: the mean leg
+   * score (crew/morale.ts legService scale) + 0.5. Checks: each failed check takes `checkFail` off. A thin record leans
+   * on `prior` legs at `priorOt` on time and service 0, so a new hire starts as an ordinary B.
+   */
+  records: {
+    weights: { onTime: 25, sick: 25, discretion: 10, late: 10, service: 20, checks: 10 },
+    otFloor: 0.6, bradfordMax: 400, discYear: 12, lateYear: 12, checkFail: 0.5,
+    prior: 10, priorOt: 0.85,
+    /** Grade cut-offs: A from 85, B from 70, C from 55, D below. */
+    grades: { A: 85, B: 70, C: 55 },
+    /** Crew of the month: the bonus (USD, salaries), morale for them and for colleagues of their fleet, days to pick,
+     *  the legs flown in the month to be nominated, months before someone can be nominated again. A $500 one-off is a
+     *  usual airline recognition award (a gift card or a bonus line on the payslip). */
+    award: { usd: 500, morale: 4, colleagues: 0.5, days: 7, minLegs: 6, againMonths: 6, nominees: 3 },
+    /** Warnings: morale for a talk, a written and a final warning; days a warning stays on file without a new one. */
+    warn: { morale: [-2, -4, -6] as [number, number, number], keepDays: 365 },
+  },
 } as const;

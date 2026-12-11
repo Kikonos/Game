@@ -27,6 +27,8 @@ import { pushMessage } from '../core/messages';
 import { post } from '../core/ledger';
 import { flownLegs, noteFlown, rebuildFlown } from './flown';
 import { dailyLeave, leaveLoad, leavePolicy } from './leave';
+import { closeRecordMonth, noteLegRecord, recordsOnLoad } from './record';
+import { crewOfMonth } from './crewMonth';
 import { aboard, checkInOf, crewCount, crewIx, dutyBlock, dutyFlights, dutySegs, extCutAt, loggedFor, onBlocks, passengers, reserveStation, standsBy, touchCrew, touchCrewState, typeIdOf } from './timeline';
 import { openDuties } from './check';
 import { reportMinutes } from '../core/perf';
@@ -412,6 +414,8 @@ function onFlightArrCrew(g: GameState, ev: SimEvent): void {
   const mergedFor = (q: Duty | undefined): boolean => !!q && ((f.sta <= q.report && q.report - f.sta < rest) || (f.std >= q.release && f.std - q.release < 600));
   if (f.kind !== 'deadhead') for (const id of f.crewIds) if (g.crew[id]) g.crew[id].loc = f.to;
   noteService(g, f);
+  // Records round: the leg on each operating crew member's record (on time, service).
+  noteLegRecord(g, f);
   const missed: string[] = [];
   let late: Set<string> | undefined;
   for (const id of pax) {
@@ -767,10 +771,13 @@ function rosterNewFlights(g: GameState): void {
 
 /** Month end: salaries (late when cash goes negative), the morale line, wet leases' service score. */
 function monthly(g: GameState): void {
+  // Records round: the month's discretion into the records before salaries reset it, then crew of the month.
+  closeRecordMonth(g);
   monthlySalaries(g);
   dayPlanMonth(g);
   monthlyMorale(g);
   for (const k of Object.values(g.contracts)) if (k.status === 'active' && k.product.kind === 'wet') settleService(g, k);
+  crewOfMonth(g);
 }
 
 // v0.6 resignations: work past the leave date goes back to the roster (a planned class seat is given up); on the
@@ -826,6 +833,7 @@ export const crewModule: SimModule = {
     g.stats.perCrewRedo = true;
     g.stats.resizeOnLoad = true;
     g.stats.awayOnLoad = true;
+    g.stats.recOnLoad = true;
     g.stats.missedOnLoad = true;
     // v0.26 a new game's pilots start with no Category C airport qualifications (nothing to give them on a reload).
     (g.stats.v026 ??= {}).catC = true;
@@ -875,6 +883,8 @@ export const crewModule: SimModule = {
     rebuildFlown(g);
     // v0.26 Category C airports: the pilots who already flew there (or are rostered there) hold the qualification.
     seedAirportQuals(g);
+    // Records round: sick calls still on file go into the records once; warnings past their year come off.
+    recordsOnLoad(g);
     // Crew bug round: long standby runs are no longer a morale driver.
     repairStandbyMorale(g);
     // Bug 1108b: no 'days off away' driver; 'Days off' only for a month below the legal minimum ('Day off moved' apart).

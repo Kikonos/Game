@@ -184,6 +184,8 @@ export type ModalSpec =
   | { kind: 'train'; crewId: string }
   /** v0.18 a person's own sheet: the monthly roster first, then their totals and essentials; `back` = the dialog it was opened from. */
   | { kind: 'person'; crewId: string; back?: ModalSpec }
+  /** Records round: crew of the month, pick one of the nominees (engine/crew/crewMonth.ts). */
+  | { kind: 'crewMonth' }
   | { kind: 'check'; aircraftId: string; checkKind?: 'A' | 'C'; replace?: string; /** v0.7.3 tick the crew rest add-on */ restFit?: 'fcrc' | 'overhead'; /** v0.7.3 back to the refit modal's crew rest section */ backToRefit?: boolean; /** v0.7.2.2 from an idle gap: the slot to offer first (A: start and airport; C: windows from `after` at this hub). */ suggest?: { start: number; at: string }; after?: number }
   /** B5: Schedule detail sheet for the blocks near a tap (flights, maintenance) or an idle gap. */
   | { kind: 'sheet'; refs: Ref[]; idle?: { aircraftId: string; from: number; to: number; at: string } }
