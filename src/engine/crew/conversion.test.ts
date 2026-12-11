@@ -98,6 +98,8 @@ describe('conversion classes', () => {
     expect(training(g) - t0).toBe(-BAL.conv.pilotCost.narrow);
     expect(startConversion(g, { crewIds: [b], family: 'A330/340', start: start(g) }).ok).toBe(true);
     expect(training(g) - t0).toBe(-BAL.conv.pilotCost.narrow - BAL.conv.pilotCost.wide);
+    // (Recurrent checks, also on the training line, are a year off here.)
+    for (const c of Object.values(g.crew)) c.chk = { opc: g.now + 400 * DAY, line: g.now + 400 * DAY, cc: g.now + 400 * DAY };
     run(g, g.now + 60 * DAY);
     expect(training(g) === 0 || g.finance.history.reduce((s, h) => s + (h.lines.training ?? 0), 0) + training(g) === -BAL.conv.pilotCost.narrow - BAL.conv.pilotCost.wide).toBe(true);
   });

@@ -98,11 +98,12 @@ export const BAL = {
    * months (the licence proficiency check folded in) and a line check every 12; ORO.CC.140: cabin crew recurrent
    * safety training every 12. A simulator session for a pair of pilots is about 4 h at $500–700 an hour plus the
    * examiner, about $2,000 a pilot ($2,500 widebody); a cabin crew recurrent day about $350. Booked `leadDays` ahead of
-   * expiry on a free day (else a standby day, at most `sbyCap` a base and day). About 4 % fail the OPC: retraining and
+   * expiry on a free day at home (else a standby day, at most `sbyCap` a base and day; from `awayDays` before expiry
+   * a free day away, flown home the day before). About 4 % fail the OPC: retraining and
    * a retake within `retakeDays`. A line check rides on a normal duty (a check captain in the jump seat): within the
    * last 90 days of validity each duty has `lineP` of carrying it, every duty in the last `lineSure` days.
    */
-  recurrent: { opc: { narrow: 2_000, wide: 2_500 }, cabin: 350, leadDays: 56, perDay: 6, sbyCap: 2, failP: 0.04, retakeDays: 14, lineP: 0.35, lineSure: 21 },
+  recurrent: { opc: { narrow: 2_000, wide: 2_500 }, cabin: 350, leadDays: 56, perDay: 6, sbyCap: 2, failP: 0.04, retakeDays: 14, lineP: 0.35, lineSure: 21, awayDays: 21 },
   /** Cross-crew / operator conversion onto a related family (pilots / cabin). */
   conversion: { pilotDays: 14, pilotCost: 12_000, cabinDays: 5, cabinCost: 1_000 },
   startMorale: [58, 76] as [number, number],

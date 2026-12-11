@@ -113,7 +113,7 @@ function dayLoad(g: GameState): Load {
  * work before it ended 4 h before midnight (a late landing never runs into it). `sby`: standby days count too (the
  * standby gives way). Pure.
  */
-export function checkDay(g: GameState, c: CrewMember, k0: number, k1: number, sby: boolean, load?: Load): Minute | null {
+export function checkDay(g: GameState, c: CrewMember, k0: number, k1: number, sby: boolean, load?: Load, away = false): Minute | null {
   const segs = segsOf(g, c).filter((s) => s.kind !== 'log');
   const work = segs.filter((s) => s.kind !== 'sby');
   for (let k = k0; k <= k1; k++) {
@@ -121,23 +121,25 @@ export function checkDay(g: GameState, c: CrewMember, k0: number, k1: number, sb
     const b = midnight(c.base, k + 1);
     if (a < g.now) continue;
     if (isOff(g, c.id, a + 12 * H)) continue;
+    // (Away: the day before is no day off either, and holds no work: they fly home on it.)
+    if (away && isOff(g, c.id, a - 12 * H)) continue;
     if ((c.blocks ?? []).some((x) => x.from < b && x.to > a)) continue;
     if (c.notice && c.notice.leaves <= b) return null;
     if (load && (load.get(loadKey(c, k)) ?? 0) >= (sby ? R().sbyCap : R().perDay)) continue;
     let clash = false;
     let before: (typeof work)[number] | undefined;
     for (const s of work) {
-      if (s.start < b && s.end > a - 4 * H) clash = true;
+      if (s.start < b && s.end > a - (away ? DAY : 4 * H)) clash = true;
       if (s.end <= a) before = s;
       if (s.start >= b) {
-        // The work after the day starts at home.
-        if (s.from && s.from !== c.base) clash = true;
+        // The work after the day starts at home (away: the roster tickets them back out).
+        if (!away && s.from && s.from !== c.base) clash = true;
         break;
       }
     }
     if (clash || (before && before.end + before.rest > a + 8 * H)) continue;
     if (!sby && segs.some((s) => s.kind === 'sby' && s.start < b && s.end > a)) continue;
-    if (locAt(c, work, a) !== c.base) continue;
+    if (!away && locAt(c, work, a) !== c.base) continue;
     return a;
   }
   return null;
@@ -275,7 +277,10 @@ export function dailyChecks(g: GameState): number {
     if (exp - g.now > R().leadDays * DAY) continue;
     const k0 = dayIndex(c.base, g.now) + 2;
     const k1 = dayIndex(c.base, exp - 1) - 1;
-    const day = checkDay(g, c, k0, k1, false, load) ?? checkDay(g, c, k0, k1, true, load);
+    // Three weeks from expiry with no day at home: a free day away (stationed far from base for weeks); crew control
+    // flies them home the day before, as for any course (roster.ts homeBeforeLeave).
+    const day = checkDay(g, c, k0, k1, false, load) ?? checkDay(g, c, k0, k1, true, load)
+      ?? (exp - g.now <= R().awayDays * DAY ? checkDay(g, c, k0, k1, true, load, true) : null);
     if (day === null) continue;
     book(g, c, day, false);
     const key = loadKey(c, dayIndex(c.base, day + 12 * H));
