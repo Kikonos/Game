@@ -4,7 +4,7 @@ import { loadBooked } from './booked';
 import { airframeVariant, variantsOf } from '../../data/variants';
 import type { SimModule } from '../core/module';
 import type { GameState } from '../core/types';
-import { loadRefits, onRefitEnd, onRestFitEnd } from './cabin';
+import { loadMergedCabins, loadRefits, onRefitEnd, onRestFitEnd } from './cabin';
 setRestFitHook(onRestFitEnd);
 import { dailyApprovals, loadApprovals, onApprovalDone, setGrantHook } from './company';
 import { dailyEvents, onDecisionExpire, paceDecisions } from './events';
@@ -221,6 +221,8 @@ export const opsModule: SimModule = {
     loadEtopsFerries(g);
     // v0.27.6 the VIP layout is gone: VIP cabins, refits and the work asking for them move to two-class.
     loadRefits(g);
+    // v0.29 the A380's three-class near copies merged into one; every A380 cabin with both crew rests (bmxiyxh94fe6d, bmxiyuo6848r6).
+    loadMergedCabins(g);
     // v0.12.1 legs a closure no longer holds are released, orphan out-and-backs dropped; one way out planned from now.
     for (const id of healStranded(g)) relinkPositioning(g, id);
     dropMootFerries(g);

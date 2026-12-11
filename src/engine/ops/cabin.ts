@@ -5,7 +5,7 @@
 import { leavesBy, returnStart } from './leaving';
 import { layoutMeets, type CabinLayout, type CabinPreset } from '../../data/acmiTypes';
 import { AIRPORT_BY_CODE } from '../../data/airports';
-import { cabinPresets, presetCabin } from '../../data/cabins';
+import { cabinPresets, currentCabin, MERGED_CABINS, presetCabin } from '../../data/cabins';
 import { MRO_STATIONS } from '../../data/market';
 import { BAL } from '../core/balance';
 import { flightsOf } from '../core/entities';
@@ -22,7 +22,7 @@ import { retimeFlight } from '../core/entities';
 import { route, routeMinutes, routeSpan, timeChain } from '../contracts/plan';
 import { rerosterFrom } from '../crew';
 import type { DeliveryLeg } from './delivery';
-import { scheduleCheck } from './maintenance';
+import { cancelCheck, scheduleCheck } from './maintenance';
 import { maintWord, usd } from './util';
 import { onClientCabinEnd } from './clientCabin';
 import { lockOf } from '../scenario/rules';
@@ -543,6 +543,39 @@ export function loadRefits(g: GameState): void {
     for (const s of r.series) if (s.layout === VIP) s.layout = 'two-class';
     if (r.plan?.layout === VIP) r.plan.layout = 'two-class';
   }
+}
+
+/**
+ * v0.29 load (idempotent): cabins in today's terms (data/cabins currentCabin). bmxiyxh94fe6d: an A380 with one of the
+ * three-class near copies (489, 491, 519 seats) flies the one kept, 14F/76J/427Y, at no charge (one message each); a
+ * planned refit to the cabin it now has is called off. bmxiyuo6848r6: a stale crc 'none' (pilot bunks only) goes.
+ * Market offers and deals in progress follow.
+ */
+export function loadMergedCabins(g: GameState): void {
+  const moved = new Set<string>();
+  for (const ac of Object.values(g.fleet)) {
+    const c = currentCabin(ac.typeId, ac.cabin);
+    if (c === ac.cabin) continue;
+    const was = ac.cabin;
+    ac.cabin = c;
+    if (c.label === was.label) continue;
+    moved.add(ac.id);
+    pushMessage(g, {
+      tone: 'info', cat: 'tech', title: `${ac.reg} cabin now ${c.label}`,
+      body: `The ${typeOf(ac.typeId).short} has one three-class cabin now. ${ac.reg} (was ${was.label}, ${was.total} seats) flies ${c.label}, ${c.total} seats. No charge.`,
+      ref: { kind: 'aircraft', id: ac.id },
+    });
+  }
+  for (const m of Object.values(g.maintenance)) {
+    if (m.kind !== 'refit' || !m.refit) continue;
+    const ac = g.fleet[m.aircraftId];
+    if (!ac) continue;
+    const merged = moved.has(ac.id) || !!MERGED_CABINS[ac.typeId]?.[m.refit.cabin.label];
+    m.refit.cabin = currentCabin(ac.typeId, m.refit.cabin);
+    if (merged && m.status === 'planned' && m.refit.cabin.label === ac.cabin.label && !m.restFit && !m.clientCabin) cancelCheck(g, m.id);
+  }
+  for (const o of g.market?.aircraft ?? []) o.cabin = currentCabin(o.typeId, o.cabin);
+  for (const d of g.leasing?.deals ?? []) d.offer.cabin = currentCabin(d.offer.typeId, d.offer.cabin);
 }
 
 /** "after the refit 1 Jun". */

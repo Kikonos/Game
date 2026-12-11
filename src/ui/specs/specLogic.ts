@@ -349,9 +349,9 @@ export function cabinFigures(d: SpecData, cab: Cabin | CabinPreset): KeyFig[] {
     // v0.22 the class is named once; v0.23 under the words ('Economy seats' / 'class 3'), so the tile stays short.
     out.push(restFig('fc', 'Pilots rest', d.rest.fc));
     out.push(restFig('cc', 'Cabin crew rest', d.rest.cc));
-  } else if (cab.crc) {
-    // v0.27.6 the A380: the cabin decides the cabin crew's rest (pilots always have their room by the cockpit).
-    out.push({ k: 'fc', label: 'Crew bunks', value: cab.crc === 'md' ? 'Pilots and cabin crew' : 'Pilots only', sub: cab.crc === 'md' ? 'cabin crew on the main deck' : 'cabin crew in business seats' });
+  } else if (cab.crc === 'md') {
+    // v0.27.6 the A380 four-class cabin: the cabin crew's bunks on the main deck (v0.29: never pilots only).
+    out.push({ k: 'fc', label: 'Crew bunks', value: 'Pilots and cabin crew', sub: 'cabin crew on the main deck' });
   } else if (t.body === 'wide') {
     out.push({ k: 'fc', label: 'Crew bunks', value: t.rest.bunkShare >= 0.95 ? 'On every airframe' : t.rest.bunkShare > 0 ? `On ${Math.round(t.rest.bunkShare * 100)} % of airframes` : 'None', sub: 'class 1 rest' });
   }

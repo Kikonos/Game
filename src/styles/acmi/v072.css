@@ -57,6 +57,8 @@
 .rf-slot-v { font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .rf-why { padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(var(--warn-rgb), 0.35); background: rgba(var(--warn-rgb), 0.07); }
 .rf-why b { color: var(--warn); }
+.rf-best { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(var(--good-rgb), 0.35); background: rgba(var(--good-rgb), 0.07); }
+.rf-best svg { width: 18px; height: 18px; color: var(--good); flex-shrink: 0; }
 .rf-more { align-self: flex-start; }
 .rf-rest-what { display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
 .sc-role { white-space: nowrap; }
