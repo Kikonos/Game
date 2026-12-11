@@ -60,7 +60,7 @@ export function PayStepChart({ g, c }: { g: GameState; c: CrewMember }) {
         ))}
       </div>
       <div className="tiny muted">
-        {c.payKeep ? 'Above the scale: kept. ' : ''}
+        {c.payKeep ? 'Kept above the scale. ' : ''}
         {nextAt !== null ? `Next rise ${fmtDate(nextAt)}: ${usd(steps[ni].pay)}` : 'Top step'}
       </div>
     </div>
@@ -92,7 +92,7 @@ function ExitRow({ o, act, sub }: { o: ExitOption; act?: () => void; sub?: strin
 
 const ExitHead = () => (
   <div className="xp-ex-row xp-ex-th tiny upper dim" role="row">
-    <span>Way out</span><span>Cost</span><span>Notice</span><span>Team</span><span>Union</span><span />
+    <span>Way out</span><span>Cost</span><span title="Notice">Days</span><span>Team</span><span>Union</span><span />
   </div>
 );
 

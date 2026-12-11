@@ -79,3 +79,10 @@
   .xp-ex-btn { min-height: 28px; padding: 3px 8px; font-size: 12px; }
   .xp-u-grid { gap: 6px; }
 }
+
+/* Exits round polish: card padding on Crew › Pay, a tighter table on wide screens, header labels that fit on phones. */
+.xp-pay > .card { padding: 12px 14px; }
+.xp-pay .xp-wide .xp-ex { max-width: 920px; }
+@media (max-width: 699.98px), (max-height: 499.98px) {
+  .xp-ex .xp-ex-th { font-size: 9.5px; letter-spacing: 0; }
+}
