@@ -171,11 +171,12 @@ export function dutyBlock(g: GameState, d: Duty): number {
  * merged before the duty). v0.7.3: an augmented duty keeps its augmented limit (it does not vary with report time);
  * an extended or split duty its planned limit when this report is the duty's own.
  */
-export function fdpLimitAt(g: GameState, p: Pairing, d: Duty, dep: string, report: Minute): { max: number; ref: RefTime } {
+export function fdpLimitAt(g: GameState, p: Pairing, d: Duty, dep: string, report: Minute, pre?: { longest: number; rest: ReturnType<typeof restOf> }): { max: number; ref: RefTime } {
   const ref = referenceTime(p.base, dep, Math.min(p.start, report), report);
   let longest = 0;
-  for (const f of dutyFlights(g, d)) longest = Math.max(longest, f.block);
-  const rest = restOf(g, p.aircraftId);
+  if (pre) longest = pre.longest;
+  else for (const f of dutyFlights(g, d)) longest = Math.max(longest, f.block);
+  const rest = pre ? pre.rest : restOf(g, p.aircraftId);
   let max = maxFdp({ reportLocal: ref.reportLocal, sectors: d.sectors, acclimatised: ref.state !== 'X', augment: d.augment, restClass: rest.fc?.cls ?? null, cabinClass: rest.cc?.cls ?? null, longestBlock: longest });
   if ((d.ext || d.split) && report === d.report) max = Math.max(max, d.maxFdp);
   return { max, ref };
@@ -404,9 +405,17 @@ export function outTicket(g: GameState, p: Pairing, d: Duty, from: string, ready
   const rested = slotBefore(g, from, to, buffered >= first ? buffered : exact, first, blk) ?? slotBefore(g, from, to, exact, first - DAY, blk) ?? exact;
   const disc = d.discretion ?? 0;
   /** Merged FDP and its limit for a ticket leaving at std. */
+  // (Speed: the duty's longest leg and the aircraft's rest classes, read once for the hours tried below: nothing here
+  // changes them.)
+  let pre: { longest: number; rest: ReturnType<typeof restOf> } | undefined;
   const fdpOf = (std: Minute) => {
     const start = std - CHECKIN();
-    return { fdp: d.fdp + (d.report - start), max: fdpLimitAt(g, p, d, from, start).max + disc };
+    if (!pre) {
+      let longest = 0;
+      for (const f of dutyFlights(g, d)) longest = Math.max(longest, f.block);
+      pre = { longest, rest: restOf(g, p.aircraftId) };
+    }
+    return { fdp: d.fdp + (d.report - start), max: fdpLimitAt(g, p, d, from, start, pre).max + disc };
   };
   const fits = (std: Minute) => {
     const x = fdpOf(std);

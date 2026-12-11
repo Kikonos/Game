@@ -36,9 +36,15 @@ export const dayStart = (t: Minute): Minute => Math.floor(t / DAY) * DAY;
 export const nextDayStart = (t: Minute): Minute => dayStart(t) + DAY;
 export const minuteOfDay = (t: Minute) => ((Math.floor(t) % DAY) + DAY) % DAY;
 
+/** Speed: the UTC month last asked ([from, to) in minutes and its key), so most calls need no Date. */
+let mk = { from: 0, to: -1, k: 0 };
 export function monthKey(t: Minute): MonthKey {
+  if (t >= mk.from && t < mk.to) return mk.k;
   const d = toDate(t);
-  return d.getUTCFullYear() * 12 + d.getUTCMonth();
+  const k = d.getUTCFullYear() * 12 + d.getUTCMonth();
+  // (toDate floors t: the month holds every t in [from, to).)
+  mk = { from: monthStart(k), to: monthStart(k + 1), k };
+  return k;
 }
 
 export function monthStart(k: MonthKey): Minute {
@@ -53,8 +59,12 @@ export function daysInMonth(k: MonthKey): number {
   return (monthStart(k + 1) - monthStart(k)) / DAY;
 }
 
+let yr = { from: 0, to: -1, y: 0 };
 export function yearOf(t: Minute): number {
-  return toDate(t).getUTCFullYear();
+  if (t >= yr.from && t < yr.to) return yr.y;
+  const y = toDate(t).getUTCFullYear();
+  yr = { from: fromUTC(y, 1, 1), to: fromUTC(y + 1, 1, 1), y };
+  return y;
 }
 
 // ---------- local time ----------
