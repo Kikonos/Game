@@ -71,7 +71,8 @@ function Gantt({ g, p }: { g: GameState; p: MoveProposal }) {
   const peak = Math.max(1, ...load.map((l) => l.all));
   const shown = rows.filter((r) => r.mine || r.group === p.plan.classes[0]?.group).slice(0, 8);
   const hidden = rows.length - shown.length;
-  const every = weeks > 14 ? 3 : weeks > 6 ? 2 : 1;
+  // At most 4 dates across the track (it is narrow on an iPad).
+  const every = Math.max(1, Math.ceil(weeks / 4));
   return (
     <div className="mv-gantt" aria-label="Training centre">
       <div className="mv-g-head">

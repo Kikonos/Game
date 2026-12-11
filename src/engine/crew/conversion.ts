@@ -394,7 +394,7 @@ export function conversionPlan(g: GameState, r: ConversionRequest, opts?: { quic
   }
   let dutiesAffected = 0;
   if (!opts?.quick) for (const k of out) for (const id of k.crewIds) dutiesAffected += rosterOf(g, id, k.start, k.end).filter((d) => !d.done).length;
-  if (dutiesAffected) warnings.push({ level: 'warn', text: `${dutiesAffected} rostered dut${dutiesAffected === 1 ? 'y loses' : 'ies lose'} crew; the auto-roster will re-crew ${dutiesAffected === 1 ? 'it' : 'them'}` });
+  if (dutiesAffected) warnings.push({ level: 'warn', text: `${dutiesAffected} rostered dut${dutiesAffected === 1 ? 'y loses' : 'ies lose'} crew. The auto-roster finds new crew for ${dutiesAffected === 1 ? 'it' : 'them'}` });
   warnings.sort((a, b) => (a.level === b.level ? 0 : a.level === 'bad' ? -1 : 1));
   const ok = out.length > 0 && total <= g.company.cash && !tooFar && !aocWhy;
   return { ok, classes: out, cost: total, skipped, warnings, dutiesAffected, ratingsAfter, dropDefault, earliest };
