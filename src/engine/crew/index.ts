@@ -74,7 +74,7 @@ export {
   type MoveCandidate, type MoveCoverage, type MoveProposal, type MoveRequest,
 } from './convertMany';
 export {
-  MORALE_LABEL, moraleOf, moraleShock, moraleSummary, moraleTarget, onContractDoneMorale, policyPreview, resignChance, resignNow, sickMult,
+  companyMorale, MORALE_LABEL, moraleOf, moraleShock, moraleSummary, moraleTarget, onContractDoneMorale, policyPreview, resignChance, resignNow, sickMult,
   type MoraleDriverView, type MoraleSummary, type MoraleView,
 } from './morale';
 export { crewExtraQuote, setCrewExtra } from './extra';

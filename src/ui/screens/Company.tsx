@@ -10,6 +10,7 @@ import type { BuyBackMode, GameState, PmLevel, Policies } from '../../engine/cor
 import { artFor } from '../../data/acmiTypes';
 import { APPROVALS, applyApproval, approvalBlocker, GOALS, liveryOf, paintStatus, PM_LABEL, PM_LEVELS, pmLevel, pmProgress, pmQuote, setFleetLivery, setPmLevel, setPolicies, type ApprovalDef } from '../../engine/ops';
 import { moraleSummary, policyPreview } from '../../engine/crew';
+import { estPolicyCost } from '../modals/crewTuneLogic';
 import { AircraftArt } from '../components/AircraftArt';
 import { ScenarioPanel } from '../modals/ScenarioModals';
 import { TailBadge } from '../components/Logo';
@@ -153,16 +154,6 @@ function pmEffect(g: GameState): string {
   const since = g.company.pm?.since ?? g.now;
   const full = k < 1 ? ` · in full ${fmtDate(since + BAL.pm.rampDays * 24 * 60)}` : '';
   return level === 'low' ? `At High: ${parts.join(' · ')}` : `${parts.join(' · ')} vs Low${full}`;
-}
-
-/** Days a month crew spend away from base (hotel nights, per diems) in the start-of-game estimate. */
-const AWAY_DAYS = 14;
-
-/** Monthly per diems and hotels at policies p for the crew on the books (estimate before the first closed month). */
-function estPolicyCost(g: GameState, p: Policies): number {
-  let v = 0;
-  for (const c of Object.values(g.crew)) v += AWAY_DAYS * ((BAL.perDiem[c.role] ?? 54) * (p.perDiemPct / 100) + (BAL.hotelPerNight[p.hotelTier] ?? BAL.hotelPerNight[4]));
-  return v;
 }
 
 const hotelMorale = (p: Policies) => {
