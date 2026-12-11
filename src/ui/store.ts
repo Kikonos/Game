@@ -204,6 +204,10 @@ export type ModalSpec =
   /** Careers round: the seniority list and the Upgrade dialog (ui/modals/CareersModal.tsx). */
   | { kind: 'careers'; group?: 'pilot' | 'cabin'; family?: RatingFamily }
   | { kind: 'upgrade'; group?: 'pilot' | 'cabin'; family?: RatingFamily; picks?: string[] }
+  /** Cadet academy, crew bases and the crew tuning panel (Crew › People header). */
+  | { kind: 'cadets' }
+  | { kind: 'crewBases' }
+  | { kind: 'crewTune' }
   /** v0.23 the class planner (Crew › Planning › Plan classes) and Remove type rating for cabin crew (ui/modals/ClassPlanModal.tsx). */
   | { kind: 'classPlan'; family?: RatingFamily; group?: 'cabin' | 'pilot'; crewIds?: string[]; onBooked?: () => void }
   /** v0.27.2 Category C airport training for many captains at once. */

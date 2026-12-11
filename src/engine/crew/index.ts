@@ -14,6 +14,8 @@ import { dailyCrewCosts, monthlySalaries } from './costs';
 import { afterDiversion, alignDeployments, deletePairing, resizeDeployments, dutyLegality as dutyLevel, pairingSeats, planAircraft, refreshPairing, syncDuty } from './duties';
 export { aboveMinimum, afterDiversion, legalMinimum } from './duties';
 import { dailyPay, dailySickness, onCrewJoin, onTrainingDone } from './hr';
+import { dailyCadets } from './cadets';
+import { billCrewBases } from './crewBase';
 import { setRedundantHook } from './utilisation';
 import { dailyMorale, monthlyMorale, moraleShock, noteService, onDutyMorale, settleService, repairDaysOffMorale, repairStandbyMorale, setCareerHook, setResignHooks } from './morale';
 import { careerPull } from './career';
@@ -81,10 +83,14 @@ export {
   type MoveCandidate, type MoveCoverage, type MoveProposal, type MoveRequest,
 } from './convertMany';
 export {
-  MORALE_LABEL, moraleOf, moraleShock, moraleSummary, moraleTarget, onContractDoneMorale, policyPreview, resignChance, resignNow, sickMult,
+  companyMorale, MORALE_LABEL, moraleOf, moraleShock, moraleSummary, moraleTarget, onContractDoneMorale, policyPreview, resignChance, resignNow, sickMult,
   type MoraleDriverView, type MoraleSummary, type MoraleView,
 } from './morale';
 export { crewExtraQuote, setCrewExtra } from './extra';
+// Crew bases away from home (crew/crewBase.ts).
+export { allCrewBases, basedAt, baseMoveQuote, baseMoveRows, closeCrewBase, CREW_BASE, crewBaseCandidates, crewBases, moveBlock, moveToBase, openBaseBlock, openCost, openCrewBase, volunteers, type BaseCandidate, type MoveRow } from './crewBase';
+// Cadet academy (crew/cadets.ts).
+export { bondRepay, CADET, cadetBlock, cadetCost, cadetFamilies, cadetProgress, cadetQuote, cadetSalary, cadetStageNow, cadetsTraining, enrolCadets, type CadetQuote, type CadetRequest } from './cadets';
 export { crewExtraFor, extraCabinMax, offerExtra, paidMinOf, seatsFor, type CrewExtraSource, type EffectiveExtra, type Seat } from './extraSeats';
 export { CAL_LABEL, crewCalendar, crewStatusView, crewTravelNow, joinsAt, type CalBlock, type CalFlight, type CalKind, type CrewStatusView, type CrewTravelNow } from './calendar';
 // v0.7.1 Crew Control (UPDATE-0.7.1.md §15).
@@ -686,6 +692,8 @@ function dailyCrew(g: GameState) {
   dailyClassReminders(g);
   refreshStatuses(g);
   prune(g);
+  // Cadet academy: stages move on, cadets who finished join as first officers (crew/cadets.ts).
+  dailyCadets(g);
   dailyCrewCosts(g);
   // v0.12.1 B757/767 pay follows the fleet (widebody scale while a 767 is in it).
   dailyPay(g);
@@ -785,6 +793,8 @@ function monthly(g: GameState): void {
   // Records round: the month's discretion into the records before salaries reset it, then crew of the month.
   closeRecordMonth(g);
   monthlySalaries(g);
+  // Crew bases away from home: their month (crew/crewBase.ts).
+  billCrewBases(g);
   dayPlanMonth(g);
   monthlyMorale(g);
   for (const k of Object.values(g.contracts)) if (k.status === 'active' && k.product.kind === 'wet') settleService(g, k);

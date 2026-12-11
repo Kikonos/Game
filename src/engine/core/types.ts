@@ -264,6 +264,14 @@ export interface Company {
    * `at`: the factors in force when it changed (the ramp starts there; a record without it starts at `from`'s).
    */
   pm?: { level: PmLevel; from: PmLevel; since: Minute; billed?: number; at?: { delay: number; aog: number; deferred: number } };
+  /** Crew bases besides the home base (crew/crewBase.ts): crew live there and go home there. Absent: home base only. */
+  crewBases?: CrewBase[];
+}
+
+/** A permanent crew base away from home (crew/crewBase.ts). */
+export interface CrewBase {
+  code: string;
+  opened: Minute;
 }
 
 /** v0.24 preventive maintenance: the approved minimum, an enhanced programme, an intensive reliability programme. */
@@ -1141,7 +1149,9 @@ export type MoraleDriver = 'policy' | 'hotel' | 'tour' | 'offAway' | 'workload' 
   /** v0.23.1 a report time logged later than the crew reported (crew/logLater.ts). */
   | 'logLater'
   /** Records round: a warning given (crew/record.ts giveWarning). */
-  | 'warning';
+  | 'warning'
+  /** A move to another crew base (crew/crewBase.ts). */
+  | 'base';
 
 /** v0.9 standby kinds (UPDATE-0.9.md §R.3): home (SBY), hotel at a station away from base, airport (ASBY), reserve (RES). */
 export type StandbyKind = 'home' | 'hotel' | 'airport' | 'reserve';
@@ -1249,6 +1259,39 @@ export interface CrewMember {
   upgradeRetry?: Minute;
   /** Recurrent checks (crew/recurrent.ts): absent on older saves until the load gives them staggered dates. */
   chk?: CrewChecks;
+  /**
+   * Cadet academy (crew/cadets.ts): a sponsored cadet who joined as a first officer. `cost` the training we paid (the
+   * bond repays its unexpired share on a resignation), `joined`, and the end of the junior first officer pay step.
+   * Absent: hired rated or a starting crew member.
+   */
+  cadet?: { cost: number; joined: Minute; stepUntil: Minute };
+}
+
+/** Cadet academy (crew/cadets.ts) stages: selection, ATPL theory, flight school (CPL, IR, multi-engine, MCC), type rating. */
+export type CadetStage = 'selection' | 'theory' | 'flying' | 'type';
+
+/** A sponsored pilot cadet in training (not crew until they join: never in g.crew before that). */
+export interface Cadet {
+  /** The crew id they will join under (reserved at enrolment). */
+  id: string;
+  first: string;
+  last: string;
+  nationality: string;
+  languages: string[];
+  morale: number;
+  family: RatingFamily;
+  base: string;
+  /** Enrolled (the intake), and the end of each stage (the last one is the day they join). */
+  intake: Minute;
+  ends: Minute[];
+  /** Index of the stage under way (4: joined). */
+  stage: number;
+  /** Charged so far through the ledger ('training'). */
+  paid: number;
+  /** Left the course at the end of this stage. */
+  dropped?: { at: Minute; stage: number };
+  /** Joined as a first officer. */
+  joined?: Minute;
 }
 
 /** A recurrent check: pilots 'opc' (simulator, 6 months) and 'line' (12 months); cabin crew 'cc' (safety training, 12 months). */
@@ -2316,6 +2359,8 @@ export interface GameState {
   maintenance: Record<string, MaintenanceEvent>;
   hires: HireOrder[];
   training: TrainingItem[];
+  /** Cadet academy (crew/cadets.ts): sponsored cadets in training, and those who joined or left in the last 60 days. Absent: none. */
+  cadets?: Cadet[];
   /** v0.6: conversion classes. load: ??= {} */
   classes?: Record<string, TrainingClass>;
   /**

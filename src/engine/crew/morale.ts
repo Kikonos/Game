@@ -16,6 +16,8 @@ import { crewIx, touchCrew } from './timeline';
 import { payLeaver } from './costs';
 import { notOursCancel } from '../ops/latePolicy';
 import { bumpRec } from './recCount';
+import { post } from '../core/ledger';
+import { usd } from '../ops/util';
 
 export interface MoraleDriverView {
   key: MoraleDriver;
@@ -47,7 +49,7 @@ export interface MoraleSummary {
 export const MORALE_LABEL: Record<MoraleDriver, string> = {
   policy: 'Pay & tours', hotel: 'Hotels', tour: 'Long tour', offAway: 'Days off away', workload: 'Workload', lateChange: 'Late changes',
   discretion: 'Extended duties', mission: 'Missions', extraCrew: 'Extra crew', career: 'Career', pay: 'Pay', recognition: 'Recognition',
-  standby: 'Long standby runs', daysOff: 'Days off', leave: 'Leave', offMoved: 'Day off moved', logLater: 'Report times changed', warning: 'Warning',
+  standby: 'Long standby runs', daysOff: 'Days off', leave: 'Leave', offMoved: 'Day off moved', logLater: 'Report times changed', warning: 'Warning', base: 'Base move',
 };
 
 const M = () => BAL.morale;
@@ -348,7 +350,7 @@ export function resignRoll(g: GameState, c: CrewMember): boolean {
 export const LEAVE_WHY: Partial<Record<MoraleDriver, string>> = {
   policy: 'low per diem or long tours', pay: 'salaries paid late', hotel: 'poor hotels', tour: 'long weeks away from home',
   workload: 'too many hours', lateChange: 'late roster changes', offMoved: 'days off moved or taken', leave: 'leave requests declined',
-  discretion: 'duties extended past the plan', daysOff: 'too few days off', extraCrew: 'flying short-handed', career: 'waiting to move up',
+  discretion: 'duties extended past the plan', daysOff: 'too few days off', extraCrew: 'flying short-handed', career: 'waiting to move up', base: 'a base move they did not want',
 };
 
 /** Why a crew member resigned, in plain words ('salaries paid late and poor hotels'); '' when no driver stands out. Pure. */
@@ -358,6 +360,20 @@ export function leaveWhy(c: CrewMember): string {
 
 /** Reasons people leave whatever the roster (used when no morale driver stands out). */
 const OTHER_REASONS = ['an offer from a Gulf carrier', 'a job closer to family', 'a seniority offer at a legacy airline', 'leaving flying for a ground job', 'moving abroad with a partner'];
+
+/** Cadet academy (crew/cadets.ts): what a bonded former cadet who resigns now repays, the unexpired share of their training. Pure. */
+export function bondRepay(g: GameState, c: CrewMember): number {
+  if (!c.cadet || c.bondUntil === undefined || c.bondUntil <= g.now) return 0;
+  const share = (c.bondUntil - g.now) / Math.max(1, c.bondUntil - c.cadet.joined);
+  return Math.round((c.cadet.cost * Math.max(0, Math.min(1, share))) / 100) * 100;
+}
+
+/** A former cadet resigned inside the bond: the unexpired share comes back through the ledger. Returns the amount. */
+function collectBond(g: GameState, c: CrewMember): number {
+  const v = bondRepay(g, c);
+  if (v > 0) post(g, 'training', v);
+  return v;
+}
 
 /** Resigns now: notice period, work past the leave date released, one inbox message. True when it took effect. */
 export function resignNow(g: GameState, crewId: string): boolean {
@@ -369,9 +385,11 @@ export function resignNow(g: GameState, crewId: string): boolean {
   resignHook?.(g, c);
   const fam = c.ratings[0] ?? 'A320';
   const join = (BAL.hireDays as Record<string, number>)[c.role] ?? 45;
+  // Cadet academy: a former cadet inside the training bond repays its unexpired share (crew/cadets.ts).
+  const bond = collectBond(g, c);
   pushMessage(g, {
     tone: 'warn', cat: 'crew', title: `${crewName(c)} (${c.role}) resigned`,
-    body: `${noticeDays(c.role)} days' notice: last day ${fmtDate(leaves - 1)}. Why: ${why || OTHER_REASONS[hash(c.id) % OTHER_REASONS.length]} (morale ${Math.round(c.morale)}). Rated ${fam} ${ROLE_NAME[c.role]} take about ${join} days to join: hire now to keep ${BAL.crewSetsPerAircraft} sets.`,
+    body: `${noticeDays(c.role)} days' notice: last day ${fmtDate(leaves - 1)}. Why: ${why || OTHER_REASONS[hash(c.id) % OTHER_REASONS.length]} (morale ${Math.round(c.morale)}).${bond ? ` The training bond repays ${usd(bond)}.` : ''} Rated ${fam} ${ROLE_NAME[c.role]} take about ${join} days to join: hire now to keep ${BAL.crewSetsPerAircraft} sets.`,
     ref: { kind: 'crew', id: c.id },
   });
   touchCrew(g);

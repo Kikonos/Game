@@ -4,7 +4,7 @@
 import { GradeMark } from '../components/RecordCard';
 import { recordOf, WARN_LABEL } from '../../engine/crew/record';
 import { RankMark } from '../components/RankMark';
-import { ArrowRightLeft, CalendarRange, Check, Hand, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Medal, Palmtree, Search, UserMinus, UserPlus, Users, X, Mountain, MessageSquareWarning } from 'lucide-react';
+import { ArrowRightLeft, CalendarRange, Check, Hand, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Medal, Palmtree, Search, UserMinus, UserPlus, Users, X, Mountain, MessageSquareWarning, MapPin, School, SlidersHorizontal } from 'lucide-react';
 import { CrewPlanView, DeploymentStrip, PeakHeadsUp } from './CrewPlan';
 import { CrewNeedStrip } from './CrewNeed';
 import { LeaveView } from './CrewLeave';
@@ -14,7 +14,7 @@ import { flightsRev } from '../../engine/core/entities';
 import { DAY, HOUR, fmtDay } from '../../engine/core/time';
 import type { CrewMember, CrewStatus, GameState } from '../../engine/core/types';
 import {
-  classOf, conversionClasses, crewBids, crewRev, crewStatusView, crewTravelNow, type CrewTravelNow, crewWindows, familyLabel, leavePolicy, LIMITS, moraleSummary, type CrewWindows,
+  cadetsTraining, classOf, conversionClasses, crewBases, crewBids, crewRev, crewStatusView, crewTravelNow, type CrewTravelNow, crewWindows, familyLabel, leavePolicy, LIMITS, moraleSummary, type CrewWindows,
 } from '../../engine/crew';
 import { problemAt } from '../../engine/problems';
 import { Why } from '../components/Why';
@@ -225,6 +225,10 @@ export function CrewScreen() {
         {all.length > 0 && (
           <button className={`btn ${selecting ? 'btn-on' : ''}`} onClick={() => setSelecting(!selecting)} aria-pressed={selecting}><CheckSquare /> Select</button>
         )}
+        {/* Crew tuning panel, crew bases and the cadet academy (modals/CrewTuneModal, CrewBaseModal, CadetModal). */}
+        {view === 'people' && <button className="btn" onClick={() => store.openModal({ kind: 'crewTune' })} aria-label="Crew tuning"><SlidersHorizontal /> <span className="sc-sel-long">Tuning</span></button>}
+        {all.length > 0 && view === 'people' && <button className="btn" onClick={() => store.openModal({ kind: 'crewBases' })} aria-label="Crew bases"><MapPin /> <span className="sc-sel-long">Bases{crewBases(g).length ? ` ${crewBases(g).length + 1}` : ''}</span></button>}
+        <button className={`btn ${hireLock ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'cadets' })} aria-label="Cadets" {...lockedProps(hireLock)}><School /> <span className="sc-sel-long">Cadets{cadetsTraining(g).length ? ` ${cadetsTraining(g).length}` : ''}</span></button>
         <button className={`btn btn-primary ${hireLock ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'hire' })} {...lockedProps(hireLock)}>{hireLock ? <Lock className="lock-ico" /> : <UserPlus />} Hire{hiresLeft(g) ? ` (${hiresLeft(g)} left)` : ''}</button>
       </ScreenHead>
       {hireLock && view === 'people' && <LockNote why={hireLock} className="mb-8" />}
