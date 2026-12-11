@@ -7,6 +7,7 @@ import { BAL } from '../core/balance';
 import { nextId } from '../core/entities';
 import { monthKey, yearOf } from '../core/time';
 import { chance, int, next, pick, weightedPick } from '../core/rng';
+import { dueFromBase } from './payScale';
 import type { CrewMember, CrewStatus, GameState, Role } from '../core/types';
 
 /** v0.12.1 families with a widebody type, and those that also have a narrowbody one (the B757/767). */
@@ -39,11 +40,27 @@ export function payFor(g: GameState, role: Role, family: RatingFamily): number {
   return salaryFor(role, family, wideOfFamilyInFleet(g, family));
 }
 
-/** v0.12.1 a crew member's salary: the best-paid type they hold. Pure. */
-export function crewPay(g: GameState, c: Pick<CrewMember, 'role' | 'ratings'>): number {
+/**
+ * The scale (step-2 pay) of the best-paid type a crew member holds. `wide757` reads the B757/767 as widebody (true) or
+ * narrowbody (false) whatever the fleet holds (hr.ts: the pay on the other side of the 767 switch). Pure.
+ */
+export function scaleBase(g: GameState, c: Pick<CrewMember, 'role' | 'ratings'>, wide757?: boolean): number {
   let best = 0;
-  for (const f of c.ratings) best = Math.max(best, payFor(g, c.role, f));
+  for (const f of c.ratings) best = Math.max(best, f === 'B757/767' && wide757 !== undefined ? salaryFor(c.role, f, wide757) : payFor(g, c.role, f));
   return best || salaryFor(c.role, 'A320');
+}
+
+/**
+ * v0.12.1 a crew member's salary: the best-paid type they hold. Exits round: at the step their years served give
+ * (crew/payScale.ts), with the union's agreements, or the pay they kept above it. Without `hired`, the entry step. Pure.
+ */
+export function crewPay(g: GameState, c: Pick<CrewMember, 'role' | 'ratings'> & Partial<Pick<CrewMember, 'hired' | 'payKeep'>>, wide757?: boolean): number {
+  return dueFromBase(g, c, scaleBase(g, c, wide757));
+}
+
+/** Exits round: what a new hire of a rank on a type earns (the entry step, with the agreements). Pure. */
+export function entryPay(g: GameState, role: Role, family: RatingFamily): number {
+  return crewPay(g, { role, ratings: [family] });
 }
 
 /** Surname, feminine form where the language has one (same RNG draw as a plain pick). */
@@ -87,7 +104,8 @@ export function makeCrewMember(g: GameState, role: Role, family: RatingFamily, b
     awaySince: null,
     morale: int(g, m0, m1),
     fatigue: 0,
-    salary: payFor(g, role, family),
+    // Exits round: the entry step of the scale (crew/payScale.ts); a back-dated starting crew is set again by newGame.
+    salary: entryPay(g, role, family),
     hired: g.now,
     discretion: 0,
     totalHours,

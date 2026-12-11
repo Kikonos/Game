@@ -1141,7 +1141,9 @@ export type MoraleDriver = 'policy' | 'hotel' | 'tour' | 'offAway' | 'workload' 
   /** v0.23.1 a report time logged later than the crew reported (crew/logLater.ts). */
   | 'logLater'
   /** Records round: a warning given (crew/record.ts giveWarning). */
-  | 'warning';
+  | 'warning'
+  /** Exits round: union talks (crew/union.ts) and a colleague let go (crew/exits.ts). */
+  | 'union' | 'exit';
 
 /** v0.9 standby kinds (UPDATE-0.9.md §R.3): home (SBY), hotel at a station away from base, airport (ASBY), reserve (RES). */
 export type StandbyKind = 'home' | 'hotel' | 'airport' | 'reserve';
@@ -1185,11 +1187,23 @@ export interface CrewMember {
   /** Rotations round: why this crew member leaves a trip or tour early (sendHome writes it on the ticket home, then clears it). */
   homeWhy?: { why: string; at: Minute };
   /** B2: unavailable windows (sick, leave, training, joining); pruned once past. */
-  blocks?: { from: Minute; to: Minute; why: 'sick' | 'leave' | 'training' | 'joining'; /** v0.9 planned annual leave. */ annual?: true; /** v0.16.3 unpaid leave (furlough): no salary over the block. */ furlough?: true }[];
+  blocks?: { from: Minute; to: Minute; why: 'sick' | 'leave' | 'training' | 'joining'; /** v0.9 planned annual leave. */ annual?: true; /** v0.16.3 unpaid leave (furlough): no salary over the block. */ furlough?: true; /** Exits round: on strike (crew/union.ts). */ strike?: true }[];
   /** B2: calendar year that blockYear counts. */
   blockYearOf?: number;
   /** v0.6: resigned; keeps flying until `leaves` (then removed from g.crew). */
-  notice?: { given: Minute; leaves: Minute; /** v0.18.2 let go (redundancy), not resigned. */ redundant?: true };
+  notice?: {
+    given: Minute; leaves: Minute; /** v0.18.2 let go (redundancy), not resigned. */ redundant?: true;
+    /** Exits round (crew/exits.ts): how they leave when not a resignation; absent = resigned (or redundant, older saves). */
+    kind?: ExitKind;
+    /** Exits round: what was paid when notice was given (a settlement or a package), USD. */
+    paid?: number;
+  };
+  /**
+   * Exits round (crew/payScale.ts): pay kept above the scale. An older save's salary over its step stays (nobody's pay
+   * is cut) while the rank and the type's scale are the same (`role`, `base` the scale's step-2 pay); dropped once the
+   * step reaches it.
+   */
+  payKeep?: { pay: number; role: Role; base: number };
   /** v0.6: decayed 30-day morale contributions by driver (UI "why"). */
   moraleWhy?: Partial<Record<MoraleDriver, number>>;
   /** v0.6: company-paid pilot conversion bond (resignation × bondFactor until then). */
@@ -1245,6 +1259,34 @@ export interface CrewMember {
   warn?: { level: 1 | 2 | 3; at: Minute; why: string };
   /** Records round: when they were last picked as crew of the month (crew/crewMonth.ts). */
   cotm?: Minute;
+}
+
+/** Exits round: the four ways out the company can choose (crew/exits.ts). */
+export type ExitKind = 'probation' | 'dismissal' | 'redundancy' | 'package';
+
+/**
+ * Exits round: union talks and strikes (crew/union.ts). Absent on older saves (made on the first day it is read).
+ * `rise` is the factor the agreements put on every scale (1 = none); `paid` the factor salaries were last set at.
+ */
+export interface UnionState {
+  /** When the next talks open. */
+  next: Minute;
+  /** Agreements signed so far (the round number of the next talks is this + 1). */
+  round: number;
+  rise: number;
+  paid: number;
+  /** Extra days of annual leave a year the agreements gave. */
+  leaveDays: number;
+  /** Strike risk 0–100. */
+  risk: number;
+  /** Talks open: the decision's id and when it closes. */
+  open?: { at: Minute; decisionId: string };
+  /** A refusal: the ballot's date. */
+  ballot?: Minute;
+  /** A strike called: notice given, its start and end, crew who walk out. */
+  strike?: { called: Minute; from: Minute; to: Minute; crewIds: string[] };
+  /** Past rounds, newest last (kept 6). */
+  log?: { at: Minute; what: 'rise' | 'trade' | 'refuse' | 'strike' | 'settle' | 'ballotFail'; pct?: number }[];
 }
 
 /** Records round: one month of a crew member's record (crew/record.ts). Every count is optional (absent = 0). */
@@ -2002,6 +2044,10 @@ export interface Stats {
   missedOnLoad?: boolean;
   /** Records round: the sick calls still on file (40 days) were copied into the crew records once on load (crew/record.ts). */
   recOnLoad?: boolean;
+  /** Exits round: crew moved onto the pay scale's steps once on load (crew/payScale.ts), nobody's pay cut. */
+  payScaleOnLoad?: boolean;
+  /** Exits round: crew let go by each way out (crew/exits.ts). */
+  exits?: Partial<Record<'probation' | 'dismissal' | 'redundancy' | 'package', number>>;
   /** v0.22.1 the one-off refund for the crew-planning error (crew/planRefund.ts): the amount given back (0: nothing to refund); absent on an older save until it loads. */
   planRefund?: number;
   /** v0.23.2 the one-off repair and refund for ferries stuck away while their job's flights were cancelled (ops/ferryRepair.ts): the amount given back (0: nothing); absent on an older save until it loads. */
@@ -2328,6 +2374,8 @@ export interface GameState {
   filter?: OfferFilter;
   /** v0.16 ops: the Compliance Monitoring Manager (ops/compliance.ts). load: ??= nobody hired */
   compliance?: ComplianceState;
+  /** Exits round: union talks and strikes (crew/union.ts); absent on older saves until the first day reads it. */
+  union?: UnionState;
   /** v0.9 achievements earned: id → when. load: ??= {} then a silent backfill */
   achievements?: Record<string, Minute>;
   /**

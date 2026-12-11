@@ -20,7 +20,7 @@ import { crewExtraFor, rolesWithExtra } from './extraSeats';
 import { farBase, patternSets, reserveCarrier, reserveRoles, setsStaying } from './farBase';
 import { crewSupply, familyNeeds } from './sets';
 import { sickMult } from './morale';
-import { crewName, crewPay, makeCrewMember, payFor, salaryFor, wideOfFamilyInFleet } from './generate';
+import { crewName, crewPay, makeCrewMember, payFor, scaleBase, wideOfFamilyInFleet } from './generate';
 import { removeCrew, rosterOf, setReserveOkHook } from './roster';
 import { isOff } from './dayPlan';
 import { dropStandby } from './standby';
@@ -686,9 +686,7 @@ export function onTrainingDone(g: GameState, ev: SimEvent): void {
 
 /** v0.14 what a crew member would earn on the other side of the 767 switch (B757/767 pay flipped). Pure. */
 function payFlipped757(g: GameState, c: CrewMember, wide: boolean): number {
-  let best = 0;
-  for (const f of c.ratings) best = Math.max(best, f === 'B757/767' ? salaryFor(c.role, f, wide) : payFor(g, c.role, f));
-  return best || salaryFor(c.role, 'A320');
+  return crewPay(g, c, wide);
 }
 
 /**
@@ -704,24 +702,33 @@ export function dailyPay(g: GameState): number {
   const k = monthKey(g.now);
   const scaleDay = g.finance.current.month === k && g.now - monthStart(k) < 2 * DAY;
   const wide757 = wideOfFamilyInFleet(g, 'B757/767');
+  // Exits round: steps passed this month by rank, and an agreement's rise paid for the first time.
+  const steps: Record<Role, number> = { CPT: 0, FO: 0, PUR: 0, CC: 0 };
+  const u = g.union;
+  const risePaid = scaleDay && !!u && u.paid !== u.rise;
   for (const c of Object.values(g.crew)) {
+    // Pay kept above the scale goes once the step reaches it, or the rank or type's scale changed.
+    const keep = c.payKeep;
+    if (keep && (keep.role !== c.role || keep.base !== scaleBase(g, c) || crewPay(g, { ...c, payKeep: undefined }) >= keep.pay)) delete c.payKeep;
     const pay = crewPay(g, c);
     if (pay === c.salary) continue;
     const fleetMove = c.ratings.includes('B757/767') && c.salary === payFlipped757(g, c, !wide757);
     if (!fleetMove && !scaleDay) continue;
-    if (!fleetMove) scale++;
-    else if (pay > c.salary) up++;
+    if (!fleetMove) {
+      scale++;
+      if (pay > c.salary) steps[c.role]++;
+    } else if (pay > c.salary) up++;
     else down++;
     c.salary = pay;
   }
-  if (scale) {
-    const S = BAL.salary;
-    const $ = (n: number) => `$${n.toLocaleString('en-US')}`;
-    pushMessage(g, {
-      tone: 'info', cat: 'crew', title: 'New pay scales from this month',
-      body: `${scale} crew moved to the new pay scales. Cabin crew earn the same on every type (purser ${$(S.PUR[0])}, cabin crew ${$(S.CC[0])} a month); ` +
-        `widebody captains earn ${$(S.CPT[1])} and first officers ${$(S.FO[1])} (narrowbody ${$(S.CPT[0])} and ${$(S.FO[0])}).`,
-    });
+  if (risePaid && u) {
+    const pct = Math.round((u.rise / u.paid - 1) * 1000) / 10;
+    u.paid = u.rise;
+    pushMessage(g, { tone: 'info', cat: 'crew', title: `Pay rise of ${pct}% paid from this month`, body: `The company agreement's rise is on every pay scale now. ${scale} crew moved.` });
+  } else if (scale) {
+    const who = (Object.keys(steps) as Role[]).filter((r) => steps[r]).map((r) => `${steps[r]} ${ROLE_NAME[r]}${steps[r] > 1 && !ROLE_NAME[r].endsWith('crew') ? 's' : ''}`);
+    const n = Object.values(steps).reduce((a, b) => a + b, 0);
+    if (n) pushMessage(g, { tone: 'info', cat: 'crew', title: `${n} crew moved up a pay step`, body: `Years served this month: ${who.join(', ')}. Their pay follows the scale from today.` });
   }
   if (up || down) {
     const n = up + down;

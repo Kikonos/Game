@@ -103,6 +103,12 @@ export function crewMeasures(g: GameState): Measures {
       // The whole block at the payroll's rate (about: the month end counts the days of each month).
       b.total += c.salary * on * ((blk.to - Math.max(blk.from, c.payFrom ?? blk.from)) / MONTH);
     }
+    // Exits round: those leaving with a voluntary package, apart (what was paid is on their notice).
+    if (c.notice?.kind === 'package' && c.notice.leaves > g.now) {
+      const b = add('package', 'notice', 'Voluntary package');
+      b.people.push({ id: c.id, name: crewName(c), role: c.role, family, from: c.notice.given, to: c.notice.leaves, pay });
+      b.cost += c.notice.paid ?? 0;
+    }
     if (c.notice?.redundant && c.notice.leaves > g.now) {
       const b = add('notice', 'notice', 'Redundancy notice');
       b.people.push({ id: c.id, name: crewName(c), role: c.role, family, from: c.notice.given, to: c.notice.leaves, pay });
@@ -148,7 +154,7 @@ export function crewMeasures(g: GameState): Measures {
       starts: Math.min(...b.people.map((p) => p.from)),
       soonest: Math.min(...b.people.map((p) => p.to)),
       last: Math.max(...b.people.map((p) => p.to)),
-      morale: moraleOf(g, b.kind),
+      morale: b.label === 'Voluntary package' ? 'No morale cost: they chose to go' : moraleOf(g, b.kind),
     });
   }
   const now = list.filter((m) => m.kind === 'unpaid' || m.kind === 'furlough');

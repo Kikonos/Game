@@ -14,7 +14,7 @@ import { int } from './core/rng';
 import { DAY, START, fromUTC, monthKey, yearOf } from './core/time';
 import type { Aircraft, Cabin, GameState, Livery, Minute, Role } from './core/types';
 import { normaliseLivery } from './ops/paint';
-import { makeCrewMember } from './crew/generate';
+import { crewPay, makeCrewMember } from './crew/generate';
 import { GOALS } from './ops/goals';
 import { newStatement } from './ops/finance';
 import { initCore } from './sim';
@@ -174,10 +174,14 @@ export function createGame(opts: NewGameOptions): GameState {
     for (let i = 0; i < n; i++) {
       const c = makeCrewMember(g, role, t.family, o.base);
       c.hired = now - int(g, 60, 1_400) * 1440;
+      // Exits round: paid at the step their years served give (crew/payScale.ts).
+      c.salary = crewPay(g, c);
       g.crew[c.id] = c;
     }
   }
   initCore(g);
+  // Exits round: crews made on the pay scale's steps need no load migration.
+  g.stats.payScaleOnLoad = true;
   pushMessage(g, {
     tone: 'info',
     cat: 'company',
@@ -245,6 +249,7 @@ export function startCrew(g: GameState, base: string, sets: number, now: Minute)
       for (let i = 0; i < count; i++) {
         const c = makeCrewMember(g, r.role, p.family, base);
         c.hired = now - int(g, 60, 1_400) * 1440;
+        c.salary = crewPay(g, c);
         g.crew[c.id] = c;
         n++;
       }
@@ -277,6 +282,8 @@ function createSetupGame(o: NewGameOptions, s: Pick<StartSetup, 'fleet' | 'sets'
   }
   o.beforeInit?.(g);
   initCore(g);
+  // Exits round: crews made on the pay scale's steps need no load migration.
+  g.stats.payScaleOnLoad = true;
   if (o.quiet) return g;
   pushMessage(g, {
     tone: 'info',

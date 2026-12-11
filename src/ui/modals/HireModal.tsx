@@ -9,7 +9,7 @@ import { ACMI_TYPES_LIST, type RatingFamily } from '../../data/acmiTypes';
 import { typeOf } from '../../engine/core/perf';
 import { DAY, fmtDate, fmtDay } from '../../engine/core/time';
 import type { GameState, Role } from '../../engine/core/types';
-import { hireCrew, hireQuote, type HireRequest, payFor, staffing } from '../../engine/crew';
+import { entryPay, hireCrew, hireQuote, type HireRequest, staffing } from '../../engine/crew';
 import { crewTypeBlock } from '../../engine/leasing';
 import { Modal, Seg, Stepper } from '../components/ui';
 import { Help } from '../components/Help';
@@ -67,7 +67,8 @@ export function HireModal({ role: role0, family: fam0, base: base0, count: count
   const lines = staffing(g);
   const shown = pilot ? [family] : ticked;
   // v0.12.1 B757/767: widebody pay while a 767 is in the fleet.
-  const salary = payFor(g, role, req.family);
+  // Exits round: a new hire starts on the scale's entry step.
+  const salary = entryPay(g, role, req.family);
   const days = Math.max(1, Math.round((q.readyAt - g.now) / DAY));
   const tick = (f: RatingFamily) => {
     if (ticked.includes(f)) { if (ticked.length > 1) setTicked(ticked.filter((x) => x !== f)); }

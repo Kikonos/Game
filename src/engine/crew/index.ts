@@ -29,6 +29,8 @@ import { flownLegs, noteFlown, rebuildFlown } from './flown';
 import { dailyLeave, leaveLoad, leavePolicy } from './leave';
 import { closeRecordMonth, noteLegRecord, recordsOnLoad } from './record';
 import { crewOfMonth } from './crewMonth';
+import { setExitHook } from './exits';
+import { dailyUnion, monthlyUnion, payScaleOnLoad } from './union';
 import { aboard, checkInOf, crewCount, crewIx, dutyBlock, dutyFlights, dutySegs, extCutAt, loggedFor, onBlocks, passengers, reserveStation, standsBy, touchCrew, touchCrewState, typeIdOf } from './timeline';
 import { openDuties } from './check';
 import { reportMinutes } from '../core/perf';
@@ -37,7 +39,7 @@ export {
   AUG_FDP, CABIN_REST, cabinInflightRest, checkAssignment, crewWindows, daysOffInMonth, DISCRETION, FDP_BANDS, LIMITS, maxFdp, minRest, restAfter,
   acclimState, referenceTime, type Acclim, type CrewWindows, type FdpInput, type IssueCode, type LegalityIssue, type LegalityReport, type RestInput,
 } from './ftl';
-export { crewName, crewPay, makeCrewMember, payFor, salaryFor } from './generate';
+export { crewName, crewPay, entryPay, makeCrewMember, payFor, salaryFor, scaleBase } from './generate';
 export { crewPeakCard, familyWord, gapWords, hireLeadDays, monthPlan, PEAK, peakForecast, peakGroups, peakId, peakLine, warnDays, type PeakForecast, type PeakGap, type PeakMonth } from './forecast';
 export { airportQualPlan, bookAirportQuals, type AirportQualRow } from './hr';
 export { crewAvailability, hireBatch, hireCrew, hireFamilies, hireQuote, ratedMarket, staffing, staffingAssign, trainCrew, type Availability, type HireRequest, type RatedMarket, type RoleCapacity, type StaffingLine } from './hr';
@@ -683,6 +685,8 @@ function dailyCrew(g: GameState) {
   for (const c of Object.values(g.crew)) if (c.status !== 'onDuty') c.fatigue = Math.max(0, c.fatigue - 6);
   dailySickness(g);
   dailyMorale(g);
+  // Exits round: union talks, ballots and strikes (crew/union.ts).
+  dailyUnion(g);
   // v0.9 roster planning (UPDATE-0.9.md §R): annual leave and days off up to the horizon before the roster run.
   // v0.18.1 leave requests decided and made (crew/leave.ts), before the days off are planned.
   dailyLeave(g);
@@ -778,6 +782,8 @@ function monthly(g: GameState): void {
   monthlyMorale(g);
   for (const k of Object.values(g.contracts)) if (k.status === 'active' && k.product.kind === 'wet') settleService(g, k);
   crewOfMonth(g);
+  // Exits round: the strike risk eases (crew/union.ts).
+  monthlyUnion(g);
 }
 
 // v0.6 resignations: work past the leave date goes back to the roster (a planned class seat is given up); on the
@@ -789,6 +795,8 @@ const onNotice = (g: GameState, c: CrewMember) => {
 };
 // v0.18.2 redundancy (crew/utilisation.ts) the same way.
 setRedundantHook(onNotice);
+// Exits round: probation releases, dismissals and packages (crew/exits.ts) the same way.
+setExitHook(onNotice);
 setResignHooks(
   onNotice,
   (g, c) => {
@@ -885,6 +893,8 @@ export const crewModule: SimModule = {
     seedAirportQuals(g);
     // Records round: sick calls still on file go into the records once; warnings past their year come off.
     recordsOnLoad(g);
+    // Exits round: crew onto the pay scale's steps once (nobody's pay cut).
+    payScaleOnLoad(g);
     // Crew bug round: long standby runs are no longer a morale driver.
     repairStandbyMorale(g);
     // Bug 1108b: no 'days off away' driver; 'Days off' only for a month below the legal minimum ('Day off moved' apart).
@@ -984,5 +994,8 @@ export { clientCrewOf, clientCrewRows, mixedCrewFlavour, mixedCrewText } from '.
 // v0.7.4 crew planning by type family (crew sets) and the round-up hire.
 export { awayOnDryLease, completeSets, crewPlan, familyName, HOME_FLOOR, homeFloor, missingFor, roundTargets, roundUpQuote, roundUpRoles, SET_ROLES, SETS_DETACHED, SETS_WHY, setsForStation, setWords, type FamilyPlan, type RoundUpLine, type SetRole, type TypeSet } from './sets';
 
-export { crewUtilisation, hireHold, makeRedundant, planGauge, planHoldLine, offerUnpaidLeave, redundancyQuote, REDUNDANCY, roleWords, severanceMonths, unpaidQuote, UNPAID, UTIL_TYPICAL, type PlanGauge, type RedundancyQuote, type UnpaidQuote, type UtilGroup, type UtilPerson, type UtilSurplus, type Utilisation } from './utilisation';
+export { lifoOrder, crewUtilisation, hireHold, makeRedundant, planGauge, planHoldLine, offerUnpaidLeave, redundancyQuote, REDUNDANCY, roleWords, severanceMonths, unpaidQuote, UNPAID, UTIL_TYPICAL, type PlanGauge, type RedundancyQuote, type UnpaidQuote, type UtilGroup, type UtilPerson, type UtilSurplus, type Utilisation } from './utilisation';
+export { EXIT_LABEL, EXIT_ORDER, exitOptions, letGo, offerPackage, packageChance, packageQuote, costMeter, noticeMeter, teamMeter, unionMeter, type ExitOption, type PackageQuote, type PackageSize } from './exits';
+export { ensureUnion, settleUnion, unionOptions, unionPayroll, unionView, type UnionOption, type UnionView } from './union';
+export { nextStep, payScaleTable, scaleSteps, stepFactor, stepIndex, yearsServed, type PayScaleRow, type StepView } from './payScale';
 export { crewMeasures, MEASURE_ROLES, type Measure, type MeasureGroup, type MeasureKind, type MeasurePerson, type Measures } from './measures';

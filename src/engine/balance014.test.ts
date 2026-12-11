@@ -9,7 +9,7 @@ import { newGame } from './contracts/testkit';
 import { BAL } from './core/balance';
 import { DAY, fromUTC, monthKey, monthStart, yearOf } from './core/time';
 import type { Role } from './core/types';
-import { salaryFor } from './crew/generate';
+import { crewPay, salaryFor } from './crew/generate';
 import { dailyPay } from './crew/hr';
 import { createGame } from './newGame';
 import { hullMonth, insuranceOf } from './ops/finance';
@@ -48,9 +48,12 @@ describe('v0.14 crew pay', () => {
     // The first day of the next month, once its statement is open.
     g.now = monthStart(k + 1) + 60;
     g.finance.current.month = k + 1;
-    const said = () => g.messages.filter((m) => m.title === 'New pay scales from this month').length;
-    expect(dailyPay(g)).toBe(2);
-    expect([cc.salary, cpt.salary]).toEqual(pay);
+    // Exits round: the pay scale's steps (crew/payScale.ts): others may pass a step that month too.
+    const said = () => g.messages.filter((m) => / moved up a pay step$/.test(m.title)).length;
+    expect(dailyPay(g)).toBeGreaterThanOrEqual(2);
+    expect([cc.salary, cpt.salary]).toEqual([crewPay(g, cc), crewPay(g, cpt)]);
+    expect(cc.salary).toBeGreaterThanOrEqual(pay[0]);
+    expect(cpt.salary).toBeGreaterThanOrEqual(pay[1]);
     expect(said()).toBe(1);
     expect(dailyPay(g)).toBe(0);
     expect(said()).toBe(1);

@@ -41,6 +41,7 @@ import { DAY as DAY_MIN } from '../core/time';
 // v0.17 the aircraft market (engine/leasing; UPDATE-0.17.md §Q.1).
 import { dailyLeasing, loadLeasing } from '../leasing';
 import { resolveTypeCrew } from '../leasing/aoc';
+import { resolveUnion } from '../crew/union';
 import { dailyPm } from './pm';
 export { PM_LABEL, PM_LEVELS, pmFactors, pmLevel, pmProgress, pmQuote, setPmLevel, type PmQuote } from './pm';
 
@@ -50,6 +51,8 @@ registerResolvers(DISRUPT_RESOLVERS);
 registerResolvers({ approvalLate: resolveApprovalLate }, 'company');
 // v0.24 crew hired on a type not on our AOC (an older save): keep them or let them go.
 registerResolvers({ typeCrew: resolveTypeCrew }, 'crew');
+// Exits round: union talks and a strike called (crew/union.ts).
+registerResolvers({ unionTalks: resolveUnion, unionStrike: resolveUnion }, 'crew');
 // v0.14 a move home from a far outstation that lands after the work it was planned for: one card (ops/world.ts).
 setFarLateHook(farStrandedAsk);
 

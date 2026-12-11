@@ -51,7 +51,8 @@ export function leaveYearOf(g: GameState, c: CrewMember, y: number, store = fals
   const y0 = fromUTC(y, 1, 1);
   const y1 = fromUTC(y + 1, 1, 1);
   const from = Math.max(y0, c.hired, g.company.aocAt ?? g.started);
-  const r: LeaveYear = { ent: Math.round((leaveDaysFor(c.base) * Math.max(0, y1 - from)) / (y1 - y0)), booked: 0 };
+  // Exits round: days the union agreements added (crew/union.ts).
+  const r: LeaveYear = { ent: Math.round(((leaveDaysFor(c.base) + (g.union?.leaveDays ?? 0)) * Math.max(0, y1 - from)) / (y1 - y0)), booked: 0 };
   if (store) {
     const ys = (c.leaveYears ??= {});
     ys[y] = r;
