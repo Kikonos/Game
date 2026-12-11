@@ -9,7 +9,7 @@ import { advanceTo } from '../sim';
 import { deserialize, serialize } from '../save';
 import { everyTypeOnAoc, fixtureGame } from './fixtures';
 import { CADET, cadetBlock, cadetCost, cadetQuote, cadetsTraining, dailyCadets, enrolCadets } from './cadets';
-import { crewPay, payFor } from './generate';
+import { crewPay, entryPay, payFor } from './generate';
 import { resignChance, resignNow } from './morale';
 import { staffing } from './hr';
 
@@ -112,7 +112,8 @@ describe('cadet academy', () => {
         expect(c.loc).toBe(g.company.homeBase);
         expect(c.totalHours).toBeGreaterThanOrEqual(CADET.hours[0]);
         expect(c.totalHours).toBeLessThanOrEqual(CADET.hours[1]);
-        expect(c.salary).toBe(Math.round((payFor(g, 'FO', 'A320') * CADET.payStep) / 100) * 100);
+        // Exits round: the junior step is a share of the entry step of the pay scale (crew/payScale.ts).
+        expect(c.salary).toBe(Math.round((entryPay(g, 'FO', 'A320') * CADET.payStep) / 100) * 100);
         expect(c.salary).toBeLessThan(payFor(g, 'FO', 'A320'));
         expect(c.bondUntil! - g.now).toBeGreaterThan(5 * 365 * DAY - 2 * DAY);
         expect(c.cadet!.cost).toBe(cadetCost());
