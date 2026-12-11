@@ -66,6 +66,17 @@
 .cp-peak-ico { color: var(--warn); flex-shrink: 0; }
 .cp-peak-text { flex: 1; min-width: 0; }
 .cp-peak-line .btn { min-height: 36px; flex-shrink: 0; }
+/* bmxi1b1w24vte the People view: one short line per busy month (the card behind "?"), two lines then "+N more". */
+.cp-peak-s { gap: 6px; }
+.cp-peak-s .cp-peak-line { min-height: 40px; padding: 3px 6px 3px 12px; gap: 8px; border-color: var(--border); }
+.cp-peak-s .cp-peak-line.serious { border-color: rgba(var(--warn-rgb), 0.45); background: rgba(var(--warn-rgb), 0.05); }
+.cp-peak-s .cp-peak-line:not(.serious) .cp-peak-ico { color: var(--text-3); }
+.cp-peak-s .cp-peak-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-peak-s .cp-peak-line .btn { min-height: 34px; }
+.cp-peak-q { min-width: 34px; padding: 0 6px; color: var(--text-3); }
+.cp-peak-q svg { width: 17px; height: 17px; }
+.cp-peak-more { align-self: flex-start; color: var(--text-2); }
+@media (max-width: 699.98px), (max-height: 499.98px) { .cp-peak-s .cp-peak-by { display: none; } }
 
 /* v0.28.1 the compact type card (player: "make them compact again"): numbers in one row, a thin bar, tight rows. */
 .cp-card:has(.cp-tight) { gap: 6px; padding: 10px 14px; }

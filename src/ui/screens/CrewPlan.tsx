@@ -2,7 +2,8 @@
 // the joiners, a clean per-role table and one verdict line; Round up opens the hire flow pre-filled with exactly the
 // crew that complete the sets. The People view keeps a one-line summary per family that links here.
 
-import { CalendarClock, Check, GraduationCap, CirclePause, UserPlus, Mountain } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Check, ChevronDown, ChevronUp, GraduationCap, CirclePause, HelpCircle, UserPlus, Mountain } from 'lucide-react';
+import { useState } from 'react';
 import type { RatingFamily } from '../../data/acmiTypes';
 import type { GameState } from '../../engine/core/types';
 import { awayOnDryLease, conversionClasses, crewPeakCard, crewPlan, crewUtilisation, deploymentSets, planHoldLine, familyName, peakForecast, peakGroups, peakId, roundTargets, setWords, UTIL_TYPICAL, type FamilyPlan } from '../../engine/crew';
@@ -14,7 +15,7 @@ import { Term } from '../components/Term';
 import { Help } from '../components/Help';
 import { store } from '../store';
 import { baseDay, isPilotRole } from './screenLogic';
-import { perAircraftText, planSentence, setsWhyLines } from './crewPlanLogic';
+import { PEAK_LINES, peakShown, perAircraftText, planSentence, setsWhyLines } from './crewPlanLogic';
 import { lockOf } from '../../engine/scenario';
 import { LockNote } from '../components/Locked';
 import { useClassPlanWarmup } from '../modals/ClassPlanModal';
@@ -170,29 +171,39 @@ function backupWho(b: { cabin: number; pilots: number }): string {
 }
 
 /**
- * Peak-staffing round: the busy months ahead short of crew (crew/forecast.ts), shown only when there is a gap: a quiet
- * line with a prefilled Hire button, or the four-line card when the gap is serious (a whole set, any pilot, or too late
- * to hire in time). People view (under the sets strip) and Planning view (on top).
+ * Peak-staffing round: the busy months ahead short of crew (crew/forecast.ts), shown only when there is a gap.
+ * Planning view (on top, `full`): a quiet line with a prefilled Hire button, or the four-line card when the gap is
+ * serious (a whole set, any pilot, or too late to hire in time). People view (under the sets strip): bmxi1b1w24vte
+ * ("these yellow warnings are too big") one short line each, the card behind its "?", two lines and "+N more".
  */
-export function PeakHeadsUp({ g }: { g: GameState }) {
+export function PeakHeadsUp({ g, full }: { g: GameState; full?: boolean }) {
+  const [open, setOpen] = useState(false);
   const groups = peakGroups(peakForecast(g));
   if (!groups.length) return null;
+  const rows = groups.map((xs) => ({ xs, id: peakId(xs[0].month, xs[0].family), serious: xs.some((x) => x.serious) }));
+  const { shown, more } = peakShown(rows, !!full, open);
   return (
-    <div className="cp-peak" aria-label="Busy months ahead">
-      {groups.map((xs) => {
-        const id = peakId(xs[0].month, xs[0].family);
+    <div className={`cp-peak${full ? '' : ' cp-peak-s'}`} aria-label="Busy months ahead">
+      {shown.map(({ xs, id, serious }) => {
         const card = crewPeakCard(g, id);
         if (!card) return null;
-        if (xs.some((x) => x.serious)) return <ProblemCardView key={id} g={g} card={card} />;
+        if (full && serious) return <ProblemCardView key={id} g={g} card={card} />;
         const hire = card.actions[0];
+        const Ico = serious ? AlertTriangle : CalendarClock;
         return (
-          <div key={id} className="cp-peak-line">
-            <CalendarClock className="sc-ico-s cp-peak-ico" aria-hidden />
-            <span className="small cp-peak-text">{card.what}<span className="muted"> · hire by {fmtDay(Math.min(...xs.map((x) => x.hireBy)))}</span></span>
+          <div key={id} className={`cp-peak-line${serious ? ' serious' : ''}`}>
+            <Ico className="sc-ico-s cp-peak-ico" aria-hidden />
+            <span className="small cp-peak-text">{card.what}<span className="muted cp-peak-by"> · hire by {fmtDay(Math.min(...xs.map((x) => x.hireBy)))}</span></span>
+            {!full && <button className="btn btn-ghost btn-sm cp-peak-q" aria-label="Why?" title="Why?" onClick={() => store.openModal({ kind: 'problem', subject: card.subject })}><HelpCircle /></button>}
             {hire && <button className="btn btn-sm" onClick={() => runAction(g, hire)}><UserPlus /> {hire.label}</button>}
           </div>
         );
       })}
+      {(more > 0 || (open && rows.length > PEAK_LINES)) && (
+        <button className="btn btn-ghost btn-sm cp-peak-more" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? <ChevronUp /> : <ChevronDown />} {open ? 'Fewer' : `${more} more`}
+        </button>
+      )}
     </div>
   );
 }
@@ -206,7 +217,7 @@ export function CrewPlanView({ g }: { g: GameState }) {
   useClassPlanWarmup(g, plans.map((p) => p.family), !!lockOf(g, 'training'));
   return (
     <div className="cp-view">
-      <PeakHeadsUp g={g} />
+      <PeakHeadsUp g={g} full />
       {!plans.length && <div className="small muted">No aircraft in the fleet yet.</div>}
       <div className="cp-grid">
         {plans.map((p) => <FamilyCard key={p.family} p={p} lock={lockOf(g, 'hiring')} trainLock={lockOf(g, 'training')} booked={bookedLine(g, p.family)} held={p.setsComplete < p.setsNeeded ? planHoldLine(g, p, u) : null} />)}
