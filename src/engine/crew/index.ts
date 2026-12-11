@@ -274,7 +274,10 @@ function onDutyRelease(g: GameState, ev: SimEvent): void {
   for (const s of p.slots) {
     const c = s.crewId ? g.crew[s.crewId] : undefined;
     if (!c) continue;
-    if (flown.length && !flown.some((f) => f.crewIds.includes(c.id) || aboard(f, c.id)) && !d.deadheadIds.some((id) => { const t = g.flights[id]; return !!t && t.status === 'done' && aboard(t, c.id); })) {
+    // v0.29 (player save, WS8022 YYC–PHL) a ticket that brought them out before the report is not work on the duty: a
+    // far base's reserve flown out to Calgary stood by there, but was logged off at Philadelphia, where the set landed,
+    // and the next ticket home was booked from there.
+    if (flown.length && !flown.some((f) => f.crewIds.includes(c.id) || aboard(f, c.id)) && !d.deadheadIds.some((id) => { const t = g.flights[id]; return !!t && t.status === 'done' && t.sta > d.report && aboard(t, c.id); })) {
       // Bug 1108b: the reserve stood by at the station while the set flew: the hours stay on record as hotel standby.
       if (standsBy(g, p, d, c.id)) reserveStoodBy(g, c, p, d);
       continue;

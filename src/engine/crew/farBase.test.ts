@@ -308,3 +308,35 @@ describe('v0.25 a far base reserve who stood by', () => {
     expect(c.lastRecovery).toBeLessThanOrEqual(d.release);
   });
 });
+
+// v0.29 (player save, WS8022 YYC–PHL): the reserve flown out to Calgary by ticket stood by there while the set flew
+// to Philadelphia, but the duty's release put them at Philadelphia (the ticket out counted as work on the duty), and the
+// next ticket home left from there: a teleport.
+describe('v0.29 a far base reserve flown out by ticket', () => {
+  it('stays where they stood by when the set flies on without them', async () => {
+    const { crewModule } = await import('./index');
+    const g = fixtureGame();
+    const { k, later } = signedAhead(g, 'DAC', 'CCU', [6 * 60, 12 * 60 + 30]);
+    later();
+    addCrew(g, { CPT: 12, FO: 6, PUR: 12, CC: 12 });
+    autoRoster(g, { to: g.now + 14 * DAY });
+    const p = depOf(g, k).pairingIds.map((id) => g.pairings[id]).find((x) => x.slots.some((s) => s.reserve && s.crewId))!;
+    const c = g.crew[p.slots.find((s) => s.reserve && s.crewId)!.crewId!];
+    const d = g.duties[p.dutyIds[0]];
+    for (const id of d.flightIds) {
+      const f = g.flights[id];
+      expect(f.crewIds).not.toContain(c.id);
+      Object.assign(f, { status: 'done', atd: f.std, ata: f.sta });
+    }
+    // The ticket that brought them out, landed before the report, at another station than where the set ends.
+    const t = addFlight(g, { no: 'DH', aircraftId: null, contractId: null, kind: 'deadhead', from: 'LIS', to: 'CCU', std: d.report - 10 * 60, sta: d.report - 3 * 60 });
+    Object.assign(t, { status: 'done', crewIds: [c.id] });
+    d.deadheadIds = [...d.deadheadIds, t.id];
+    c.loc = 'CCU';
+    g.now = d.release + 60;
+    crewModule.handlers['duty.release']!(g, { t: g.now, seq: 0, type: 'duty.release', id: d.id, v: d.ev });
+    expect(d.done).toBe(true);
+    expect(d.restAt).toBe('DAC');
+    expect(c.loc).toBe('CCU');
+  });
+});
