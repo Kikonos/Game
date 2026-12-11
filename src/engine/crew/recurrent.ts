@@ -213,6 +213,8 @@ function finishDay(g: GameState, c: CrewMember, notes: Notes): void {
   post(g, 'training', -checkCost(c));
   if (bk.k === 'opc' && !bk.retake && opcFails(c.id, bk.from)) {
     (chk.hist ??= []).push(['opc', g.now, 0]);
+    // Grounded until a pass (a retake missed to sickness grounds again at the next pass).
+    if (!chk.lapsed?.includes('opc')) (chk.lapsed ??= []).push('opc');
     const day = retakeDay(g, c, dayIndex(c.base, g.now) + 3);
     book(g, c, day, true, groundStart(g, c));
     notes.failed.push({ id: c.id, text: `${crewName(c)} (retake ${fmtDay(day + 12 * H)})` });
@@ -261,8 +263,8 @@ export function dailyChecks(g: GameState): number {
     // A long course running over the expiry renews the checks at its end (renewOnCourse): nothing to book meanwhile.
     if ((c.blocks ?? []).some((x) => x.why === 'training' && !x.rc && x.from <= g.now && x.to > g.now)) continue;
     if (c.notice && c.notice.leaves <= exp) continue;
-    if (exp <= g.now) {
-      // Lapsed: grounded until a day booked now.
+    if (exp <= g.now || chk.lapsed?.includes(k)) {
+      // Lapsed (or failed, its retake missed): grounded until a day booked now.
       if (!chk.lapsed?.includes(k)) (chk.lapsed ??= []).push(k);
       const day = retakeDay(g, c, dayIndex(c.base, g.now) + 2);
       book(g, c, day, true, groundStart(g, c));
@@ -290,7 +292,7 @@ export function dailyChecks(g: GameState): number {
   if (notes.lapsed.length) {
     pushMessage(g, {
       tone: 'bad', cat: 'crew', title: notes.lapsed.length === 1 ? `${crewName(g.crew[notes.lapsed[0].id])}: check lapsed` : `${notes.lapsed.length} crew: checks lapsed`,
-      body: `Not done before expiry. Grounded until the check: ${notes.lapsed.map((x) => x.text).join(', ')}. Their flights go to others.`,
+      body: `Grounded until the check is done: ${notes.lapsed.map((x) => x.text).join(', ')}. Their flights go to others.`,
       ref: { kind: 'crew', id: notes.lapsed[0].id },
     });
   }
@@ -354,7 +356,7 @@ export function checkStrip(g: GameState, c: CrewMember): CheckStrip {
     const chk = c.chk!;
     if (chk.lapsed?.includes(r.kind) || r.exp <= g.now) {
       const i = Math.max(0, at(Math.min(r.exp, g.now)));
-      marks[i] = 'lapsed';
+      if (marks[i] !== 'fail') marks[i] = 'lapsed';
     } else if (r.state !== 'lapsed') {
       const i = at(r.exp - 1);
       if (i >= 0 && !marks[i]) marks[i] = 'due';

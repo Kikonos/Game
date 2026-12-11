@@ -19,6 +19,7 @@ export const CHECKS_HELP = (
     <p>EASA rules. Pilots take a simulator check every 6 months and a line check every 12. Cabin crew take safety training every 12 months.</p>
     <p>Crew control books the sim or ground day on a free day at home. A line check is flown on a normal trip with a check captain on board.</p>
     <p>A lapsed or failed check grounds the person until it is done. Their flights go to others.</p>
+    <p>Green done. Amber due or booked. Red lapsed or failed.</p>
   </>
 );
 
@@ -67,7 +68,7 @@ export function ChecksChip({ g }: { g: GameState }) {
       <button className={`btn ck-chip ${tone}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Checks: ${s.due} due, ${s.lapsed} lapsed`}>
         <ClipboardCheck />
         <span className="ck-chip-l">Checks</span>
-        <span className="ck-n warn num" title="Due this month">{s.due}</span>
+        <span className={`ck-n num ${s.due ? 'warn' : 'off'}`} title="Due this month">{s.due}</span>
         <span className={`ck-n num ${s.lapsed ? 'bad' : 'off'}`} title="Lapsed">{s.lapsed}</span>
       </button>
       {open && (
@@ -76,8 +77,8 @@ export function ChecksChip({ g }: { g: GameState }) {
           <div className="sc-pop card ck-pop">
             <div className="row between"><b>Checks</b><Help title="Recurrent checks">{CHECKS_HELP}</Help></div>
             <div className="ck-sum">
-              <span className="ck-tile warn"><b className="num">{s.due}</b><span className="tiny">due</span></span>
-              <span className="ck-tile warn"><b className="num">{s.booked}</b><span className="tiny">booked</span></span>
+              <span className={`ck-tile ${s.due ? 'warn' : 'off'}`}><b className="num">{s.due}</b><span className="tiny">due</span></span>
+              <span className={`ck-tile ${s.booked ? 'warn' : 'off'}`}><b className="num">{s.booked}</b><span className="tiny">booked</span></span>
               <span className={`ck-tile ${s.lapsed ? 'bad' : 'off'}`}><b className="num">{s.lapsed}</b><span className="tiny">lapsed</span></span>
               <span className={`ck-tile ${s.fails ? 'bad' : 'off'}`}><b className="num">{s.fails}</b><span className="tiny">failed</span></span>
             </div>

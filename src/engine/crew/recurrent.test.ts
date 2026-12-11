@@ -148,6 +148,13 @@ describe('recurrent checks', () => {
     expect(checkRows(g, c).find((r) => r.kind === 'opc')?.state).toBe('lapsed');
     expect(checkStrip(g, c).rows.find((r) => r.kind === 'opc')!.marks.includes('fail')).toBe(true);
     expect(g.messages.some((m) => /failed the sim check/.test(m.title))).toBe(true);
+    // Grounded until a pass: a retake missed (sick that day) grounds again with a new day.
+    c.blocks = [...(c.blocks ?? []), { from: bk.from, to: bk.to, why: 'sick' }];
+    advanceTo(g, bk.to + 60, new Set());
+    dailyChecks(g);
+    expect(c.chk!.lapsed).toContain('opc');
+    expect(c.chk!.bk?.from ?? 0).toBeGreaterThan(bk.from);
+    expect(c.blocks!.some((b) => b.rc && b.from <= g.now + DAY && b.to === c.chk!.bk!.to)).toBe(true);
   });
 
   it('the fail rate is about 4 % over many days', () => {
