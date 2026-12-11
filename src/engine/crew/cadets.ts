@@ -250,19 +250,8 @@ export function dailyCadets(g: GameState): void {
   }
 }
 
-/** What a bonded former cadet who resigns now repays: the unexpired share of their training. Pure. */
-export function bondRepay(g: GameState, c: CrewMember): number {
-  if (!c.cadet || c.bondUntil === undefined || c.bondUntil <= g.now) return 0;
-  const share = (c.bondUntil - g.now) / Math.max(1, c.bondUntil - c.cadet.joined);
-  return Math.round((c.cadet.cost * Math.max(0, Math.min(1, share))) / 100) * 100;
-}
-
-/** A former cadet resigned inside the bond: the unexpired share comes back through the ledger. Returns the amount. */
-export function collectBond(g: GameState, c: CrewMember): number {
-  const v = bondRepay(g, c);
-  if (v > 0) post(g, 'training', v);
-  return v;
-}
+// (The bond's repayment on a resignation, bondRepay and collectBond, lives in morale.ts with the resignation.)
+export { bondRepay } from './morale';
 
 /** The FO scale a cadet's type pays (for the dialog). Pure. */
 export const cadetSalary = (g: GameState, family: RatingFamily): { full: number; junior: number } => {

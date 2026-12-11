@@ -15,7 +15,7 @@ import { crewName } from './generate';
 import { crewIx, touchCrew } from './timeline';
 import { payLeaver } from './costs';
 import { notOursCancel } from '../ops/latePolicy';
-import { collectBond } from './cadets';
+import { post } from '../core/ledger';
 import { usd } from '../ops/util';
 
 export interface MoraleDriverView {
@@ -344,6 +344,20 @@ export function leaveWhy(c: CrewMember): string {
 
 /** Reasons people leave whatever the roster (used when no morale driver stands out). */
 const OTHER_REASONS = ['an offer from a Gulf carrier', 'a job closer to family', 'a seniority offer at a legacy airline', 'leaving flying for a ground job', 'moving abroad with a partner'];
+
+/** Cadet academy (crew/cadets.ts): what a bonded former cadet who resigns now repays, the unexpired share of their training. Pure. */
+export function bondRepay(g: GameState, c: CrewMember): number {
+  if (!c.cadet || c.bondUntil === undefined || c.bondUntil <= g.now) return 0;
+  const share = (c.bondUntil - g.now) / Math.max(1, c.bondUntil - c.cadet.joined);
+  return Math.round((c.cadet.cost * Math.max(0, Math.min(1, share))) / 100) * 100;
+}
+
+/** A former cadet resigned inside the bond: the unexpired share comes back through the ledger. Returns the amount. */
+function collectBond(g: GameState, c: CrewMember): number {
+  const v = bondRepay(g, c);
+  if (v > 0) post(g, 'training', v);
+  return v;
+}
 
 /** Resigns now: notice period, work past the leave date released, one inbox message. True when it took effect. */
 export function resignNow(g: GameState, crewId: string): boolean {
