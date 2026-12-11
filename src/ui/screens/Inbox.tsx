@@ -13,6 +13,7 @@ import type { GameState, Message } from '../../engine/core/types';
 import { hurtBadges, messageBadges, problemAt, problemFor, problems, usdShort } from '../../engine/problems';
 import { markRead } from '../../engine/core/messages';
 import { reopenLatePayment } from '../../engine/ops';
+import { AWARD_REF } from '../../engine/crew/crewMonth';
 import { HurtBadges, ProblemCardView } from '../components/ProblemCard';
 import { Empty, Tabs } from '../components/ui';
 import { store, useGame } from '../store';
@@ -49,6 +50,8 @@ export function openMessage(g: GameState, m: Message) {
     store.navigate('contracts', { view: 'tenders' });
     return store.openModal({ kind: 'tender', tenderId: m.ref.id });
   }
+  // Records round: crew of the month opens its choice.
+  if (m.ref?.kind === 'crew' && m.ref.id === AWARD_REF) return store.openModal({ kind: 'crewMonth' });
   // v0.18 a message about a person opens their sheet (monthly roster).
   if (m.ref?.kind === 'crew' && g.crew[m.ref.id]) return store.openPerson(m.ref.id);
   // v0.19 a route's note opens its page (or the launch while it is launching).

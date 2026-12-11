@@ -14,6 +14,7 @@ import { CallModal } from '../modals/CallModal';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 // v0.18 the person sheet (monthly roster) in its own chunk.
 const PersonSheet = lazy(() => import('../modals/PersonSheet'));
+const CrewMonthModal = lazy(() => import('../modals/CrewMonthModal'));
 // v0.19 the Network dialogs (route page, launch wizard, rotation move) in their own chunk.
 const NetworkModals = lazy(() => import('../screens/network/modals'));
 import { DAY, fmtDate } from '../../engine/core/time';
@@ -404,6 +405,7 @@ export function GlobalModals() {
     case 'hire': return s.game ? <HireModal {...m} /> : null;
     case 'roundUp': return s.game ? <RoundUpModal family={m.family} target={m.target} /> : null;
     case 'train': return s.game ? <TrainModal crewId={m.crewId} /> : null;
+    case 'crewMonth': return s.game ? <Suspense fallback={null}><CrewMonthModal /></Suspense> : null;
     case 'person': return s.game ? <Suspense fallback={null}><PersonSheet key={m.crewId} crewId={m.crewId} back={m.back} /></Suspense> : null;
     case 'check': return s.game ? <CheckModal aircraftId={m.aircraftId} checkKind={m.checkKind} replace={m.replace} restFit={m.restFit} backToRefit={m.backToRefit} suggest={m.suggest} after={m.after} /> : null;
     case 'sheet': return s.game ? <BlockSheet refs={m.refs} idle={m.idle} /> : null;

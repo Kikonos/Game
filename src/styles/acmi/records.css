@@ -1,0 +1,60 @@
+/* Records round: the crew record card (components/RecordCard.tsx) and the crew of the month dialog (modals/CrewMonthModal.tsx).
+   Colours are tokens (both themes). */
+
+.rec-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--border); }
+.rec-top { display: flex; gap: 14px; align-items: flex-start; }
+
+.rec-grade {
+  display: inline-grid; place-items: center; flex-shrink: 0; width: 64px; height: 64px; border-radius: 16px;
+  font-size: 40px; font-weight: 800; line-height: 1; letter-spacing: -0.02em;
+  color: var(--accent); background: rgba(var(--accent-rgb), 0.12); border: 2px solid rgba(var(--accent-rgb), 0.45);
+}
+.rec-grade.small { width: 34px; height: 34px; border-radius: 10px; font-size: 21px; border-width: 1.5px; }
+.rec-grade.tiny { width: 18px; height: 18px; border-radius: 5px; font-size: 11px; font-weight: 750; border-width: 1px; }
+.rec-row-warn { width: 14px; height: 14px; flex-shrink: 0; }
+.rec-row-warn.warn { color: var(--warn); }
+.rec-row-warn.bad { color: var(--bad); }
+.rec-grade.good { color: var(--good); background: rgba(var(--good-rgb), 0.12); border-color: rgba(var(--good-rgb), 0.5); }
+.rec-grade.warn { color: var(--warn); background: rgba(var(--warn-rgb), 0.12); border-color: rgba(var(--warn-rgb), 0.5); }
+.rec-grade.bad { color: var(--bad); background: rgba(var(--bad-rgb), 0.12); border-color: rgba(var(--bad-rgb), 0.5); }
+
+.rec-bars { display: grid; gap: 5px; }
+.rec-bar { display: grid; grid-template-columns: 16px 78px minmax(40px, 1fr) 62px; gap: 8px; align-items: center; min-width: 0; }
+.rec-bars.compact .rec-bar { grid-template-columns: 14px minmax(30px, 1fr) 54px; gap: 6px; }
+.rec-ico { width: 15px; height: 15px; color: var(--text-2); }
+.rec-lbl { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rec-val { font-size: 12px; text-align: right; white-space: nowrap; color: var(--text); }
+.rec-bars.compact .rec-val { font-size: 11px; }
+
+.rec-foot { align-items: center; min-height: 0; }
+.rec-foot:empty { display: none; }
+.rec-chip-ico { width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; }
+.rec-warn { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.rec-reason { cursor: pointer; font: inherit; font-size: 12px; background: transparent; color: var(--text-2); }
+.rec-reason.on { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.6); background: rgba(var(--accent-rgb), 0.1); }
+
+/* crew of the month */
+.cm-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.cm-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; min-width: 0;
+  background: var(--panel-2); border: 1.5px solid var(--border); text-align: left; color: var(--text); font: inherit;
+}
+.cm-card.on { border-color: var(--gold); background: rgba(245, 196, 81, 0.08); }
+.cm-card .cm-who { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.cm-card .cm-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; cursor: pointer; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-card .cm-pick { margin-top: auto; }
+.cm-head { display: flex; gap: 10px; align-items: center; }
+.cm-trophy { width: 30px; height: 30px; color: var(--gold); flex-shrink: 0; }
+
+@media (max-width: 699.98px) {
+  .cm-list { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 499.98px) {
+  .rec-card { padding: 8px 10px; gap: 6px; }
+  .rec-grade { width: 48px; height: 48px; font-size: 30px; border-radius: 12px; }
+  .rec-top { gap: 10px; }
+  .rec-bar { grid-template-columns: 14px minmax(30px, 1fr) 54px; gap: 6px; }
+  .rec-bar .rec-lbl { display: none; }
+  .rec-bars { gap: 3px; }
+  .cm-card { padding: 8px; gap: 6px; }
+}

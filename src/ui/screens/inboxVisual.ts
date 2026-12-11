@@ -1,11 +1,14 @@
 // v0.27 (visuals over text) the Inbox card's tile: which icon a message wears (its topic first, then its category).
 // Pure.
 
+import { AWARD_REF } from '../../engine/crew/crewMonth';
 import type { Message } from '../../engine/core/types';
 
 export type MsgGlyph = 'hours' | 'crewRed' | 'trophy' | 'head' | 'market' | 'world' | 'route' | 'ladder' | 'scenario' | Message['cat'];
 
-export function msgGlyph(m: Pick<Message, 'topic' | 'cat' | 'problem'>): MsgGlyph {
+export function msgGlyph(m: Pick<Message, 'topic' | 'cat' | 'problem'> & { ref?: Message['ref'] }): MsgGlyph {
+  // Records round: crew of the month wears the trophy.
+  if (m.ref?.kind === 'crew' && m.ref.id === AWARD_REF) return 'trophy';
   if (m.topic === 'crewHours' || m.problem?.kind === 'crewHours') return 'hours';
   if (m.topic === 'crewRed') return 'crewRed';
   if (m.topic === 'achievement') return 'trophy';

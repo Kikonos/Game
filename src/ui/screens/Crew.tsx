@@ -1,8 +1,10 @@
 // Crew (B5): staffing strip and a filterable list with 28-day duty / block bars. v0.18: a tap on a person opens their
 // own sheet (modals/PersonSheet.tsx: monthly roster, totals, limits, morale; Train / Hire similar). DESIGN.md §6.3.
 
+import { GradeMark } from '../components/RecordCard';
+import { recordOf, WARN_LABEL } from '../../engine/crew/record';
 import { RankMark } from '../components/RankMark';
-import { CalendarRange, Check, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Palmtree, Search, UserMinus, UserPlus, Users, X, Mountain } from 'lucide-react';
+import { CalendarRange, Check, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Palmtree, Search, UserMinus, UserPlus, Users, X, Mountain, MessageSquareWarning } from 'lucide-react';
 import { CrewPlanView, DeploymentStrip, PeakHeadsUp, PlanStrip } from './CrewPlan';
 import { LeaveView } from './CrewLeave';
 import { UtilisationView } from './CrewUtil';
@@ -40,11 +42,13 @@ function CrewRow({ g, c, w, on, t, selecting, checked, onTap }: { g: GameState; 
   const booked = cls && cls.status === 'planned' ? ` · Conversion ${familyLabel(cls.family)} from ${baseDay(g, cls.start)}` : '';
   // v0.7.1 §10: a WHY? dot when a problem sits on this person (sick with a trip to cover, resigned with trips ahead).
   const prob = c.status === 'sick' || c.notice ? problemAt(g, { kind: 'crew', id: c.id }) : null;
+  // Records round: the grade once there is something on record (a wall of new records' B says nothing).
+  const rec = recordOf(g, c.id);
   return (
     <button className={`sc-crew-row ${on ? 'on' : ''} ${selecting ? 'selecting' : ''} ${checked ? 'checked' : ''}`} onClick={onTap} aria-pressed={selecting ? checked : undefined}>
       {selecting && <span className={`rb-check ${checked ? 'on' : ''}`} aria-hidden>{checked && <Check />}</span>}
       <span className="col sc-crew-name">
-        <span className="row gap-8"><span className={`rb-morale ${moraleTone(c.morale)}`} aria-label={`Morale ${Math.round(c.morale)}`} title={`Morale ${Math.round(c.morale)}`} /><span className={`sc-role r-${c.role}`}>{c.role}</span><b className="ellipsis">{c.last}, {c.first}</b><RankMark role={c.role} /></span>
+        <span className="row gap-8"><span className={`rb-morale ${moraleTone(c.morale)}`} aria-label={`Morale ${Math.round(c.morale)}`} title={`Morale ${Math.round(c.morale)}`} /><span className={`sc-role r-${c.role}`}>{c.role}</span><b className="ellipsis">{c.last}, {c.first}</b><RankMark role={c.role} />{rec.legs >= 10 || rec.sickSpells > 0 || rec.checkFails > 0 ? <GradeMark grade={rec.grade} size="tiny" /> : null}{c.warn && <MessageSquareWarning className={`rec-row-warn ${c.warn.level === 3 ? 'bad' : 'warn'}`} aria-label={WARN_LABEL[c.warn.level]} />}</span>
         <span className="tiny muted row gap-4 ellipsis">
           {prob ? <Why refs={{ kind: 'crew', id: c.id }} tone={prob.severity === 'red' ? 'bad' : 'warn'} /> : null}
           {where ? <>{!prob && <Dot tone="info" />}{where}</> : training ? <>{!prob && <Dot tone="warn" />}{training}</> : <>{!prob && <Dot tone={STATUS_TONE[c.status]} />}{CREW_STATUS_LABEL[c.status]} · {c.loc}{c.loc !== c.base ? ` (base ${c.base})` : ''}{booked}</>}
