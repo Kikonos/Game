@@ -15,6 +15,7 @@ import { afterDiversion, alignDeployments, deletePairing, resizeDeployments, dut
 export { aboveMinimum, afterDiversion, legalMinimum } from './duties';
 import { dailyPay, dailySickness, onCrewJoin, onTrainingDone } from './hr';
 import { dailyCadets } from './cadets';
+import { billCrewBases } from './crewBase';
 import { setRedundantHook } from './utilisation';
 import { dailyMorale, monthlyMorale, moraleShock, noteService, onDutyMorale, settleService, repairDaysOffMorale, repairStandbyMorale, setResignHooks } from './morale';
 import { autoRoster, repairAwayOnLoad, autoRosterFill, autoRosterPlan, closedWait, coverByDiscretion, noteAugmentedAboard, recheckBuyBacks, guardDuty, homeBeforeLeave, homeForLeave, leaveTrips, repairLeaveTrips, splitLeadingEmpty, onFlightsChanged, recheckAfterRelease, recheckNext, recheckPairing, recheckSoon, leaveAfterTickets, rebookAfterLateRelease, releaseCrew, rideHomeTogether, releaseLeaver, removeCrew, repairGoneCrew, sendStrandedHome, settleRides, splitOverlong, stayOn, forgetGoneTickets, retimeToTimetable, unclashTickets } from './roster';
@@ -77,6 +78,8 @@ export {
   type MoraleDriverView, type MoraleSummary, type MoraleView,
 } from './morale';
 export { crewExtraQuote, setCrewExtra } from './extra';
+// Crew bases away from home (crew/crewBase.ts).
+export { allCrewBases, basedAt, baseMoveQuote, baseMoveRows, closeCrewBase, CREW_BASE, crewBaseCandidates, crewBases, moveBlock, moveToBase, openBaseBlock, openCost, openCrewBase, volunteers, type BaseCandidate, type MoveRow } from './crewBase';
 // Cadet academy (crew/cadets.ts).
 export { bondRepay, CADET, cadetBlock, cadetCost, cadetFamilies, cadetProgress, cadetQuote, cadetSalary, cadetStageNow, cadetsTraining, enrolCadets, type CadetQuote, type CadetRequest } from './cadets';
 export { crewExtraFor, extraCabinMax, offerExtra, paidMinOf, seatsFor, type CrewExtraSource, type EffectiveExtra, type Seat } from './extraSeats';
@@ -773,6 +776,8 @@ function rosterNewFlights(g: GameState): void {
 /** Month end: salaries (late when cash goes negative), the morale line, wet leases' service score. */
 function monthly(g: GameState): void {
   monthlySalaries(g);
+  // Crew bases away from home: their month (crew/crewBase.ts).
+  billCrewBases(g);
   dayPlanMonth(g);
   monthlyMorale(g);
   for (const k of Object.values(g.contracts)) if (k.status === 'active' && k.product.kind === 'wet') settleService(g, k);

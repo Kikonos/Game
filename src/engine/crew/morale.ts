@@ -48,7 +48,7 @@ export interface MoraleSummary {
 export const MORALE_LABEL: Record<MoraleDriver, string> = {
   policy: 'Pay & tours', hotel: 'Hotels', tour: 'Long tour', offAway: 'Days off away', workload: 'Workload', lateChange: 'Late changes',
   discretion: 'Extended duties', mission: 'Missions', extraCrew: 'Extra crew', career: 'New type', pay: 'Pay', recognition: 'Client thanks',
-  standby: 'Long standby runs', daysOff: 'Days off', leave: 'Leave', offMoved: 'Day off moved', logLater: 'Report times changed',
+  standby: 'Long standby runs', daysOff: 'Days off', leave: 'Leave', offMoved: 'Day off moved', logLater: 'Report times changed', base: 'Base move',
 };
 
 const M = () => BAL.morale;
@@ -334,7 +334,7 @@ export function resignRoll(g: GameState, c: CrewMember): boolean {
 export const LEAVE_WHY: Partial<Record<MoraleDriver, string>> = {
   policy: 'low per diem or long tours', pay: 'salaries paid late', hotel: 'poor hotels', tour: 'long weeks away from home',
   workload: 'too many hours', lateChange: 'late roster changes', offMoved: 'days off moved or taken', leave: 'leave requests declined',
-  discretion: 'duties extended past the plan', daysOff: 'too few days off', extraCrew: 'flying short-handed', career: 'a new type to learn',
+  discretion: 'duties extended past the plan', daysOff: 'too few days off', extraCrew: 'flying short-handed', career: 'a new type to learn', base: 'a base move they did not want',
 };
 
 /** Why a crew member resigned, in plain words ('salaries paid late and poor hotels'); '' when no driver stands out. Pure. */

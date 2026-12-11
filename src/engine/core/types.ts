@@ -264,6 +264,14 @@ export interface Company {
    * `at`: the factors in force when it changed (the ramp starts there; a record without it starts at `from`'s).
    */
   pm?: { level: PmLevel; from: PmLevel; since: Minute; billed?: number; at?: { delay: number; aog: number; deferred: number } };
+  /** Crew bases besides the home base (crew/crewBase.ts): crew live there and go home there. Absent: home base only. */
+  crewBases?: CrewBase[];
+}
+
+/** A permanent crew base away from home (crew/crewBase.ts). */
+export interface CrewBase {
+  code: string;
+  opened: Minute;
 }
 
 /** v0.24 preventive maintenance: the approved minimum, an enhanced programme, an intensive reliability programme. */
@@ -1139,7 +1147,9 @@ export type MoraleDriver = 'policy' | 'hotel' | 'tour' | 'offAway' | 'workload' 
   /** Bug 1108b a published day off moved or taken (was counted under 'daysOff'). */
   | 'offMoved'
   /** v0.23.1 a report time logged later than the crew reported (crew/logLater.ts). */
-  | 'logLater';
+  | 'logLater'
+  /** A move to another crew base (crew/crewBase.ts). */
+  | 'base';
 
 /** v0.9 standby kinds (UPDATE-0.9.md §R.3): home (SBY), hotel at a station away from base, airport (ASBY), reserve (RES). */
 export type StandbyKind = 'home' | 'hotel' | 'airport' | 'reserve';

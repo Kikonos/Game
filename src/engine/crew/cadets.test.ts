@@ -19,6 +19,7 @@ const rich = (seed = 5): GameState => {
   return g;
 };
 const training = (g: GameState) => g.finance.current.lines.training ?? 0;
+const idsOf = (r: ReturnType<typeof enrolCadets>): string[] => (r.ok ? r.data!.ids : []);
 
 /** Steps the cadets' day by day (dailyCadets alone, the clock moved by hand) to `t`. */
 function stepTo(g: GameState, t: number): void {
@@ -55,7 +56,7 @@ describe('cadet academy', () => {
     expect(g.company.cash).toBe(cash - 3 * CADET.stages[0].cost);
     expect(training(g) - t0).toBe(-3 * CADET.stages[0].cost);
     expect(Object.keys(g.crew).length).toBe(crew);
-    for (const id of res.data!.ids) expect(g.crew[id]).toBeUndefined();
+    for (const id of idsOf(res)) expect(g.crew[id]).toBeUndefined();
     expect(cadetsTraining(g)).toHaveLength(3);
     // Staffing never counts them.
     const before = JSON.stringify(staffing(rich()));
@@ -83,7 +84,7 @@ describe('cadet academy', () => {
     CADET.stages.forEach((s) => (s.drop = 0));
     try {
       const res = enrolCadets(g, { family: 'A320', count: 2 });
-      const ids = res.data!.ids;
+      const ids = idsOf(res);
       const k0 = g.cadets![0];
       let paid = CADET.stages[0].cost * 2;
       for (let i = 0; i < 3; i++) {
@@ -139,7 +140,7 @@ describe('cadet academy', () => {
     const drops = CADET.stages.map((s) => s.drop);
     CADET.stages.forEach((s) => (s.drop = 0));
     try {
-      const id = enrolCadets(g, { family: 'A320', count: 1 }).data!.ids[0];
+      const id = idsOf(enrolCadets(g, { family: 'A320', count: 1 }))[0];
       stepTo(g, g.cadets![0].ends[3] + DAY);
       const c = g.crew[id];
       stepTo(g, c.cadet!.joined + Math.round(365.25 * DAY));

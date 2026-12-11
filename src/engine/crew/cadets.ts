@@ -22,6 +22,7 @@ import { lockOf } from '../scenario/rules';
 import { usd } from '../ops/util';
 import { CADET_PAY_STEP, crewName, crewPay, makeCrewMember } from './generate';
 import { touchCrew } from './timeline';
+import { allCrewBases } from './crewBase';
 
 export interface CadetStageDef {
   kind: CadetStage;
@@ -113,6 +114,7 @@ export function cadetBlock(g: GameState, r: CadetRequest): string | null {
   if (!ACMI_TYPES_LIST.some((t) => t.family === r.family)) return 'Unknown type family';
   const base = r.base ?? g.company.homeBase;
   if (!AIRPORT_BY_CODE[base]) return 'Unknown base';
+  if (!allCrewBases(g).includes(base)) return 'Not one of our crew bases';
   const why = crewTypeBlock(g, r.family);
   if (why) return why;
   if (g.company.cash < cadetQuote(g, n).now) return 'Not enough cash';
