@@ -389,7 +389,7 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
       { ...c('14F/76J/56W/338Y', 'four-class', 90, 56, 338), f: 14, crc: 'md', noRoll: true }, { ...c('700Y', 'all-economy', 0, 0, 700), noRoll: true },
     ], cabinRoll: true, maxSeats: 868,
     rangeNm: 8100, cruiseKt: 490, turnMin: 120, cockpitMin: 2, cabinTypical: 17, restClass: 1, etopsMax: 0, minRunwayM: 3300,
-    rateBH: 12_500, lastYear: 2021, fuelTBH: 12, maintBH: 4000, rentMonth: 450_000, firstYear: 2007, valueUsed: 30_000_000, hPerCycle: 8.5, cCheck: 4_500_000, insuranceMonth: 36_840,
+    rateBH: 12_500, lastYear: 2021, fuelTBH: 12, maintBH: 4000, rentMonth: 450_000, firstYear: 2007, valueUsed: 30_000_000, hPerCycle: 8.5, cCheck: 4_500_000, insuranceMonth: 38_520,
     aCheckFH: 1000, aCheckHours: 24, cCheckMonths: 24, cCheckDays: 28, pilotsPerAircraft: 20, scarcity: 0.9, available: true, rest: TR(1, 'ccrc', 14, null, false, null), yAbreast: 10, pursers: 2,
   },
   {
