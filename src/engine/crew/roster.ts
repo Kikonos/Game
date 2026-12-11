@@ -1015,6 +1015,11 @@ function sendHome(g: GameState, c: CrewMember, p?: Pairing, force = false): void
     if (!retick(g, later, c)) recheckNext(g, [c.id]);
     return;
   }
+  // v0.29 (the player's UU8040, Réunion) their next trip leaves from where they are, more than 3 days ahead: no
+  // ticket out holds them, and they went home on a ticket that left after that trip reported (a captain between two
+  // tours, booked RUN–LIS for 03:00 on the day his new tour reported at 01:00). Tours never drop a ticket home, so
+  // the trip stood 'busy on another trip' until it was cancelled.
+  const fromHere = force ? undefined : tripFromHere(g, c);
   const blk = dhBlock(c.loc, c.base);
   const ctx = ctxOf(g, c);
   const ci = BAL.deadheadCheckIn;
@@ -1063,6 +1068,8 @@ function sendHome(g: GameState, c: CrewMember, p?: Pairing, force = false): void
     if (seat === null) return;
   }
   std = seat;
+  // ... they go home only with a day there and time to fly back out and rest before it reports. Else they stay.
+  if (fromHere && std + blk + DAY + ci + dhBlock(c.base, c.loc) + HOME_AND_BACK_REST > fromHere.start) return;
   // v0.12.1 forced (home before a leave): the ticket home they hold stands unless this one leaves at least an hour sooner.
   if (homeHeld.some((f) => f.std <= std + 60)) return;
   if (homeHeld.length) dropPlanned(g, c.id, homeHeld.map((f) => f.id));
@@ -1084,6 +1091,7 @@ function sendHome(g: GameState, c: CrewMember, p?: Pairing, force = false): void
     leaveAfterTicket(g, [c.id], ride);
     touchCrew(g);
     fitStandby(g, [c.id]);
+    backOut(g, c, fromHere);
     return;
   }
   const cost = clientPaysCrewTravel(g, p) ? 0 : ticketPrice(c.loc, c.base);
@@ -1110,6 +1118,46 @@ function sendHome(g: GameState, c: CrewMember, p?: Pairing, force = false): void
   fitStandby(g, [c.id]);
   // v0.25 a later ticket out of base (held from an earlier plan) that the ticket home lands too late for.
   unclashTickets(g, [c.id]);
+  backOut(g, c, fromHere);
+}
+
+/** v0.29 the rest after a ticket back out before the trip reports (the most a ride across 4+ time zones asks). */
+const HOME_AND_BACK_REST = 14 * 60;
+
+/** v0.29 the crew member's next planned trip that leaves from where they are now (no ticket takes them to it). */
+function tripFromHere(g: GameState, c: CrewMember): Pairing | undefined {
+  let best: Pairing | undefined;
+  for (const q of crewIx(g).pairingsOf.get(c.id) ?? []) {
+    if (q.status !== 'planned' || q.start <= g.now || (best && best.start <= q.start)) continue;
+    const d0 = openDuties(g, q)[0];
+    const dep = d0 ? g.flights[d0.flightIds[0]]?.from ?? d0.restAt : undefined;
+    if (dep === c.loc) best = q;
+  }
+  return best;
+}
+
+/** v0.29 tickets home of their own (no trip's) that land too late to fly back out for their next trip from here. */
+function lateHome(g: GameState, c: CrewMember, q: Pairing): Flight[] {
+  const ix = crewIx(g);
+  const back = BAL.deadheadCheckIn + dhBlock(c.base, c.loc) + HOME_AND_BACK_REST;
+  return (ix.tickets.get(c.id) ?? []).filter((f) => f.kind === 'deadhead' && f.status === 'scheduled' && f.from === c.loc && f.to === c.base
+    && f.std - BAL.deadheadCheckIn > g.now && !f.leaveTrip && !ix.ticketDuty.has(f.id) && f.sta + DAY + back > q.start);
+}
+
+/** v0.29 drops lateHome's tickets (they stay for the trip). True when any went. */
+function dropLateHome(g: GameState, c: CrewMember): boolean {
+  if (c.blocks?.some((b) => b.to > g.now && b.from < g.now + 3 * DAY)) return false;
+  const q = tripFromHere(g, c);
+  const late = q ? lateHome(g, c, q) : [];
+  if (!late.length) return false;
+  dropPlanned(g, c.id, late.map((f) => f.id));
+  return true;
+}
+
+/** v0.29 sent home before their next trip from where they were: that trip gets its ticket back out from base. */
+function backOut(g: GameState, c: CrewMember, q: Pairing | undefined): void {
+  if (!q || !g.pairings[q.id] || q.status !== 'planned') return;
+  if (!retick(g, q, c)) recheckNext(g, [c.id]);
 }
 
 /**
@@ -1469,6 +1517,13 @@ export function sendStrandedHome(g: GameState): void {
   if (!away.length) return;
   const riding = new Set<string>();
   for (const f of Object.values(g.flights)) if (f.status === 'enroute') for (const id of passengers(f)) riding.add(id);
+  // v0.29 a ticket home bought before the fix below (UU8040) that leaves too late to come back for their next trip
+  // from where they are: dropped, so that trip is theirs again.
+  const kept = away.filter((c) => !riding.has(c.id) && dropLateHome(g, c));
+  if (kept.length) {
+    touchCrew(g);
+    recheckNext(g, kept.map((c) => c.id));
+  }
   for (const c of away) {
     if (riding.has(c.id)) continue;
     if (leaveAway(g, c) && !(leaveTrips(g, [c.id]).length && !leaveAway(g, c))) {

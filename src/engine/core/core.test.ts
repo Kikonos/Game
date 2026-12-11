@@ -183,6 +183,16 @@ describe('v0.12.1 time zones and long dates', () => {
     expect(localOffset('SJD', fromUTC(2028, 7, 15))).toBe(-420);
   });
 
+  it('v0.29 Calgary keeps Mountain time and Halifax Atlantic time (WS8000 reports 05:30 local, not 04:30)', async () => {
+    const { fromUTC, localOffset } = await import('./time');
+    expect(localOffset('YYC', fromUTC(2030, 8, 7))).toBe(-360);
+    expect(localOffset('YYC', fromUTC(2030, 1, 15))).toBe(-420);
+    expect(localOffset('YEG', fromUTC(2030, 8, 7))).toBe(-360);
+    expect(localOffset('YHZ', fromUTC(2030, 8, 7))).toBe(-180);
+    expect(localOffset('YHZ', fromUTC(2030, 1, 15))).toBe(-240);
+    expect(localOffset('YVR', fromUTC(2030, 8, 7))).toBe(-420);
+  });
+
   it('D13 a date in another year, or far off, carries its year', async () => {
     const { fmtDayRel, fmtWeekdayTime, fromUTC } = await import('./time');
     expect(fmtDayRel(fromUTC(2028, 11, 28), fromUTC(2027, 11, 18))).toBe('28 Nov 2028');

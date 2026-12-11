@@ -49,6 +49,8 @@ const AIRPORT: Record<string, number> = {
   UPG: 8, WFR: 2, TRL: 2, UGL: -3,
   // v0.11 Newfoundland keeps half-hour time (Gander, St. John's)
   YQX: -3.5, YYT: -3.5,
+  // v0.29 Calgary is on Mountain time and Halifax on Atlantic time (the longitude bands put them an hour west)
+  YYC: -7, YHZ: -4,
   // v0.12.1 Easter Island and Galápagos run behind the mainland; Kiritimati is UTC+14; Broome and Uluru
   IPC: -6, GPS: -6, CXI: 14, BME: 8, AYQ: 9.5,
 };
