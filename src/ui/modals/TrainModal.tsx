@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { BAL } from '../../engine/core/balance';
 import { DAY, dayStart, fmtDate } from '../../engine/core/time';
 import type { TrainingKind } from '../../engine/core/types';
-import { classOf, crewName, trainCrew } from '../../engine/crew';
+import { classOf, crewName, minHoursFor, passChanceOf, trainCrew, upgradeCheck } from '../../engine/crew';
 import { Modal, Seg } from '../components/ui';
 import { Help } from '../components/Help';
 import { money } from '../format';
@@ -41,6 +41,9 @@ export function TrainModal({ crewId }: { crewId: string }) {
   const q = kind === 'airport' ? CAT_C_QUAL : kind === 'command' ? { days: BAL.commandUpgrade.days, cost: BAL.commandUpgrade.cost } : { days: BAL.sccmCourse.days, cost: BAL.sccmCourse.cost };
   const convert = () => store.openModal({ kind: 'convert', crewIds: [c.id] });
   const remove = () => store.openModal({ kind: 'removeRating', crewIds: [c.id], back: { kind: 'person', crewId: c.id } });
+  // Careers round: a command upgrade or purser course goes through the Upgrade dialog (seniority, phases, pass chance).
+  const upgrade = () => store.openModal({ kind: 'upgrade', group: kind === 'command' ? 'pilot' : 'cabin', family: c.ratings[0], picks: [c.id] });
+  const up = kind === 'command' || kind === 'sccm' ? upgradeCheck(g, c) : null;
   const train = () => {
     const res = store.act((gg) => trainCrew(gg, c.id, kind as TrainingKind, c.ratings[0] ?? 'A320', kind === 'airport' ? airport : undefined));
     if (res.ok) store.closeModal();
@@ -53,6 +56,7 @@ export function TrainModal({ crewId }: { crewId: string }) {
           ? <button className="btn btn-primary" onClick={remove}><ArrowRight /> Choose the type</button>
           : kind === 'convert'
           ? <button className="btn btn-primary" onClick={convert} disabled={!!lockOf(g, 'training')}><ArrowRight /> Plan the conversion</button>
+          : up ? <button className="btn btn-primary" onClick={upgrade} disabled={!up.ok || !!lockOf(g, 'training')}><ArrowRight /> Plan the upgrade</button>
           : <button className="btn btn-primary" onClick={train} disabled={g.company.cash < q.cost || !!lockOf(g, 'training')}><GraduationCap /> Start for {money(q.cost)}</button>}
       </>
     }>
@@ -92,7 +96,9 @@ export function TrainModal({ crewId }: { crewId: string }) {
               ['Course', `${q.days} days`],
               ['Back on the line', fmtDate(dayStart(g.now) + q.days * DAY)],
               ['Cost', money(q.cost)],
+              ...(kind === 'command' ? [['Pass chance', `${Math.round(passChanceOf(g, c.id) * 100)}%`] as [string, string]] : []),
             ]} />
+            {up && !up.ok && <div className="small warn">{up.key === 'hours' ? `Needs ${minHoursFor(c.role).toLocaleString('en-US')} h` : up.why}</div>}
             <div className="small dim">Rostered duties in the course window are re-crewed automatically.</div>
           </>
         )}

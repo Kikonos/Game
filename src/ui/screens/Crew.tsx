@@ -4,7 +4,7 @@
 import { GradeMark } from '../components/RecordCard';
 import { recordOf, WARN_LABEL } from '../../engine/crew/record';
 import { RankMark } from '../components/RankMark';
-import { ArrowRightLeft, CalendarRange, Check, Hand, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Palmtree, Search, UserMinus, UserPlus, Users, X, Mountain, MessageSquareWarning } from 'lucide-react';
+import { ArrowRightLeft, CalendarRange, Check, Hand, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Medal, Palmtree, Search, UserMinus, UserPlus, Users, X, Mountain, MessageSquareWarning } from 'lucide-react';
 import { CrewPlanView, DeploymentStrip, PeakHeadsUp } from './CrewPlan';
 import { CrewNeedStrip } from './CrewNeed';
 import { LeaveView } from './CrewLeave';
@@ -213,6 +213,10 @@ export function CrewScreen() {
           </button>
         )}
         {/* v0.28.4 move crew to another type in one step. */}
+        {/* Careers round: the seniority list and upgrades. */}
+        {all.length > 0 && view === 'people' && (
+          <button className="btn" onClick={() => store.openModal({ kind: 'careers' })} aria-label="Careers and seniority"><Medal /> <span className="sc-sel-long">Careers</span></button>
+        )}
         {all.length > 0 && view === 'people' && (
           <button className={`btn ${lockOf(g, 'training') ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'moveCrew' })} disabled={!!lockOf(g, 'training')} aria-label="Move crew to another type"><ArrowRightLeft /> <span className="sc-sel-long">Move crew</span></button>
         )}

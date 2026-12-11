@@ -1,0 +1,114 @@
+/* ==========================================================================
+   Careers round: the seniority list and the Upgrade dialog (modals/CareersModal.tsx), the career line on the person
+   sheet. Built on the Move crew dialog's pieces (.mv-*, .cv-*).
+   ========================================================================== */
+
+.cr-seg-ico { width: 12px; height: 12px; vertical-align: -1px; }
+.cr-fams { flex-wrap: wrap !important; }
+
+/* ---- the ladder: the rank above, the steps, the rank below ---- */
+.cr-ladder { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: center; margin-bottom: 12px; }
+.cr-rank { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); min-width: 0; }
+.cr-rank.bad { border-color: rgba(var(--bad-rgb), 0.5); }
+.cr-rank.warn { border-color: rgba(var(--warn-rgb), 0.5); }
+.cr-steps { display: flex; gap: 6px; }
+.cr-step { display: flex; flex-direction: column; align-items: center; min-width: 58px; padding: 4px 6px; border-radius: 10px; background: rgba(var(--line-rgb), 0.06); line-height: 1.1; }
+.cr-step svg { width: 14px; height: 14px; }
+.cr-step b { font-size: 17px; }
+.cr-step.good { color: var(--good); }
+.cr-step.info { color: var(--info); }
+.cr-step.warn { color: var(--warn); }
+.cr-step.dim { color: var(--text-3); }
+.cr-step .tiny { color: var(--text-2); }
+
+/* ---- the list ---- */
+.cr-list-head { margin-bottom: 6px; }
+.cr-key-tick { display: inline-block; width: 2px; height: 10px; border-radius: 1px; background: var(--text); vertical-align: -1px; }
+.cr-list { display: flex; flex-direction: column; gap: 3px; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; }
+.cr-row {
+  display: grid; grid-template-columns: 44px 36px minmax(80px, 1.3fr) 18px minmax(60px, 1fr) 34px 132px; align-items: center; gap: 8px;
+  min-height: 38px; padding: 2px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.cr-row:hover { border-color: rgba(var(--accent-rgb), 0.4); }
+.cr-row.next { border-color: rgba(var(--accent-rgb), 0.55); background: rgba(var(--accent-rgb), 0.06); }
+.cr-row.dim-row { opacity: 0.62; }
+.cr-sen { color: var(--text-3); font-size: 12px; font-weight: 650; }
+.cr-name { min-width: 0; }
+.cr-hnum { text-align: right; }
+.cr-tagcell { display: flex; justify-content: flex-end; min-width: 0; }
+.cr-hours { position: relative; height: 8px; border-radius: 4px; background: rgba(var(--line-rgb), 0.12); }
+.cr-h-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: rgba(var(--line-rgb), 0.35); transition: width 0.35s ease; }
+.cr-h-fill.over { background: var(--info); }
+.cr-h-tick { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--text); }
+
+.cr-tag {
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; max-width: 100%; padding: 0 7px; height: 20px; border-radius: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 11px; font-weight: 700; border: 1px solid transparent;
+}
+.cr-tag svg { width: 11px; height: 11px; flex-shrink: 0; }
+.cr-tag.accent { color: var(--accent); background: rgba(var(--accent-rgb), 0.12); border-color: rgba(var(--accent-rgb), 0.35); }
+.cr-tag.good { color: var(--good); background: rgba(var(--good-rgb), 0.1); border-color: rgba(var(--good-rgb), 0.3); }
+.cr-tag.info { color: var(--info); background: rgba(var(--info-rgb), 0.1); border-color: rgba(var(--info-rgb), 0.3); }
+.cr-tag.warn { color: var(--warn); background: rgba(var(--warn-rgb), 0.12); border-color: rgba(var(--warn-rgb), 0.4); }
+.cr-tag.bad { color: var(--bad); background: rgba(var(--bad-rgb), 0.1); border-color: rgba(var(--bad-rgb), 0.35); }
+.cr-tag.dim { color: var(--text-3); background: rgba(var(--line-rgb), 0.06); font-weight: 600; }
+
+/* ---- the Upgrade dialog ---- */
+.cr-person { padding-left: 8px; }
+.cr-person .cr-sen { min-width: 34px; }
+.cr-pct { flex-shrink: 0; min-width: 40px; text-align: right; font-weight: 700; }
+.cr-pct.good, .cr-pass b.good { color: var(--good); }
+.cr-pct.accent, .cr-pass b.accent { color: var(--accent); }
+.cr-pct.warn, .cr-pass b.warn { color: var(--warn); }
+.cr-pct.bad, .cr-pass b.bad { color: var(--bad); }
+
+.cr-phases { display: flex; flex-direction: column; gap: 4px; }
+.cr-ph-bar { display: flex; gap: 2px; height: 14px; }
+.cr-ph { border-radius: 4px; }
+.cr-ph-ground { background: rgba(var(--info-rgb), 0.45); }
+.cr-ph-sim { background: rgba(var(--info-rgb), 0.7); }
+.cr-ph-line { background: var(--info); }
+.cr-ph-check { background: var(--accent); }
+.cr-ph-lbls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; }
+.cr-ph-lbls > span { min-width: 0; white-space: nowrap; }
+.cr-ph-lbls b { font-weight: 600; }
+.cr-ph-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+.cr-pass { display: grid; grid-template-columns: auto minmax(40px, 1fr) auto auto; align-items: center; gap: 8px; margin-top: 4px; }
+.cr-pass-bar { position: relative; height: 8px; border-radius: 4px; background: rgba(var(--line-rgb), 0.12); overflow: hidden; }
+.cr-pass-bar span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--good); }
+.cr-pass-bar span.accent { background: var(--accent); }
+.cr-pass-bar span.warn { background: var(--warn); }
+.cr-pass-bar span.bad { background: var(--bad); }
+
+.cr-chain { display: flex; flex-direction: column; gap: 6px; }
+.cr-chain-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.cr-node { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); }
+.cr-node.up { border-color: rgba(var(--gold-rgb), 0.5); }
+.cr-node.hire { border-color: rgba(var(--warn-rgb), 0.5); color: var(--warn); }
+.cr-node.ok { border-color: rgba(var(--good-rgb), 0.45); color: var(--good); }
+.cr-chain-ico { width: 14px; height: 14px; color: var(--text-3); }
+.cr-cmp { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); }
+.cr-cmp-row { display: grid; grid-template-columns: 96px minmax(40px, 1fr) auto 44px; align-items: center; gap: 8px; }
+.cr-cmp-bar { position: relative; height: 10px; border-radius: 5px; background: rgba(var(--line-rgb), 0.1); }
+.cr-cmp-bar span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; transition: width 0.35s ease; }
+.cr-cmp-bar .in { background: var(--accent); }
+.cr-cmp-bar .out { background: rgba(var(--line-rgb), 0.4); }
+
+/* ---- person sheet: the career line ---- */
+.cr-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.cr-line .cr-hours { flex: 1 1 80px; min-width: 60px; }
+
+@media (max-width: 900px) {
+  .cr-row { grid-template-columns: 40px 36px minmax(70px, 1fr) 18px minmax(50px, 0.8fr) 124px; }
+  .cr-hnum { display: none; }
+  .cr-list { max-height: none; }
+}
+@media (max-width: 640px) {
+  .cr-ladder { grid-template-columns: 1fr; }
+  .cr-steps { justify-content: center; }
+}
+@media (max-height: 500px) {
+  .cr-ladder { margin-bottom: 6px; gap: 8px; }
+  .cr-rank { padding: 4px 10px; gap: 4px; }
+  .cr-step { padding: 2px 6px; }
+}
