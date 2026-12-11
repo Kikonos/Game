@@ -23,6 +23,7 @@ import { farBase } from './farBase';
 import { crewName } from './generate';
 import { moraleShock } from './morale';
 import { tzDeltaH } from './rules';
+import { dropStandby } from './standby';
 import { touchCrew } from './timeline';
 
 export const CREW_BASE = {
@@ -78,8 +79,9 @@ export function crewBaseCandidates(g: GameState): BaseCandidate[] {
     .map(([code, flights]) => {
       const tzH = tzDeltaH(home, code, g.now);
       const why = flights < CREW_BASE.minFlights ? `Only ${flights} of our flights from there in 60 days`
-        : tzH > CREW_BASE.maxTzH || farBase(home, code, g.now) ? `${tzH} h from home time: too far for one crew calendar`
-          : null;
+        : tzH > CREW_BASE.maxTzH ? `${tzH} h time difference from home: too far`
+          : farBase(home, code, g.now) ? 'Too far from home: a day to fly there'
+            : null;
       return { code, flights, tzH, why };
     });
 }
@@ -148,12 +150,15 @@ export function volunteers(g: GameState, c: CrewMember, code: string): boolean {
 }
 
 /** Why a crew member cannot move to `code` now, or null. Pure. */
-export function moveBlock(_g: GameState, c: CrewMember, code: string): string | null {
+export function moveBlock(g: GameState, c: CrewMember, code: string): string | null {
   if (c.base === code) return 'Already based there';
   if (c.notice) return 'Leaving the company';
   if (c.status === 'joining') return 'Still joining';
   if (c.status === 'onDuty') return 'On duty';
   if (c.loc !== c.base && c.loc !== code) return 'Away from base';
+  // (A standby window is at their base: one under way stays where it is. Invariant run: a move during a home standby
+  // put the window at the new base while they sat at the old one.)
+  if (c.standby?.some((w) => w.from <= g.now && w.to > g.now && w.calledAt === undefined)) return 'On standby now';
   return null;
 }
 
@@ -191,6 +196,8 @@ export function moveToBase(g: GameState, ids: string[], code: string): ActionRes
   if (g.company.cash < q.cost) return { ok: false, error: 'Not enough cash' };
   for (const c of list) {
     const glad = volunteers(g, c, code);
+    // Standby still to come was planned at the old base: given up (the roster plans it again).
+    dropStandby(g, c, g.now, Infinity);
     c.base = code;
     moraleShock(g, c, 'base', glad ? CREW_BASE.glad : CREW_BASE.forced);
   }

@@ -9,7 +9,7 @@ import { ACMI_TYPES_LIST, type RatingFamily } from '../../data/acmiTypes';
 import { typeOf } from '../../engine/core/perf';
 import { DAY, fmtDate, fmtDay } from '../../engine/core/time';
 import type { GameState, Role } from '../../engine/core/types';
-import { hireCrew, hireQuote, type HireRequest, payFor, staffing } from '../../engine/crew';
+import { allCrewBases, crewBases, hireCrew, hireQuote, type HireRequest, payFor, staffing } from '../../engine/crew';
 import { crewTypeBlock } from '../../engine/leasing';
 import { Modal, Seg, Stepper } from '../components/ui';
 import { Help } from '../components/Help';
@@ -32,7 +32,8 @@ function families(g: GameState): RatingFamily[] {
 export const AOC_TYPE_NOTE = 'Crew train on our manuals for the type: OM-B, MEL and the training programme. They exist once the type is on our AOC, or its variation is filed (Company › Ladder › Add a type). Widebody operations brings the first widebody type.';
 
 function bases(g: GameState): string[] {
-  const out = [g.company.homeBase];
+  // Home and our crew bases (crew/crewBase.ts) first, then the stations of our detachments.
+  const out = allCrewBases(g);
   for (const d of Object.values(g.deployments)) if (!out.includes(d.base)) out.push(d.base);
   return out;
 }
@@ -186,7 +187,7 @@ function BaseField({ g, base, setBase }: { g: GameState; base: string; setBase: 
     <div className="field">
       <label>Base</label>
       <select className="select" value={base} onChange={(e) => setBase(e.target.value)}>
-        {bases(g).map((b) => <option key={b} value={b}>{b}{b === g.company.homeBase ? ' (home)' : ''}</option>)}
+        {bases(g).map((b) => <option key={b} value={b}>{b}{b === g.company.homeBase ? ' (home)' : crewBases(g).includes(b) ? ' (crew base)' : ''}</option>)}
       </select>
     </div>
   );
