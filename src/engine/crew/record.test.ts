@@ -8,6 +8,7 @@ import type { CrewMember, CrewRecMonth, GameState } from '../core/types';
 import { run } from '../contracts/testkit';
 import { demoFlights } from '../dev';
 import { deserialize, serialize } from '../save';
+import { fixture } from '../fixtures/compatKit';
 import { addCrew, fixtureGame } from './fixtures';
 import { closeRecordMonth, giveWarning, gradeOf, noteCheckFail, recordOf, recordsOnLoad, warningOf } from './record';
 import { AWARD_REF, awardOpen, crewOfMonth, nominees, pickCrewOfMonth } from './crewMonth';
@@ -285,6 +286,16 @@ describe('older saves', () => {
     expect(recordOf(g2, c0.id).sickSpells).toBe(1);
     // A crew of the month and a pick work on it.
     expect(awardOpen(g2)).toBe(false);
+  });
+
+  it('a real older save (v0.8 fixture) loads with empty records and no warnings', () => {
+    const g = deserialize(fixture('v08'));
+    expect(g.stats.recOnLoad).toBe(true);
+    for (const c of Object.values(g.crew)) {
+      expect(c.warn).toBeUndefined();
+      expect(Number.isFinite(recordOf(g, c.id).score)).toBe(true);
+    }
+    expect(g.crewAward).toBeUndefined();
   });
 
   it('a new hire starts with an empty record', () => {
