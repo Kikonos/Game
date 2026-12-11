@@ -126,7 +126,9 @@ describe('cadet academy', () => {
       // The junior step ends: the full scale from that day (and crewPay agrees, so the pay rounds keep it).
       const c = g.crew[ids[0]];
       stepTo(g, c.cadet!.stepUntil + DAY);
-      expect(c.salary).toBe(payFor(g, 'FO', 'A320'));
+      // Exits round: by then two years served, so the scale's step for that (crew/payScale.ts), not the bare scale.
+      expect(c.salary).toBe(crewPay(g, { ...c, cadet: undefined }));
+      expect(c.salary).toBeGreaterThanOrEqual(payFor(g, 'FO', 'A320'));
       expect(crewPay(g, c)).toBe(c.salary);
       // Records go after 60 days.
       stepTo(g, g.now + (CADET.keepDays + 1) * DAY);
