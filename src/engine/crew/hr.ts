@@ -772,7 +772,9 @@ export function dailySickness(g: GameState): void {
   const covered: string[] = [];
   let spareCover = false;
   for (const c of Object.values(g.crew)) {
-    if (c.status === 'sick' || c.status === 'joining' || c.status === 'training' || c.status === 'leave' || c.status === 'onDuty') continue;
+    // (A recurrent check day is no course: the roll is made as on any day, so the game's draws stay as they were.)
+    const checkDay = c.status === 'training' && !!c.blocks?.some((b) => b.rc && b.from <= g.now && b.to > g.now) && !c.blocks.some((b) => !b.rc && b.why === 'training' && b.from <= g.now && b.to > g.now);
+    if (c.status === 'sick' || c.status === 'joining' || (c.status === 'training' && !checkDay) || c.status === 'leave' || c.status === 'onDuty') continue;
     if (c.blocks?.some((b) => b.why === 'sick' && b.to > g.now)) continue;
     const p = (BAL.sickPerMonth / 30) * sickMult(c.morale);
     if (!chance(g, p)) continue;
