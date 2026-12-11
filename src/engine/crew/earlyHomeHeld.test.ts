@@ -23,7 +23,11 @@ function tourGame(): { g: GameState; p: Pairing; id: string } {
   const p = Object.values(g.pairings).filter((q) => q.tour && q.status === 'active' && openDuties(g, q).length > 2
     && q.slots.some((s) => s.crewId && g.crew[s.crewId].loc === 'DUB' && !s.guest && !s.locked)).sort((a, b) => a.start - b.start)[0];
   expect(p).toBeTruthy();
-  const id = p.slots.find((s) => s.crewId && g.crew[s.crewId].loc === 'DUB' && !s.guest && !s.locked)!.crewId!;
+  // (One on no later part of the set's tour: recurrent check days in the set can split a tour and keep some of its
+  // crew on both parts, and those stay on station when taken off this one.)
+  const later = (id: string) => Object.values(g.pairings).some((q) => q !== p && q.tour?.set === p.tour!.set && q.deploymentId === p.deploymentId && q.status !== 'done' && q.status !== 'broken' && q.slots.some((s) => s.crewId === id));
+  const ok = (s: Pairing['slots'][number]) => !!s.crewId && g.crew[s.crewId].loc === 'DUB' && !s.guest && !s.locked;
+  const id = (p.slots.find((s) => ok(s) && !later(s.crewId!)) ?? p.slots.find(ok))!.crewId!;
   return { g, p, id };
 }
 const notes = (g: GameState) => g.messages.filter((m) => / go(es)? home early$/.test(m.title));
