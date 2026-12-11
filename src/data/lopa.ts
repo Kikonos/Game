@@ -292,15 +292,15 @@ export const LOPA: Record<string, TypeLopa> = {
   },
   b743: {
     decks: [b747main([170, 230, 430, 400, 440], 560), b747upper(170, 330)], y: [3, 4, 3], j: [2, 2, 2], upper: { y: [3, 3], j: [2, 2] },
-    rest: { cc: { where: 'overhead', deck: 'main', door: 5, len: 160 } }, src: 'Boeing 747 ACAPS (stretched upper deck)',
+    rest: { fc: { where: 'room', deck: 'upper', door: 0, len: 44 }, cc: { where: 'overhead', deck: 'main', door: 5, len: 160 } }, src: 'Boeing 747 ACAPS (stretched upper deck)',
   },
   b741: {
     decks: [b747main([170, 230, 430, 400, 440], 560, false), b747upper(150, 160, true)], y: [3, 4, 3], j: [2, 2, 2], upper: { y: [3, 3], j: [2, 2] },
-    rest: { cc: { where: 'overhead', deck: 'main', door: 5, len: 160 } }, src: 'Boeing 747 ACAPS (short upper deck, spiral stairs)',
+    rest: { fc: { where: 'room', deck: 'upper', door: 0, len: 44 }, cc: { where: 'overhead', deck: 'main', door: 5, len: 160 } }, src: 'Boeing 747 ACAPS (short upper deck, spiral stairs)',
   },
   b742: {
     decks: [b747main([170, 230, 430, 400, 440], 560, false), b747upper(150, 160, true)], y: [3, 4, 3], j: [2, 2, 2], upper: { y: [3, 3], j: [2, 2] },
-    rest: { cc: { where: 'overhead', deck: 'main', door: 5, len: 160 } }, src: 'Boeing 747 ACAPS (short upper deck, spiral stairs)',
+    rest: { fc: { where: 'room', deck: 'upper', door: 0, len: 44 }, cc: { where: 'overhead', deck: 'main', door: 5, len: 160 } }, src: 'Boeing 747 ACAPS (short upper deck, spiral stairs)',
   },
 };
 

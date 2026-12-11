@@ -30,7 +30,10 @@ export interface CabinPreset {
   y: number;
   /** v0.27.6 First class suites, counted inside `j` (every premium-seat rule and sum keeps working): 14F/76J is j 90, f 14. */
   f?: number;
-  /** v0.27.6 the cabin crew rest of this layout where it differs by cabin (A380): 'md' a main-deck compartment, 'none' no bunks (curtained business seats). */
+  /**
+   * v0.27.6 the cabin crew rest of this layout where it differs from the type's (A380 four-class): 'md' a main-deck
+   * compartment in place of the type's. v0.29: 'none' (no cabin crew bunks) only in older saves, repaired on load.
+   */
   crc?: CabinCrc;
   /** v0.28.3 a refit option only: market offers of a cabinRoll type never come with it. */
   noRoll?: boolean;
@@ -374,18 +377,19 @@ export const ACMI_TYPES_LIST: AcmiType[] = ([
   {
     id: 'a388', name: 'Airbus A380-800', short: 'A388', family: 'A380', body: 'wide', engines: 4, catalog: 'a388', art: 'a388', tier: 3,
     // v0.27.6 Emirates' A380 cabins (the player's table): First suites (a short front row of two window
-    // suites, as Emirates has it) and business upstairs, economy on the main deck,
-    // with a main-deck crew rest (MD-CRC) on the long-haul ones; the two-class 615 puts 130 economy seats upstairs too.
-    // Market offers come with any of them (cabinRoll); a refit moves between them.
+    // suites, as Emirates has it) and business upstairs, economy on the main deck; the two-class 615 puts 130 economy
+    // seats upstairs too. Market offers come with any of them (cabinRoll); a refit moves between them.
+    // v0.29 (bmxiyuo6848r6) every A380 has both crew rests: the pilots' room by the cockpit and the cabin crew's bunks
+    // below the main deck (Singapore, Lufthansa, Qantas); the four-class cabin has them on the main deck (crc 'md').
+    // v0.29 (bmxiyxh94fe6d) one three-class cabin: 14F/76J/399Y, 401Y and 429Y were near copies (MERGED_CABINS).
     cabins: [
-      { ...c('14F/76J/399Y', 'three-class', 90, 0, 399), f: 14, crc: 'md' }, { ...c('14F/76J/401Y', 'three-class', 90, 0, 401), f: 14, crc: 'md' },
-      { ...c('14F/76J/427Y', 'three-class', 90, 0, 427), f: 14, crc: 'none' }, { ...c('14F/76J/429Y', 'three-class', 90, 0, 429), f: 14, crc: 'none' },
-      { ...c('58J/557Y', 'two-class', 58, 0, 557), crc: 'none' },
+      { ...c('14F/76J/427Y', 'three-class', 90, 0, 427), f: 14 },
+      { ...c('58J/557Y', 'two-class', 58, 0, 557) },
       // v0.28.3 four classes (Emirates with premium economy: 14F/76J/56W/338Y) and a one-class cabin for charter.
-      { ...c('14F/76J/56W/338Y', 'four-class', 90, 56, 338), f: 14, crc: 'md', noRoll: true }, { ...c('700Y', 'all-economy', 0, 0, 700), crc: 'none', noRoll: true },
+      { ...c('14F/76J/56W/338Y', 'four-class', 90, 56, 338), f: 14, crc: 'md', noRoll: true }, { ...c('700Y', 'all-economy', 0, 0, 700), noRoll: true },
     ], cabinRoll: true, maxSeats: 868,
     rangeNm: 8100, cruiseKt: 490, turnMin: 120, cockpitMin: 2, cabinTypical: 17, restClass: 1, etopsMax: 0, minRunwayM: 3300,
-    rateBH: 12_500, lastYear: 2021, fuelTBH: 12, maintBH: 4000, rentMonth: 450_000, firstYear: 2007, valueUsed: 30_000_000, hPerCycle: 8.5, cCheck: 4_500_000, insuranceMonth: 36_840,
+    rateBH: 12_500, lastYear: 2021, fuelTBH: 12, maintBH: 4000, rentMonth: 450_000, firstYear: 2007, valueUsed: 30_000_000, hPerCycle: 8.5, cCheck: 4_500_000, insuranceMonth: 38_520,
     aCheckFH: 1000, aCheckHours: 24, cCheckMonths: 24, cCheckDays: 28, pilotsPerAircraft: 20, scarcity: 0.9, available: true, rest: TR(1, 'ccrc', 14, null, false, null), yAbreast: 10, pursers: 2,
   },
   {

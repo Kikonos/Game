@@ -511,7 +511,7 @@ function build(typeId: string, cab: CabinIn, opts: MapOpts): SeatMapResult {
         const sp = L.rest[who];
         if (!sp || sp.deck !== d.id) continue;
         // The cabin's own crew rest (cab.crc) replaces the drawing's compartment for the cabin crew.
-        if (who === 'cc' && cab.crc) continue;
+        if (who === 'cc' && cab.crc === 'md') continue;
         let y = 0;
         // A room (pilots' bunks behind the flight deck) sits over the first galley and lavatory block.
         if (sp.where === 'room') {

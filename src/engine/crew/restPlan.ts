@@ -64,10 +64,9 @@ const better = (fitted: RestFacility | null, seats: RestFacility | null): RestFa
 export function effectiveRest(typeId: string, cabin: { j: number; crc?: CabinCrc }, fitted: AcRest): AcRest {
   if (!ACMI_TYPES[typeId]) return fitted;
   const s = seatRest(typeId, cabin);
-  // v0.27.6 a cabin laid out without the cabin crew compartment (A380 517 / 519 / 615 seats): its space is seats, so
-  // the cabin crew rest in curtained business seats; the pilots keep their room by the cockpit.
-  const cc = cabin.crc === 'none' && fitted.cc?.kind === 'ccrc' ? null : fitted.cc;
-  return { fc: better(fitted.fc, s.fc), cc: better(cc, s.cc) };
+  // v0.29 (bmxiyuo6848r6) no cabin takes the cabin crew's bunks away while the pilots keep theirs: bunks come as a
+  // pair (v0.27.6 had A380 cabins with pilot bunks only; a stale crc 'none' in an old save changes nothing).
+  return { fc: better(fitted.fc, s.fc), cc: better(fitted.cc, s.cc) };
 }
 
 /**
@@ -240,14 +239,15 @@ export const restWhere = (k: RestKind): string => (k === 'fcrc' || k === 'ccrc' 
 export const restWords = (k: RestKind): string => (k === 'fcrc' || k === 'ccrc' ? 'bunks' : k === 'ldmcr' ? 'lower-deck bunks' : k === 'jSeats' ? 'business seats' : k === 'ySeats' ? 'economy seats' : 'recliners');
 
 /**
- * 'bunks by the cockpit (class 1, 2 bunks)', 'overhead bunks (class 1, 8 bunks)', 'main-deck bunks (class 1, 14
+ * 'bunks by the cockpit (class 1, 2 bunks)', 'overhead bunks (class 1, 8 bunks)', 'bunk room (class 1, 14
  * bunks)' (A380), 'lower-deck crew rest module (class 1, 7 bunks)', 'business seats, curtained (class 2, 4 seats)',
- * 'crew rest recliners (class 3, 3 seats)', 'none'. `typeId` only picks the A380's lower-deck words. Pure.
+ * 'crew rest recliners (class 3, 3 seats)', 'none'. `typeId` only picks the A380's words. Pure.
  */
 export function restText(f: RestFacility | null, _side: 'fc' | 'cc', typeId?: string): string {
   if (!f) return 'none';
   const [what, unit] = KIND_TEXT[f.kind];
-  const name = f.kind === 'ccrc' && typeId === 'a388' ? 'main-deck bunks' : what;
+  // v0.29 the A380's cabin crew bunks are below the main deck (on it in the four-class cabin): a bunk room either way.
+  const name = f.kind === 'ccrc' && typeId === 'a388' ? 'bunk room' : what;
   return `${name} (class ${f.cls}, ${f.places} ${unit}${f.places === 1 ? '' : 's'})`;
 }
 

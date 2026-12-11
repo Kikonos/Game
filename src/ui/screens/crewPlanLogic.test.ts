@@ -1,7 +1,7 @@
 // v0.14 crew sets in plain words: the strip's sentence, the card's home fleet, the "i" lines.
 import { describe, expect, it } from 'vitest';
 import type { FamilyPlan, SetRole } from '../../engine/crew';
-import { fleetShort, perAircraftText, planSentence, ratingLine, roleCount, setsWhyLines } from './crewPlanLogic';
+import { fleetShort, PEAK_LINES, peakShown, perAircraftText, planSentence, ratingLine, roleCount, setsWhyLines } from './crewPlanLogic';
 
 const role = (r: SetRole['role'], balance: number): SetRole => ({ role: r, perSet: 1, need: 5, have: 5 + balance, joining: 0, inClass: 0, away: 0, shared: 0, balance, covered: 0, perSetAll: 1 });
 const plan = (o: Partial<FamilyPlan>): FamilyPlan => ({
@@ -59,5 +59,21 @@ describe('v0.25 sets per aircraft to one decimal', () => {
     expect(perAircraftText(10, 2, 5)).toBe('5');
     expect(perAircraftText(23, 5, 5)).toBe('4.6');
     expect(perAircraftText(0, 0, 5)).toBe('5');
+  });
+});
+
+describe('bmxi1b1w24vte the busy-month lines in Crew > People', () => {
+  const rows = [{ id: 'a', serious: false }, { id: 'b', serious: true }, { id: 'c', serious: true }, { id: 'd', serious: false }];
+  it('People: the serious lines first, two of them, the rest behind "+N more"', () => {
+    expect(PEAK_LINES).toBe(2);
+    const { shown, more } = peakShown(rows, false, false);
+    expect(shown.map((r) => r.id)).toEqual(['b', 'c']);
+    expect(more).toBe(2);
+    const all = peakShown(rows, false, true);
+    expect(all.shown.map((r) => r.id)).toEqual(['b', 'c', 'a', 'd']);
+    expect(all.more).toBe(0);
+  });
+  it('Planning: every line in the forecast order', () => {
+    expect(peakShown(rows, true, false)).toEqual({ shown: rows, more: 0 });
   });
 });

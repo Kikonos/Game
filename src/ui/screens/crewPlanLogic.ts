@@ -77,3 +77,16 @@ export function perAircraftText(setsNeeded: number, aircraft: number, fallback: 
   const v = Math.round((setsNeeded / aircraft) * 10) / 10;
   return Number.isInteger(v) ? String(v) : v.toFixed(1);
 }
+
+/** bmxi1b1w24vte the People view's busy-month lines before "+N more". */
+export const PEAK_LINES = 2;
+
+/**
+ * bmxi1b1w24vte which busy-month lines show: Planning (`full`) every one in the forecast's order; People the serious
+ * ones first, PEAK_LINES of them until opened, and how many more wait behind "+N more". Pure.
+ */
+export function peakShown<T extends { serious: boolean }>(rows: T[], full: boolean, open: boolean): { shown: T[]; more: number } {
+  const order = full ? rows : [...rows.filter((r) => r.serious), ...rows.filter((r) => !r.serious)];
+  const shown = full || open ? order : order.slice(0, PEAK_LINES);
+  return { shown, more: order.length - shown.length };
+}

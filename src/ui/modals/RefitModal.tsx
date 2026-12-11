@@ -203,6 +203,9 @@ export function RefitModal({ aircraftId, layout, offerId, rest, restOption, afte
                 <div className="rf-opts" role="group" aria-label="Crew rest refits">
                   {restOpts.map((o) => <RestOptionRow key={o.id} o={o} on={o.id === ropt?.id} onPick={() => { setOptId(o.id); reset(); setGrid(false); }} />)}
                 </div>
+              ) : now.fc?.cls === 1 && now.cc?.cls === 1 ? (
+                // bmxiyuo6848r6 bunks for both crews is the best rest (class 1): nothing to upgrade, said as good news.
+                <div className="small rf-best"><BedDouble aria-hidden /> Bunks for pilots and cabin crew. That is the best rest, nothing to upgrade.</div>
               ) : <div className="small rf-why">No crew rest upgrade for the {t.short}{t.id === 'b763' ? ' (767-300ERs never have crew bunks)' : ''}.</div>}
             </>
           )}

@@ -99,24 +99,36 @@ describe('seat map', () => {
     expect(m.decks[1].abreast.Y).toBe('2-4-2');
   });
 
-  it('v0.27.6 the Emirates A380: First and business upstairs with the bar, economy downstairs, the main-deck crew rest', () => {
+  it('v0.27.6 the Emirates A380: First and business upstairs with the bar, economy downstairs; v0.29 one three-class cabin, both crew rests', () => {
     const p = cabinPresets('a388');
-    expect(p.map((x) => [x.label, x.j + x.w + x.y])).toEqual([['14F/76J/399Y', 489], ['14F/76J/401Y', 491], ['14F/76J/427Y', 517], ['14F/76J/429Y', 519], ['58J/557Y', 615], ['14F/76J/56W/338Y', 484], ['700Y', 700]]);
-    const m = seatMap('a388', p[0]);
+    expect(p.map((x) => [x.label, x.j + x.w + x.y])).toEqual([['14F/76J/427Y', 517], ['58J/557Y', 615], ['14F/76J/56W/338Y', 484], ['700Y', 700]]);
+    const m = seatMap('a388', p[0], { bunks: true });
     if (!m.ok) throw new Error('no map');
     const [main, upper] = m.decks;
     expect(upper.counts).toMatchObject({ F: 14, J: 76, Y: 0 });
     expect(upper.abreast).toEqual({ F: '1-2-1', J: '1-2-1' });
     expect(upper.mons.some((x) => x.kind === 'BAR')).toBe(true);
-    expect(main.counts).toMatchObject({ F: 0, J: 0, Y: 399 });
-    expect(main.rest).toEqual([expect.objectContaining({ who: 'cc', where: 'room' })]);
-    // No crew rest compartment in the 517-seat cabin: the space is economy seats.
-    const n = seatMap('a388', p[2]);
-    expect(n.ok && n.decks[0].rest).toEqual([]);
+    expect(main.counts).toMatchObject({ F: 0, J: 0, Y: 427 });
+    // bmxiyuo6848r6 pilots by the cockpit and cabin crew below the main deck.
+    expect(main.rest.map((r) => [r.who, r.where]).sort()).toEqual([['cc', 'lower'], ['fc', 'room']]);
+    // The four-class cabin: the cabin crew's bunks on the main deck instead (drawn on every tab).
+    const four = seatMap('a388', p[2], { bunks: true });
+    expect(four.ok && four.decks[0].rest.map((r) => [r.who, r.where]).sort()).toEqual([['cc', 'room'], ['fc', 'room']]);
     // 615 seats: 58 business and 128 economy upstairs (2-4-2), the main deck full.
-    const two = seatMap('a388', p[4]);
+    const two = seatMap('a388', p[1]);
     expect(two.ok && two.decks[1].counts).toMatchObject({ J: 58, Y: 128 });
     expect(seatMapSvg(m)).toContain('sm-suite');
+  });
+
+  it('bmxiyuo6848r6 a type that can have bunks draws both: the pilots\' and the cabin crew\'s', () => {
+    for (const t of ACMI_TYPES_LIST) {
+      if (t.rest.bunkShare <= 0 && !t.rest.mro) continue;
+      const p = t.cabins.find((c) => c.layout !== 'all-economy') ?? t.cabins[0];
+      const m = seatMap(t.id, p, { bunks: true });
+      if (!m.ok) continue;
+      const who = new Set(m.decks.flatMap((d) => d.rest.map((r) => r.who)));
+      expect([t.id, [...who].sort()]).toEqual([t.id, ['cc', 'fc']]);
+    }
   });
 
   it('crew rest recliners are drawn on top of the cabin; bunks as compartments', () => {
