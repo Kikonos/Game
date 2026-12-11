@@ -23,6 +23,7 @@ import { Gauge } from '../components/Gauge';
 import { LockNote, lockedProps } from '../components/Locked';
 import { RankMark } from '../components/RankMark';
 import { RecordCard } from '../components/RecordCard';
+import { CareerLine } from './CareersModal';
 import { restNow } from '../components/problemLogic';
 import { Modal } from '../components/ui';
 import { money } from '../format';
@@ -371,6 +372,8 @@ function Essentials({ g, c }: { g: GameState; c: CrewMember }) {
       {sv.text && <div className={`small sc-crew-status ${sv.tone === 'info' ? 'accent' : sv.tone}`}>{sv.text}</div>}
       {/* Records round: the record and grade, warnings. */}
       {!joining && <RecordCard g={g} c={c} />}
+      {/* Careers round: seniority and the way up. */}
+      {!joining && <CareerLine g={g} c={c} />}
       <div className="ps-morale">
         <div className="row between small"><span className="muted">Morale</span><span className="num"><b>{m.value}</b><span className="dim"> / 100 · trend {signed(m.trend14d) || '0'}</span></span></div>
         <div className={`bar thin ${moraleTone(m.value)}`}><span style={{ width: `${Math.min(100, m.value)}%` }} /></div>

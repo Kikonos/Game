@@ -1245,6 +1245,8 @@ export interface CrewMember {
   warn?: { level: 1 | 2 | 3; at: Minute; why: string };
   /** Records round: when they were last picked as crew of the month (crew/crewMonth.ts). */
   cotm?: Minute;
+  /** Careers round (crew/career.ts): a failed command check; no new upgrade before this minute. */
+  upgradeRetry?: Minute;
 }
 
 /** Records round: one month of a crew member's record (crew/record.ts). Every count is optional (absent = 0). */
@@ -1523,6 +1525,8 @@ export interface TrainingItem {
   classId?: string;
   /** v0.26 the Category C aerodrome of an 'airport' qualification. */
   airport?: string;
+  /** Careers round: a command course with phases and a final check that can be failed (absent on older items: they pass). */
+  check?: true;
 }
 
 /** v0.6: a conversion class (bulk type rating): up to BAL.conv.classMax crew of one group and course. */
@@ -2060,6 +2064,9 @@ export interface Stats {
   moraleLowWarned?: boolean;
   /** v0.6: rated pilot hires of the last 30 days [ordered, 'family:role', count] (the rated market's pool). */
   ratedHires?: [Minute, string, number][];
+  /** Careers round (crew/career.ts): per family, the last internal upgrade booked and the last captain hired from outside. */
+  upgradedAt?: Record<string, Minute>;
+  cptOutsideAt?: Record<string, Minute>;
   /** v0.6: required seats an on-board spare took over this month (reset by the monthly morale line). */
   sparesCovered?: number;
   /** v0.10.2 technical dispatch reliability by day (day number → [revenue departures, technical failures: off > 15 min

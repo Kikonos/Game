@@ -201,6 +201,9 @@ export type ModalSpec =
   | { kind: 'classes' }
   /** v0.28.4 Move crew to another type in one step (Crew › People header, a crew-needed meter: its type and rank). */
   | { kind: 'moveCrew'; hint?: { family: RatingFamily; role: Role } }
+  /** Careers round: the seniority list and the Upgrade dialog (ui/modals/CareersModal.tsx). */
+  | { kind: 'careers'; group?: 'pilot' | 'cabin'; family?: RatingFamily }
+  | { kind: 'upgrade'; group?: 'pilot' | 'cabin'; family?: RatingFamily; picks?: string[] }
   /** v0.23 the class planner (Crew › Planning › Plan classes) and Remove type rating for cabin crew (ui/modals/ClassPlanModal.tsx). */
   | { kind: 'classPlan'; family?: RatingFamily; group?: 'cabin' | 'pilot'; crewIds?: string[]; onBooked?: () => void }
   /** v0.27.2 Category C airport training for many captains at once. */

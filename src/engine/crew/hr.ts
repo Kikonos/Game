@@ -29,6 +29,7 @@ import type { Seg } from './rules';
 import { lockOf, noteHired } from '../scenario/rules';
 import { crewTypeBlock } from '../leasing/aoc';
 import { noteSick } from './record';
+import { minHoursFor, onUpgradeCheck, upgradeCheck } from './career';
 
 export interface HireRequest {
   role: Role;
@@ -131,6 +132,8 @@ export function hireCrew(g: GameState, r: HireRequest): ActionResult<{ crewIds: 
   }
   post(g, 'hiring', -q.cost);
   noteHired(g, n);
+  // Careers round: a captain from outside (first officers waiting for command notice it: crew/career.ts careerWait).
+  if (r.role === 'CPT') (g.stats.cptOutsideAt ??= {})[r.family] = g.now;
   if (isPilot(r.role)) {
     const h = (g.stats.ratedHires ??= []).filter(([t]) => t > g.now - 30 * DAY);
     h.push([g.now, poolKey(r.family, r.role), n]);
@@ -187,6 +190,11 @@ export function trainCrew(g: GameState, crewId: string, kind: TrainingKind, fami
     if (c.totalHours < BAL.commandUpgrade.minHours) return { ok: false, error: `Needs ${BAL.commandUpgrade.minHours.toLocaleString('en-US')} h (has ${Math.round(c.totalHours).toLocaleString('en-US')})` };
   }
   if (kind === 'sccm' && c.role !== 'CC') return { ok: false, error: 'Only cabin crew take the purser course' };
+  // Careers round: the ladder's rules (hours, a grade above D, no final warning, no retry date, no bond).
+  if (kind === 'command' || kind === 'sccm') {
+    const x = upgradeCheck(g, c);
+    if (!x.ok && x.key !== 'busy') return { ok: false, error: x.key === 'hours' ? `Needs ${minHoursFor(c.role).toLocaleString('en-US')} h (has ${Math.round(c.totalHours).toLocaleString('en-US')})` : `${crewName(c)}: ${x.why}` };
+  }
   // v0.26 a Category C airport qualification (AMC1 ORO.FC.105(c)): captains, once per airport.
   if (kind === 'airport') {
     if (!airport || !isCatC(airport)) return { ok: false, error: 'Not a Category C airport' };
@@ -204,7 +212,7 @@ export function trainCrew(g: GameState, crewId: string, kind: TrainingKind, fami
   c.blocks = [...(c.blocks ?? []), { from: start, to: end, why: 'training' }];
   dropStandby(g, c, start, end);
   if (c.status !== 'onDuty' && kind !== 'airport') c.status = 'training';
-  const item = { id: nextId(g, 't'), crewId, kind, family, start, end, cost, ...(kind === 'airport' ? { airport } : {}) };
+  const item = { id: nextId(g, 't'), crewId, kind, family, start, end, cost, ...(kind === 'airport' ? { airport } : {}), ...(kind === 'command' ? { check: true as const } : {}) };
   g.training.push(item);
   post(g, 'training', -cost);
   schedule(g, end, 'training.done', item.id);
@@ -674,7 +682,16 @@ export function onTrainingDone(g: GameState, ev: SimEvent): void {
   if (item.kind === 'typeRating' || item.kind === 'conversion') {
     if (!c.ratings.includes(item.family)) c.ratings.push(item.family);
   } else if (item.kind === 'airport' && item.airport) grantAirport(c, item.airport);
-  else if (item.kind === 'command') c.role = 'CPT';
+  else if (item.kind === 'command') {
+    // Careers round: the final check of a phased course (older items without it pass, as before).
+    if (item.check && !onUpgradeCheck(g, item, c)) {
+      clearBlock(c, 'training');
+      if (c.status === 'training') c.status = 'available';
+      touchCrew(g);
+      return;
+    }
+    c.role = 'CPT';
+  }
   else if (item.kind === 'sccm') c.role = 'PUR';
   c.salary = crewPay(g, c);
   clearBlock(c, 'training');

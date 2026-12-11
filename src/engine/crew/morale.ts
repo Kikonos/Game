@@ -46,7 +46,7 @@ export interface MoraleSummary {
 
 export const MORALE_LABEL: Record<MoraleDriver, string> = {
   policy: 'Pay & tours', hotel: 'Hotels', tour: 'Long tour', offAway: 'Days off away', workload: 'Workload', lateChange: 'Late changes',
-  discretion: 'Extended duties', mission: 'Missions', extraCrew: 'Extra crew', career: 'New type', pay: 'Pay', recognition: 'Recognition',
+  discretion: 'Extended duties', mission: 'Missions', extraCrew: 'Extra crew', career: 'Career', pay: 'Pay', recognition: 'Recognition',
   standby: 'Long standby runs', daysOff: 'Days off', leave: 'Leave', offMoved: 'Day off moved', logLater: 'Report times changed', warning: 'Warning',
 };
 
@@ -79,11 +79,21 @@ export function resignMult(m: number): number {
   return pts[pts.length - 1][1];
 }
 
-/** Monthly resignation chance of a crew member (bonded pilots × bondFactor). */
+/**
+ * Careers round: the career pull on one crew member (crew/career.ts careerPull, set from index.ts so this module does
+ * not import the records): the day's career morale (≤ 0) and the resignation multiplier (≥ 1).
+ */
+let careerHook: ((g: GameState, c: CrewMember) => { drift: number; resignX: number }) | null = null;
+export function setCareerHook(f: typeof careerHook): void {
+  careerHook = f;
+}
+
+/** Monthly resignation chance of a crew member (bonded pilots × bondFactor; a long wait for command × careerPull). */
 export function resignChance(g: GameState, c: CrewMember): number {
   if (c.notice) return 0;
   const bond = c.bondUntil !== undefined && c.bondUntil > g.now ? BAL.conv.bondFactor : 1;
-  return M().resignPerMonth * resignMult(c.morale) * bond;
+  const career = careerHook?.(g, c).resignX ?? 1;
+  return M().resignPerMonth * resignMult(c.morale) * bond * career;
 }
 
 // ---------- changes ----------
@@ -232,6 +242,9 @@ function dailyDrivers(g: GameState, c: CrewMember, target: number): Partial<Reco
   let duty = 0;
   for (const e of c.log) if (e.end > g.now - 28 * DAY) duty += e.end - e.start;
   if (duty > M().heavy28dH * 60) out.workload = M().heavy;
+  // Careers round: a long wait for a move up (crew/career.ts).
+  const career = careerHook?.(g, c).drift ?? 0;
+  if (career) out.career = career;
   // The pull toward the target, shown as the policies' part of it.
   const pol = (target - M().target) * M().revert;
   if (pol) out.policy = pol;
@@ -335,7 +348,7 @@ export function resignRoll(g: GameState, c: CrewMember): boolean {
 export const LEAVE_WHY: Partial<Record<MoraleDriver, string>> = {
   policy: 'low per diem or long tours', pay: 'salaries paid late', hotel: 'poor hotels', tour: 'long weeks away from home',
   workload: 'too many hours', lateChange: 'late roster changes', offMoved: 'days off moved or taken', leave: 'leave requests declined',
-  discretion: 'duties extended past the plan', daysOff: 'too few days off', extraCrew: 'flying short-handed', career: 'a new type to learn',
+  discretion: 'duties extended past the plan', daysOff: 'too few days off', extraCrew: 'flying short-handed', career: 'waiting to move up',
 };
 
 /** Why a crew member resigned, in plain words ('salaries paid late and poor hotels'); '' when no driver stands out. Pure. */

@@ -28,7 +28,7 @@ const who = (n: number, r: Role) => `${n} ${n === 1 ? ROLE_ONE[r] : ROLE_PL[r]}`
 const short = (g: GameState, t: number) => toDate(toLocal(g.company.homeBase, t)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /** A type's crew of the rank against the need: now, then after the move (bar, need tick, numbers). */
-function Cover({ label, c, out }: { label: string; c: MoveCoverage; out: boolean }) {
+export function Cover({ label, c, out }: { label: string; c: MoveCoverage; out: boolean }) {
   const max = Math.max(1, c.now, c.after, c.during, c.need) * 1.12;
   const tone = (v: number) => (c.need && v < c.need ? (v < c.need * 0.8 ? 'bad' : 'warn') : 'good');
   const low = out && c.during < c.need && c.during < c.after;

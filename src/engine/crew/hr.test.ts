@@ -108,12 +108,18 @@ describe('training', () => {
     fo.totalHours = 5_000;
     expect(trainCrew(g, fo.id, 'command', 'A320').ok).toBe(true);
     const cc = Object.values(g.crew).find((c) => c.role === 'CC')!;
+    // Careers round: the purser course needs BAL.career.purserMinHours on the line.
+    cc.totalHours = BAL.career.purserMinHours - 1;
+    expect(trainCrew(g, cc.id, 'sccm', 'A320').ok).toBe(false);
+    cc.totalHours = BAL.career.purserMinHours;
     expect(trainCrew(g, cc.id, 'sccm', 'A320').ok).toBe(true);
     run(g, dayStart(g.now) + BAL.sccmCourse.days * DAY + 1);
     expect(cc.role).toBe('PUR');
     expect(fo.role).toBe('FO');
     run(g, dayStart(g.now) + BAL.commandUpgrade.days * DAY);
-    expect(fo.role).toBe('CPT');
+    // Careers round: the final check can be failed (back to FO with a retry date).
+    if (fo.role !== 'CPT') expect(fo.upgradeRetry).toBeGreaterThan(g.now);
+    expect(g.training.some((t) => t.crewId === fo.id)).toBe(false);
   });
 
   it('training takes the crew member off rostered work and the slots are refilled', () => {

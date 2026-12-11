@@ -977,4 +977,25 @@ export const BAL = {
     /** Warnings: morale for a talk, a written and a final warning; days a warning stays on file without a new one. */
     warn: { morale: [-2, -4, -6] as [number, number, number], keepDays: 365 },
   },
+  /**
+   * Careers round (crew/career.ts): seniority, upgrades by seniority, the command course and career pressure.
+   * Command course: the 42 days of commandUpgrade in four phases (ground school, simulator, line training with a
+   * training captain, the final line check). The pass chance at the check follows the record score: `atC` at the C
+   * cut-off (55), `atA` at the A cut-off (85), straight between, held within [min, max]. Airlines report command
+   * upgrade failure rates of roughly one in ten to one in five. A fail: back to FO, a new try after `retryMonths`.
+   * Cabin crew need `purserMinHours` on the line for the purser (SCCM) course, which always passes.
+   * Skipping a more senior eligible person: `skipShock` career morale for them.
+   * Waiting: an eligible FO (hours, grade, no final warning) whose wait passes `graceMonths` with no upgrade in their
+   * family loses career morale each day (`base`, then `perMonth` more for each month past the grace, at most `max`),
+   * ×`outsideX` while a captain of their family was hired from outside in the last `outsideMonths`. Their monthly
+   * resignation chance rises by `resignPerMonth` a month past the grace (at most +`resignMax`). The wait starts at the
+   * latest of: hired, an upgrade booked in their family, a failed check, and the day their hours passed the minimum
+   * (estimated at `hoursPerYear`). Morale reverts 3 % a day to the target, so a daily −0.1 is about −3 at rest.
+   */
+  career: {
+    phases: [['ground', 'Ground school', 8], ['sim', 'Simulator', 12], ['line', 'Line training', 18], ['check', 'Final check', 4]] as [string, string, number][],
+    pass: { atC: 0.7, atA: 0.95, min: 0.55, max: 0.97 },
+    retryMonths: 6, failMorale: -4, skipShock: -3, purserMinHours: 1_500,
+    wait: { graceMonths: 12, hoursPerYear: 800, base: -0.03, perMonth: -0.01, max: -0.1, outsideX: 1.5, outsideMonths: 12, resignPerMonth: 0.04, resignMax: 0.5 },
+  },
 } as const;
