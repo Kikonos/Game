@@ -191,6 +191,29 @@ describe('closures (§5.4)', () => {
   });
 });
 
+describe('v0.29 a waiting trip and the next job on its aircraft', () => {
+  // Seed 2 bot (CS-TWQ, Niger coup): Wait put AWL145 LAD–NIM on top of the next job's legs on the same aircraft.
+  it('the next job moves a turn behind the waiting legs (excused, no penalty); nothing overlaps', () => {
+    const g = newGame(31);
+    const ac = leased(g);
+    const t = g.now + 2 * DAY;
+    const into = trip(g, ac.id, [['AMM', 'BGW', t], ['BGW', 'AMM', t + 3 * 60]]);
+    const e = startEvent(g, { ...TPL_BY_ID.airspaceIraq, closeP: 1, days: [4, 4] });
+    const b = e.end + 4 * 60;
+    const next = trip(g, ac.id, [['AMM', 'CAI', b], ['CAI', 'AMM', b + 4 * 60]]);
+    const pen0 = g.finance.current.lines.penalties ?? 0;
+    resolveDecision(g, g.decisions.find((x) => x.kind === 'airspace')!.id, 'wait');
+    expect(into.fl[0].std).toBe(e.end + 3 * 60);
+    const turn = typeOf(ac.typeId).turnMin;
+    expect(next.fl[0].status).toBe('scheduled');
+    expect(next.fl[0].std).toBeGreaterThanOrEqual(into.fl[1].sta + turn);
+    expect(next.fl[0].excused).toBeGreaterThan(0);
+    const legs = flightsOf(g, ac.id).filter((f) => f.status === 'scheduled').sort((x, y) => x.std - y.std);
+    for (let i = 1; i < legs.length; i++) expect(legs[i].std, legs[i].no).toBeGreaterThanOrEqual(legs[i - 1].sta);
+    expect(g.finance.current.lines.penalties ?? 0).toBe(pen0);
+  });
+});
+
 describe('war-risk cover (§5.4)', () => {
   it('costs per landing by level, widebody × 1.8; a wet client is re-billed', () => {
     expect(warRiskCost(1, false)).toBe(8_000);

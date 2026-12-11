@@ -394,6 +394,9 @@ export function planRecovery(g: GameState, ac: Aircraft, at: string, ready: Minu
   return recover(g, ac, legs, at, ready, skip ?? lastFlown(g, ac));
 }
 
+/** Recovery for these legs (in STD order) with the aircraft ready at `at` from `ready`, after `inbound`. Pure. */
+export const planRecoveryOf = (g: GameState, ac: Aircraft, legs: Flight[], at: string, ready: Minute, inbound?: Flight): HoldPlan => recover(g, ac, legs, at, ready, inbound);
+
 /** Waiting out a grounding until `readyAt` at `at` (AOG courier/team), from now. Pure. */
 export const planHold = (g: GameState, ac: Aircraft, at: string, readyAt: Minute): HoldPlan => planRecovery(g, ac, at, readyAt, 0);
 

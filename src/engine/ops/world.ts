@@ -25,7 +25,7 @@ import { ceaseRival, isActive } from '../contracts/rivals';
 import { creditCancelledLeg } from '../contracts/billing';
 import { addShock, setPhase } from './market';
 import { ask } from './events';
-import { applyHold, cancelCost, cancelLegs, delayChain, moveFlight, pickRival, planRecovery, rivalFactor, settleOverlaps, subcharterCost, subcharterLateChip, subcharterLegs, underClosure } from './flights';
+import { applyHold, cancelCost, cancelLegs, delayChain, moveFlight, pickRival, planRecovery, planRecoveryOf, rivalFactor, settleOverlaps, subcharterCost, subcharterLateChip, subcharterLegs, underClosure } from './flights';
 import { ticketBlock } from './commercial';
 import { subcharter, subcharterQuotes } from './subcharter';
 import { contractOf, isRevenue, turnOf, usd } from './util';
@@ -653,12 +653,14 @@ export function waitLegs(g: GameState, k: Contract, e: WorldEvent): number {
   const ids = new Set(held.map((f) => f.id));
   const later = Object.values(g.flights).filter((f) => f.contractId === k.id && f.status === 'scheduled' && f.aircraftId && f.std >= held[0].std && !ids.has(f.id)).sort((a, b) => a.std - b.std);
   let moved = 0;
+  const done: Flight[] = [];
   for (const f of held) {
     // Force majeure: the wait is accepted lateness (here and for the legs it pushes), so a later recovery (a crew wait)
     // does not count it toward its lateness cap and drop the leg "over 24 h late" with compensation.
     f.lateOk = Math.max(f.lateOk ?? 0, f.std + shift - (f.schedStd ?? f.std));
     excuse(f, f.std + shift - (f.std + f.delay));
     moveFlight(g, f, f.std + shift, `Waiting: ${e.title}`);
+    done.push(f);
     moved++;
   }
   const turn = (f: Flight) => (f.aircraftId && g.fleet[f.aircraftId] ? typeOf(g.fleet[f.aircraftId].typeId).turnMin : 45);
@@ -671,6 +673,7 @@ export function waitLegs(g: GameState, k: Contract, e: WorldEvent): number {
       f.lateOk = Math.max(f.lateOk ?? 0, f.std + shift - (f.schedStd ?? f.std));
       excuse(f, shift);
       moveFlight(g, f, f.std + shift, `Waiting: ${e.title}`);
+      done.push(f);
       moved++;
       continue;
     }
@@ -678,10 +681,31 @@ export function waitLegs(g: GameState, k: Contract, e: WorldEvent): number {
     f.lateOk = Math.max(f.lateOk ?? 0, ready - (f.schedStd ?? f.std));
     excuse(f, ready - (f.std + f.delay));
     moveFlight(g, f, ready, `Waiting: ${e.title}`);
+    done.push(f);
     ready = f.sta + turn(f);
     moved++;
   }
+  followWait(g, done, e);
   return moved;
+}
+
+/**
+ * The aircraft's other work that the waiting legs now stand over moves behind the last of them, as a hold moves it
+ * (a turn after it lands, legs past their lateness cap dropped as force majeure). Before, a trip waiting for Niamey's
+ * reopening was put on top of the next job's legs (CS-TWQ: AWL145 LAD–NIM over V73060 NTE–DJE).
+ */
+function followWait(g: GameState, done: Flight[], e: WorldEvent): void {
+  const byAc = new Map<string, Flight[]>();
+  for (const f of done) if (f.aircraftId && g.fleet[f.aircraftId] && f.status === 'scheduled') (byAc.get(f.aircraftId) ?? byAc.set(f.aircraftId, []).get(f.aircraftId)!).push(f);
+  for (const [id, legs] of byAc) {
+    const ac = g.fleet[id];
+    const first = legs.reduce((a, b) => (b.std < a.std ? b : a));
+    const last = legs.reduce((a, b) => (b.sta > a.sta ? b : a));
+    const mine = new Set(legs);
+    const rest = flightsOf(g, id).filter((x) => x.status === 'scheduled' && !mine.has(x) && x.std >= first.std).sort((a, b) => a.std - b.std);
+    if (!rest.length || rest[0].std >= last.sta + turnOf(ac)) continue;
+    underClosure(g, last, () => applyHold(g, planRecoveryOf(g, ac, rest, last.to, last.sta + turnOf(ac), last), `Waiting: ${e.title}`, 'Late inbound aircraft'), e);
+  }
 }
 
 /**
