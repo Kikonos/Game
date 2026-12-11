@@ -15,7 +15,8 @@ import { afterDiversion, alignDeployments, deletePairing, resizeDeployments, dut
 export { aboveMinimum, afterDiversion, legalMinimum } from './duties';
 import { dailyPay, dailySickness, onCrewJoin, onTrainingDone } from './hr';
 import { setRedundantHook } from './utilisation';
-import { dailyMorale, monthlyMorale, moraleShock, noteService, onDutyMorale, settleService, repairDaysOffMorale, repairStandbyMorale, setResignHooks } from './morale';
+import { dailyMorale, monthlyMorale, moraleShock, noteService, onDutyMorale, settleService, repairDaysOffMorale, repairStandbyMorale, setCareerHook, setResignHooks } from './morale';
+import { careerPull } from './career';
 import { autoRoster, repairAwayOnLoad, autoRosterFill, autoRosterPlan, closedWait, coverByDiscretion, noteAugmentedAboard, recheckBuyBacks, guardDuty, homeBeforeLeave, homeForLeave, leaveTrips, repairLeaveTrips, splitLeadingEmpty, onFlightsChanged, recheckAfterRelease, recheckNext, recheckPairing, recheckSoon, leaveAfterTickets, rebookAfterLateRelease, releaseCrew, rideHomeTogether, releaseLeaver, removeCrew, repairGoneCrew, sendStrandedHome, settleRides, splitOverlong, stayOn, forgetGoneTickets, retimeToTimetable, unclashTickets } from './roster';
 import { extFdp, localMin, minRest, referenceTime, signedTz, tzDeltaH, tzNights, woclMinutes } from './rules';
 import { clipToRest, dailyStandby, noteRecovery } from './standby';
@@ -68,6 +69,12 @@ export {
   applyConvertOption, CONVERT, convertAdvice, convertCandidates, convertOptions, convertTargets, convertWhyNot,
   type ConvertAdvice, type ConvertClass, type ConvertOption, type ConvertSwap, type ConvertTarget,
 } from './convertAdvice';
+// Careers round: seniority, upgrades by seniority, the phased command course, career pressure (crew/career.ts).
+export {
+  bookUpgrades, careerLadder, careerPull, careerWait, defaultUpgrade, eligibleOnRules, groupOf, inUpgradeCourse, minHoursFor, passChance, passChanceOf, phaseNow,
+  seniorityList, seniorityMap, seniorityOf, UP_FROM, UP_TO, UPGRADE_MAX, upgradeCandidates, upgradeCheck, upgradeFamilies, upgradePhases, upgradeProposal,
+  type CareerGroup, type CareerWait, type CoursePhase, type LadderRow, type UpgradeCandidate, type UpgradeCheck, type UpgradeCover, type UpgradeProposal, type UpgradeRequest,
+} from './career';
 // v0.28.4 Move crew to another type in one step, crew bids (crew/convertMany.ts).
 export {
   bidChance, bidsFor, bookMove, centreUse, crewBids, defaultMove, MOVE, MOVE_ROLES, moveCandidates, moveCourseDays, moveFamilies, moveProposal, moveSources,
@@ -789,6 +796,8 @@ const onNotice = (g: GameState, c: CrewMember) => {
 };
 // v0.18.2 redundancy (crew/utilisation.ts) the same way.
 setRedundantHook(onNotice);
+// Careers round: a long wait for command weighs on morale and resignations (crew/career.ts).
+setCareerHook(careerPull);
 setResignHooks(
   onNotice,
   (g, c) => {
