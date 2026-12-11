@@ -79,8 +79,8 @@ export function crewBaseCandidates(g: GameState): BaseCandidate[] {
     .map(([code, flights]) => {
       const tzH = tzDeltaH(home, code, g.now);
       const why = flights < CREW_BASE.minFlights ? `Only ${flights} of our flights from there in 60 days`
-        : tzH > CREW_BASE.maxTzH ? `${tzH} h time difference from home: too far`
-          : farBase(home, code, g.now) ? 'Too far from home: a day to fly there'
+        : tzH > CREW_BASE.maxTzH ? `Too far: ${tzH} h time gap`
+          : farBase(home, code, g.now) ? 'Too far: a long flight home'
             : null;
       return { code, flights, tzH, why };
     });

@@ -35,12 +35,12 @@ describe('crew bases', () => {
     const of = (code: string) => c.find((x) => x.code === code);
     expect(of('BRU')!.why).toBeNull();
     expect(of('MAD')!.why).toBeNull();
-    expect(of('JFK')!.why).toMatch(/too far/);
+    expect(of('JFK')!.why).toMatch(/Too far/);
     expect(of('OPO')!.why).toMatch(/Only 5/);
     // Most flights first.
     expect(c[0].code).toBe('JFK');
     expect(openBaseBlock(g, 'LIS')).toBe('That is our home base');
-    expect(openBaseBlock(g, 'JFK')).toMatch(/too far/);
+    expect(openBaseBlock(g, 'JFK')).toMatch(/Too far/);
     expect(openBaseBlock(g, 'ZRH')).toBe('We do not fly from there');
   });
 

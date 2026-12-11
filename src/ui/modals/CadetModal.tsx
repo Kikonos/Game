@@ -16,10 +16,10 @@ import { store, useGame } from '../store';
 import { lockOf } from '../../engine/scenario';
 import { LockNote } from '../components/Locked';
 
-/** 'Mar 28' on the home-base calendar. */
-const month = (g: GameState, t: number) => toDate(toLocal(g.company.homeBase, t)).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+/** 'Mar 2028' on the home-base calendar. */
+const month = (g: GameState, t: number) => toDate(toLocal(g.company.homeBase, t)).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).replace('Sept', 'Sep');
 /** '4 Mar 28'. */
-const day = (g: GameState, t: number) => toDate(toLocal(g.company.homeBase, t)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' });
+const day = (g: GameState, t: number) => toDate(toLocal(g.company.homeBase, t)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace('Sept', 'Sep');
 
 const HOW = `About 17 months from the assessment day to the line, as airline cadet schemes run it. Each stage is paid to the school when it starts, so nothing more is paid for a cadet who leaves. About one in seven leave, most at selection. They join with about 250 hours on a junior first officer pay step for ${CADET.stepMonths} months, and a ${CADET.bondYears} year bond: fewer resign, and one who does repays what is left of the training.`;
 

@@ -120,9 +120,10 @@ export function CrewBaseModal() {
     <Modal title={<>Crew bases <Help title="Crew bases">{HOW}</Help></>} icon={<MapPin className="accent" />} size="wide" className="cb-modal" onClose={() => store.closeModal()} footer={<button className="btn" onClick={() => store.closeModal()}>Close</button>}>
       <div className="col gap-12">
         <div className="cb-bases">{[home, ...bases].map(card)}</div>
+        {to && <MovePanel key={to} g={g} to={to} />}
         {bases.length < CREW_BASE.max && (
           <div className="cb-cands">
-            <div className="small muted">Where we fly from most · 60 days</div>
+            <div className="small muted">{bases.length ? 'Open another base' : 'Open a base'} · where we fly from most, 60 days</div>
             {cands.length ? cands.map((c) => {
               const why = openBaseBlock(g, c.code);
               return (
@@ -137,7 +138,6 @@ export function CrewBaseModal() {
             }) : <div className="small muted">No regular flying away from home yet.</div>}
           </div>
         )}
-        {to && <MovePanel key={to} g={g} to={to} />}
       </div>
     </Modal>
   );
