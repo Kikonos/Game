@@ -352,6 +352,7 @@ function Essentials({ g, c }: { g: GameState; c: CrewMember }) {
   const resign = Math.round(m.resignPerMonth * 1000) / 10;
   const hireLock = lockOf(g, 'hiring');
   const trainLock = lockOf(g, 'training');
+  const [exitsOpen, setExitsOpen] = useState(false);
   const rows: [string, ReactNode][] = [
     ['Now at', sv.nowAt || c.loc],
     ...(joining ? [] : [['Rest until', sv.restUntil ? `${fmtDay(sv.restUntil)} ${fmtTime(sv.restUntil)} UTC` : '—'] as [string, ReactNode]]),
@@ -387,9 +388,9 @@ function Essentials({ g, c }: { g: GameState; c: CrewMember }) {
       {/* Exits round: pay by years served, and the four ways out compared. */}
       <PayStepChart g={g} c={c} />
       {!c.notice && (
-        <details className="ps-exits">
+        <details className="ps-exits" open={exitsOpen} onToggle={(e) => setExitsOpen((e.target as HTMLDetailsElement).open)}>
           <summary className="upper dim">Ways out</summary>
-          <ExitTable g={g} c={c} />
+          {exitsOpen && <ExitTable g={g} c={c} />}
         </details>
       )}
       {gauges.length > 0 && (

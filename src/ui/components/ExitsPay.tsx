@@ -3,12 +3,12 @@
 
 import '../../styles/acmi/exits.css';
 import { DoorOpen, Gavel, HandCoins, Handshake, Megaphone, Scissors } from 'lucide-react';
-import { useState, type ComponentType } from 'react';
+import { useMemo, useState, type ComponentType } from 'react';
 import { BAL } from '../../engine/core/balance';
 import { DAY, fmtDate, fmtDay } from '../../engine/core/time';
 import type { CrewMember, ExitKind, GameState, Role } from '../../engine/core/types';
 import {
-  costMeter, crewUtilisation, EXIT_LABEL, EXIT_ORDER, exitOptions, letGo, noticeMeter, payScaleTable, scaleBase, scaleSteps, settleUnion, stepIndex, teamMeter, unionMeter, unionPayroll, unionView, yearsServed, type ExitOption, type UnionOption,
+  costMeter, crewRev, crewUtilisation, EXIT_LABEL, EXIT_ORDER, exitOptions, letGo, noticeMeter, payScaleTable, scaleBase, scaleSteps, settleUnion, stepIndex, teamMeter, unionMeter, unionPayroll, unionView, yearsServed, type ExitOption, type UnionOption,
 } from '../../engine/crew';
 import { Help } from './Help';
 import { RankMark } from './RankMark';
@@ -99,7 +99,11 @@ const ExitHead = () => (
 /** The person card's ways out: the four compared, and probation or dismissal done from here (with a confirm). */
 export function ExitTable({ g, c }: { g: GameState; c: CrewMember }) {
   const [ask, setAsk] = useState<ExitKind | null>(null);
-  const opts = exitOptions(g, c.id, crewUtilisation(g));
+  // The utilisation (surplus, last in first out) once a game day and crew change, not every frame.
+  const day = Math.floor(g.now / DAY);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const u = useMemo(() => crewUtilisation(g), [g, day, crewRev(g)]);
+  const opts = exitOptions(g, c.id, u);
   const sure = ask ? opts.find((o) => o.kind === ask) : undefined;
   const act = (o: ExitOption) => () => (o.kind === 'probation' || o.kind === 'dismissal' ? setAsk(o.kind) : store.navigate('crew', { view: 'use' }));
   return (
