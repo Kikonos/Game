@@ -4,9 +4,9 @@
 import { ACMI_TYPES } from '../../data/acmiTypes';
 import { BAL } from '../core/balance';
 import { distance } from '../core/geo';
-import { deadheadFlights, flightsOf, flightsRev } from '../core/entities';
+import { deadheadFlights, deadheadsByRoute, flightsOf, flightsRev } from '../core/entities';
 import { reportMinutes } from '../core/perf';
-import { fullDeparture, isDeparture, itinerary, nextDeparture, ourSeats, ticketBlock, TT_CREW_SEATS, TT_GROUP_AHEAD, TT_GROUP_SEATS } from '../ops/commercial';
+import { departures, fullDeparture, isDeparture, itinerary, nextDeparture, ourSeats, ticketBlock, TT_CREW_SEATS, TT_GROUP_AHEAD, TT_GROUP_SEATS } from '../ops/commercial';
 import { curfewOk } from '../core/curfew';
 import { DAY, fmtDateTime, fmtTime, monthKey, yearOf } from '../core/time';
 import type { Archetype, CrewMember, CrewSlot, Duty, Flight, GameState, Minute, Pairing, StandbyKind } from '../core/types';
@@ -171,11 +171,12 @@ export function dutyBlock(g: GameState, d: Duty): number {
  * merged before the duty). v0.7.3: an augmented duty keeps its augmented limit (it does not vary with report time);
  * an extended or split duty its planned limit when this report is the duty's own.
  */
-export function fdpLimitAt(g: GameState, p: Pairing, d: Duty, dep: string, report: Minute): { max: number; ref: RefTime } {
+export function fdpLimitAt(g: GameState, p: Pairing, d: Duty, dep: string, report: Minute, pre?: { longest: number; rest: ReturnType<typeof restOf> }): { max: number; ref: RefTime } {
   const ref = referenceTime(p.base, dep, Math.min(p.start, report), report);
   let longest = 0;
-  for (const f of dutyFlights(g, d)) longest = Math.max(longest, f.block);
-  const rest = restOf(g, p.aircraftId);
+  if (pre) longest = pre.longest;
+  else for (const f of dutyFlights(g, d)) longest = Math.max(longest, f.block);
+  const rest = pre ? pre.rest : restOf(g, p.aircraftId);
   let max = maxFdp({ reportLocal: ref.reportLocal, sectors: d.sectors, acclimatised: ref.state !== 'X', augment: d.augment, restClass: rest.fc?.cls ?? null, cabinClass: rest.cc?.cls ?? null, longestBlock: longest });
   if ((d.ext || d.split) && report === d.report) max = Math.max(max, d.maxFdp);
   return { max, ref };
@@ -271,7 +272,11 @@ export const JOIN_BLOCK = 4 * 60;
 function joinGroup(g: GameState, from: string, to: string, lo: Minute, hi: Minute, blk: number, ok: (std: Minute) => boolean): Minute | null {
   if (from === to || blk < JOIN_BLOCK || hi < lo) return null;
   const held = new Map<Minute, number>();
-  for (const f of deadheadFlights(g)) {
+  // (Speed: the route's tickets only, as ourSeats reads them; the full list when one was deleted since. The choice below
+  // reads the sums, never the order they were added in.)
+  let list = deadheadsByRoute(g).get(`${from}>${to}`) ?? [];
+  if (list.some((f) => g.flights[f.id] !== f)) list = deadheadFlights(g);
+  for (const f of list) {
     if (f.status !== 'scheduled' || f.charter || f.from !== from || f.to !== to || f.std < lo || f.std > hi || !f.crewIds.length) continue;
     held.set(f.std, (held.get(f.std) ?? 0) + f.crewIds.length);
   }
@@ -287,8 +292,29 @@ function joinGroup(g: GameState, from: string, to: string, lo: Minute, hi: Minut
 /** The latest hour at or before t (not before lo) whose seat exists (ticketSlotOk), or null. Pure. */
 function slotBefore(g: GameState, from: string, to: string, t: Minute, lo: Minute, blk: number): Minute | null {
   // (Rotations round: departures sit on whole hours; a search from an odd minute walks the hours below it.)
-  for (let x = Math.floor(t / 60) * 60; x >= lo; x -= 60) if (ticketSlotOk(g, from, to, x, x + blk)) return x;
+  const top = Math.floor(t / 60) * 60;
+  if (from === to) {
+    for (let x = top; x >= lo; x -= 60) if (ticketSlotOk(g, from, to, x, x + blk)) return x;
+    return null;
+  }
+  // Speed: only the route's departures among those hours (every other hour fails ticketSlotOk at once, unseen).
+  for (let day = Math.floor(top / DAY); day * DAY + DAY > lo && top >= lo; day--) {
+    const l = departures(from, to, day);
+    for (let i = l.length - 1; i >= 0; i--) {
+      const x = l[i];
+      if (x > top) continue;
+      if (x < lo) return null;
+      if (ticketSlotOk(g, from, to, x, x + blk)) return x;
+    }
+  }
   return null;
+}
+
+/** The route's departures in [lo, hi] (whole hours, as ticketSlotOk's hour walks meet them), ascending. Pure. */
+function departuresIn(from: string, to: string, lo: Minute, hi: Minute): Minute[] {
+  const out: Minute[] = [];
+  for (let day = Math.floor(lo / DAY); day * DAY <= hi; day++) for (const x of departures(from, to, day)) if (x >= lo && x <= hi) out.push(x);
+  return out;
 }
 
 /** v0.12.1 how far slotAfter looks for a seat: past the longest closure (3 to 10 days, a war zone a month) plus a day. */
@@ -300,7 +326,20 @@ export const SLOT_AHEAD = 32 * DAY;
  * (S1027, Goma closed to 6 Nov: the GOM–LIS 01:00 seat dropped and bought again). Pure.
  */
 export function slotAfter(g: GameState, from: string, to: string, t: Minute, blk: number): Minute | null {
-  for (let x = Math.ceil(t / 60) * 60; x < t + SLOT_AHEAD; x += 60) if (ticketSlotOk(g, from, to, x, x + blk)) return x;
+  const lo = Math.ceil(t / 60) * 60;
+  const end = t + SLOT_AHEAD;
+  if (from === to) {
+    for (let x = lo; x < end; x += 60) if (ticketSlotOk(g, from, to, x, x + blk)) return x;
+    return null;
+  }
+  // Speed: only the route's departures among those hours (every other hour fails ticketSlotOk at once, unseen).
+  for (let day = Math.floor(lo / DAY); day * DAY < end; day++) {
+    for (const x of departures(from, to, day)) {
+      if (x < lo) continue;
+      if (x >= end) return null;
+      if (ticketSlotOk(g, from, to, x, x + blk)) return x;
+    }
+  }
   return null;
 }
 
@@ -366,9 +405,17 @@ export function outTicket(g: GameState, p: Pairing, d: Duty, from: string, ready
   const rested = slotBefore(g, from, to, buffered >= first ? buffered : exact, first, blk) ?? slotBefore(g, from, to, exact, first - DAY, blk) ?? exact;
   const disc = d.discretion ?? 0;
   /** Merged FDP and its limit for a ticket leaving at std. */
+  // (Speed: the duty's longest leg and the aircraft's rest classes, read once for the hours tried below: nothing here
+  // changes them.)
+  let pre: { longest: number; rest: ReturnType<typeof restOf> } | undefined;
   const fdpOf = (std: Minute) => {
     const start = std - CHECKIN();
-    return { fdp: d.fdp + (d.report - start), max: fdpLimitAt(g, p, d, from, start).max + disc };
+    if (!pre) {
+      let longest = 0;
+      for (const f of dutyFlights(g, d)) longest = Math.max(longest, f.block);
+      pre = { longest, rest: restOf(g, p.aircraftId) };
+    }
+    return { fdp: d.fdp + (d.report - start), max: fdpLimitAt(g, p, d, from, start, pre).max + disc };
   };
   const fits = (std: Minute) => {
     const x = fdpOf(std);
@@ -404,7 +451,12 @@ export function outTicket(g: GameState, p: Pairing, d: Duty, from: string, ready
   if (rested >= first && ticketSlotOk(g, from, to, rested, rested + blk)) return { plan: mk(join(rested) ?? rested), why: null };
   const last = hour(rep - OUT_CONNECT - blk, false);
   let best: Minute | null = null;
-  for (let std = Math.max(first, exact + 60); std <= last; std += 60) {
+  // (Speed: from ≠ to, only the route's departures among those hours: every other hour fails ticketSlotOk unseen.)
+  const lo = Math.max(first, exact + 60);
+  const hours: Minute[] = [];
+  if (from !== to) hours.push(...departuresIn(from, to, lo, last));
+  else for (let std = lo; std <= last; std += 60) hours.push(std);
+  for (const std of hours) {
     if (!fits(std) || !ticketSlotOk(g, from, to, std, std + blk)) continue;
     if (best === null || Math.abs(rep0 - std - blk - OUT_BUFFER) <= Math.abs(rep0 - best - blk - OUT_BUFFER)) best = std;
   }
@@ -1082,7 +1134,8 @@ export function segsOf(g: GameState, c: CrewMember, excludePairing?: string): Se
 const DEPS: unknown[] = [];
 function sameDeps(g: GameState, c: CrewMember, m: WorkMemo): boolean {
   DEPS.length = 0;
-  walk(g, c, m.ex, DEPS, null);
+  // (Speed: the walk stops at the first input that differs, before the later duties' segs are looked up.)
+  if (!walk(g, c, m.ex, DEPS, null, m.deps)) return false;
   const d = m.deps;
   if (DEPS.length !== d.length) return false;
   for (let i = 0; i < d.length; i++) if (DEPS[i] !== d[i]) return false;
@@ -1094,7 +1147,14 @@ function sameDeps(g: GameState, c: CrewMember, m: WorkMemo): boolean {
  * inputs (`deps`): one walk, so the dependency list always matches what the build read. Standby is the overlay's
  * (segsOf, addStandby).
  */
-function walk(g: GameState, c: CrewMember, ex: string, deps: unknown[], segs: Seg[] | null): void {
+function walk(g: GameState, c: CrewMember, ex: string, deps: unknown[], segs: Seg[] | null, was?: unknown[]): boolean {
+  let k = 0;
+  /** With `was` (a dependency check): the inputs read so far still match it. */
+  const same = (): boolean => {
+    if (!was) return true;
+    for (; k < deps.length; k++) if (k >= was.length || deps[k] !== was[k]) return false;
+    return true;
+  };
   const ix = crewIx(g);
   const own = new Set<string>();
   const ps = ix.pairingsOf.get(c.id);
@@ -1116,6 +1176,7 @@ function walk(g: GameState, c: CrewMember, ex: string, deps: unknown[], segs: Se
       }
       if (p.id === ex) continue;
       const t = ticketsFor(g, d, c.id, deps);
+      if (!same()) return false;
       const ds = dutySegs(g, c, p, d, t.out, t.home);
       deps.push(ds);
       if (segs) for (const s of ds) segs.push(s);
@@ -1140,6 +1201,7 @@ function walk(g: GameState, c: CrewMember, ex: string, deps: unknown[], segs: Se
     segs.push(ps);
   }
   if (segs) segs.sort(bySeg);
+  return true;
 }
 
 /** v0.9 share of a standby window counted towards the ORO.FTL.210 duty windows, by kind (§R.3). */

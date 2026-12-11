@@ -25,7 +25,14 @@ export function previewCopy(g: GameState): GameState {
   h.crew = {};
   for (const id in crew) {
     const { log, ...c } = crew[id];
-    h.crew[id] = { ...copyData(c), log: log?.slice() ?? log };
+    // (Speed: the flown record's entries are never changed once written (crew/flown.ts replaces or appends): the copy
+    // gets its own array holding the same entries, as the log does.)
+    const o: Record<string, unknown> = {};
+    for (const k in c) {
+      const v = (c as Record<string, unknown>)[k];
+      o[k] = k === 'flown' && Array.isArray(v) ? v.slice() : copyData(v);
+    }
+    h.crew[id] = { ...(o as typeof c), log: log?.slice() ?? log };
   }
   h.messages = messages.slice();
   markPreview(h);
