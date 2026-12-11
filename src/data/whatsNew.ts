@@ -16,6 +16,32 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.29',
+    name: 'Crew careers',
+    features: [
+      'Move crew: send several pilots to another type in one step, with dates spread over a few weeks.',
+      'Crew records: each person gets a grade from their flying, sick days and checks. Pick a crew member of the month and give warnings.',
+      'Careers: a seniority list, command upgrades in seniority order and a command course that can be failed.',
+      'Recurrent checks: simulator, line and cabin safety checks booked ahead. A lapsed check grounds the crew member.',
+      'Cadet academy: sponsor pilot cadets who join as first officers on a bond.',
+      'A second crew base near home, and a tuning panel for how the crew desk plans.',
+      'Four ways out: release in probation, dismissal after a final warning, redundancy and voluntary packages.',
+      'Pay scales by years served, and union talks every two years. A refused deal can end in a strike.',
+    ],
+    improvements: [
+      'Crew needed per type shows as meters on the Crew screen.',
+      'The crew warnings in Crew › People are one short line each. Tap ? for the full card.',
+      'Every A380 has bunks for pilots and cabin crew.',
+      'The A380 has one three-class cabin, 14F/76J/427Y. Aircraft on the old near copies move to it at no cost.',
+      'The game runs a little faster with a big crew.',
+    ],
+    fixes: [
+      'Crew are no longer sent home just before a trip that leaves from where they already are.',
+      'Calgary is on Mountain time and Halifax on Atlantic time.',
+      'A crew alarm that says a day is too long now says so, not that crew are resting.',
+    ],
+  },
+  {
     version: 'v0.28.3',
     name: 'New cabins',
     features: [

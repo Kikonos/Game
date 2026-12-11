@@ -156,6 +156,9 @@ export const FIXED_REPORTS: Record<string, FixedReport> = {
   bmxgxup2yfy5k: { version: 'v0.28.3', what: 'the crew calendar shows where each person really spent past days.' },
   bmxgy3h571jua: { version: 'v0.28.3', what: 'a two-class job takes a three-class aircraft as it is, with no refit.' },
   bmxgy504betbn: { version: 'v0.28.3', what: 'On station cards on the Crew screen draw as cards again.' },
+  bmxi1b1w24vte: { version: 'v0.29', what: 'the crew warnings in Crew > People are one short line each. Tap ? for the full card.' },
+  bmxiyuo6848r6: { version: 'v0.29', what: 'every A380 has bunks for pilots and cabin crew, and the crew rest tab says when that is already the best.' },
+  bmxiyxh94fe6d: { version: 'v0.29', what: 'the A380 has one three-class cabin, 14F/76J/427Y. Aircraft on the old near copies move to it at no cost.' },
 };
 
 /** 'v0.17.2' → [0, 17, 2]. Pure. */
