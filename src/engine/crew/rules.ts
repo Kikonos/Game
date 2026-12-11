@@ -400,7 +400,15 @@ export function nightsIn(tz: string, from: Minute, to: Minute): number {
   const a = from + off;
   const b = to + off;
   let n = 0;
-  for (let w = dayStart(a) - DAY + 22 * H; w < b; w += DAY) if (Math.min(b, w + 10 * H) - Math.max(a, w) >= 8 * H) n++;
+  let w = dayStart(a) - DAY + 22 * H;
+  for (; w < b && w < a; w += DAY) if (Math.min(b, w + 10 * H) - Math.max(a, w) >= 8 * H) n++;
+  // Speed: every night window wholly inside [a, b] counts (10 h ≥ 8 h): counted at once, the last ones walked.
+  if (w < b && w + 10 * H <= b) {
+    const k = Math.floor((b - 10 * H - w) / DAY) + 1;
+    n += k;
+    w += k * DAY;
+  }
+  for (; w < b; w += DAY) if (Math.min(b, w + 10 * H) - Math.max(a, w) >= 8 * H) n++;
   return n;
 }
 
