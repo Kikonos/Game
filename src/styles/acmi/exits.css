@@ -20,7 +20,10 @@
 
 /* ways out */
 .xp-ex { display: flex; flex-direction: column; gap: 2px; }
-.xp-ex-row { display: grid; grid-template-columns: minmax(120px, 1.5fr) repeat(4, minmax(62px, 1fr)) minmax(70px, 1.1fr); gap: 6px; align-items: center; padding: 5px 4px; border-radius: 8px; min-width: 0; }
+.xp-ex-row { display: grid; grid-template-columns: minmax(96px, 1.5fr) repeat(4, minmax(48px, 1fr)) 72px; gap: 6px; align-items: center; padding: 5px 4px; border-radius: 8px; min-width: 0; }
+.xp-ex-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.xp-ex-note { grid-column: 1 / -1; margin-top: -3px; padding-left: 21px; white-space: normal; }
+.xp-ex-btn { min-height: 30px; padding: 4px 10px; }
 .xp-ex-row:not(.xp-ex-th):nth-child(even) { background: var(--panel-2); }
 .xp-ex-row.off { opacity: 0.62; }
 .xp-ex-th { padding-top: 0; padding-bottom: 2px; }
@@ -31,16 +34,13 @@
 .xp-ex-act { text-align: right; min-width: 0; line-height: 1.2; }
 .xp-ex-act .tiny { display: block; }
 .xp-ex-sure { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px; border-radius: 10px; border: 1px solid rgba(var(--bad-rgb), 0.45); background: rgba(var(--bad-rgb), 0.06); }
-.xp-ex-wrap { display: flex; flex-direction: column; }
-.xp-ex-wrap:nth-child(even) .xp-ex-row { background: var(--panel-2); }
-.xp-ex-when { padding: 0 4px 4px 27px; margin-top: -4px; }
 .ps-exits > summary { cursor: pointer; list-style: none; padding: 4px 0; }
 .ps-exits > summary::-webkit-details-marker { display: none; }
 .ps-exits[open] > summary { margin-bottom: 6px; }
 
 /* pay scale table */
 .xp-scale { display: flex; flex-direction: column; gap: 2px; overflow-x: auto; }
-.xp-sc-row { display: grid; grid-template-columns: minmax(118px, 1.4fr) repeat(7, minmax(48px, 1fr)); gap: 4px; align-items: center; padding: 4px; border-radius: 8px; min-width: 470px; }
+.xp-sc-row { display: grid; grid-template-columns: minmax(112px, 1.3fr) repeat(7, minmax(48px, 1fr)); gap: 4px; align-items: center; padding: 4px; border-radius: 8px; min-width: 470px; }
 .xp-sc-row:not(.xp-sc-th):nth-child(even) { background: var(--panel-2); }
 .xp-sc-who { display: flex; gap: 6px; align-items: center; min-width: 0; }
 .xp-sc-cell { display: flex; flex-direction: column; gap: 3px; align-items: flex-end; }
@@ -70,10 +70,12 @@
   .xp-pay { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 699.98px), (max-height: 499.98px) {
-  .xp-ex-row { grid-template-columns: minmax(96px, 1.3fr) repeat(4, minmax(46px, 1fr)) minmax(56px, 1fr); gap: 4px; }
+  .xp-ex-row { grid-template-columns: minmax(78px, 1.3fr) repeat(4, minmax(38px, 1fr)) 60px; gap: 4px; }
+  .xp-ex-note { padding-left: 0; }
   .xp-ex-way { font-size: 12px; }
   .xp-ex-way .xp-ico { display: none; }
-  .xp-sq i { width: 7px; height: 7px; }
-  .xp-ex-when { padding-left: 4px; }
+  .xp-sq { gap: 1.5px; }
+  .xp-sq i { width: 6px; height: 6px; }
+  .xp-ex-btn { min-height: 28px; padding: 3px 8px; font-size: 12px; }
   .xp-u-grid { gap: 6px; }
 }

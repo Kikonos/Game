@@ -8,7 +8,7 @@ import { BAL } from '../../engine/core/balance';
 import { DAY, fmtDate, fmtDay } from '../../engine/core/time';
 import type { CrewMember, ExitKind, GameState, Role } from '../../engine/core/types';
 import {
-  costMeter, crewUtilisation, EXIT_LABEL, EXIT_ORDER, exitOptions, letGo, nextStep, noticeMeter, payScaleTable, scaleBase, scaleSteps, settleUnion, stepIndex, teamMeter, unionMeter, unionPayroll, unionView, yearsServed, type ExitOption, type UnionOption,
+  costMeter, crewUtilisation, EXIT_LABEL, EXIT_ORDER, exitOptions, letGo, noticeMeter, payScaleTable, scaleBase, scaleSteps, settleUnion, stepIndex, teamMeter, unionMeter, unionPayroll, unionView, yearsServed, type ExitOption, type UnionOption,
 } from '../../engine/crew';
 import { Help } from './Help';
 import { RankMark } from './RankMark';
@@ -42,8 +42,9 @@ export function PayStepChart({ g, c }: { g: GameState; c: CrewMember }) {
   const at = stepIndex(yrs);
   const max = Math.max(...steps.map((s) => s.pay), c.salary);
   const min = Math.min(...steps.map((s) => s.pay)) * 0.85;
-  const nx = nextStep(yrs);
-  const nextAt = nx === null ? null : c.hired + nx * 365.25 * DAY;
+  // The next step that pays more than they earn now (pay kept above the scale waits for one).
+  const ni = steps.findIndex((s, i) => i > at && s.pay > c.salary);
+  const nextAt = ni < 0 ? null : c.hired + steps[ni].years * 365.25 * DAY;
   return (
     <div className="xp-steps">
       <div className="row between small">
@@ -59,8 +60,8 @@ export function PayStepChart({ g, c }: { g: GameState; c: CrewMember }) {
         ))}
       </div>
       <div className="tiny muted">
-        {c.payKeep ? `Keeps ${usd(c.payKeep.pay)} until the scale passes it. ` : ''}
-        {nextAt !== null ? `Next step ${fmtDate(nextAt)}: ${usd(steps[at + 1].pay)}` : 'Top step'}
+        {c.payKeep ? 'Above the scale: kept. ' : ''}
+        {nextAt !== null ? `Next rise ${fmtDate(nextAt)}: ${usd(steps[ni].pay)}` : 'Top step'}
       </div>
     </div>
   );
@@ -70,17 +71,21 @@ export function PayStepChart({ g, c }: { g: GameState; c: CrewMember }) {
 
 const EXIT_ICON: Record<ExitKind, ComponentType<{ className?: string }>> = { probation: DoorOpen, dismissal: Gavel, redundancy: Scissors, package: HandCoins };
 
-function ExitRow({ o, act }: { o: ExitOption; act?: () => void }) {
+const EXIT_SHORT: Record<ExitKind, string> = { probation: 'Probation', dismissal: 'Dismissal', redundancy: 'Redundancy', package: 'Package' };
+
+function ExitRow({ o, act, sub }: { o: ExitOption; act?: () => void; sub?: string }) {
   const Icon = EXIT_ICON[o.kind];
   const teamTone = o.team > 0 ? 'good' : o.team < 0 ? 'bad' : 'accent';
+  const note = sub ?? (o.ok ? null : o.why);
   return (
     <div className={`xp-ex-row ${o.ok ? '' : 'off'}`} role="row">
-      <span className="xp-ex-way"><Icon className="xp-ico" /><b className="ellipsis">{EXIT_LABEL[o.kind]}</b></span>
+      <span className="xp-ex-way"><Icon className="xp-ico" /><b className="ellipsis" title={EXIT_LABEL[o.kind]}>{EXIT_SHORT[o.kind]}</b></span>
       <span className="xp-ex-m"><Squares n={o.meters.cost} tone={levelTone(o.meters.cost)} label={`Cost ${o.meters.cost} of 5`} /><em className="num">{o.cost ? k(o.cost) : '$0'}</em></span>
       <span className="xp-ex-m"><Squares n={o.meters.notice} tone={levelTone(o.meters.notice)} label={`Notice ${o.meters.notice} of 5`} /><em className="num">{o.noticeDays} d</em></span>
       <span className="xp-ex-m"><Squares n={o.meters.team} tone={teamTone} label={`Team morale ${o.meters.team} of 5`} /><em className="num">{o.team ? signed(o.team) : '0'}</em></span>
       <span className="xp-ex-m"><Squares n={o.meters.union} tone={levelTone(o.meters.union)} label={`Union risk ${o.meters.union} of 5`} /><em className="num">{o.union ? `+${o.union}` : '0'}</em></span>
-      <span className="xp-ex-act">{o.ok && act ? <button className="btn btn-sm" onClick={act}>{o.kind === 'redundancy' || o.kind === 'package' ? 'Group' : 'Choose'}</button> : <span className="tiny dim">{o.why}</span>}</span>
+      <span className="xp-ex-act">{o.ok && act && <button className="btn btn-sm xp-ex-btn" onClick={act}>{o.kind === 'redundancy' || o.kind === 'package' ? 'Group' : 'Choose'}</button>}</span>
+      {note && <span className="tiny muted xp-ex-note">{note}</span>}
     </div>
   );
 }
@@ -128,10 +133,7 @@ export function ExitCompare() {
     <div className="xp-ex" role="table" aria-label="Ways out compared">
       <ExitHead />
       {EXIT_ORDER.map((kind) => (
-        <div key={kind} className="xp-ex-wrap">
-          <ExitRow o={typical(kind)} />
-          <span className="tiny muted xp-ex-when">{when[kind]}</span>
-        </div>
+        <ExitRow key={kind} o={typical(kind)} sub={when[kind]} />
       ))}
     </div>
   );
@@ -155,7 +157,7 @@ export function PayScaleTable({ g }: { g: GameState }) {
         const most = Math.max(1, ...r.onStep);
         return (
           <div key={`${r.role}:${r.base}`} className="xp-sc-row small" role="row">
-            <span className="xp-sc-who"><RankMark role={r.role} /><span className="ellipsis">{ROLE_WORD[r.role]}</span>{r.label !== 'All types' && <span className="tiny dim">{r.label === 'Widebody' ? 'Wide' : 'Narrow'}</span>}</span>
+            <span className="xp-sc-who"><RankMark role={r.role} /><span className="xp-ex-name"><span className="ellipsis">{ROLE_WORD[r.role]}</span>{r.label !== 'All types' && <span className="tiny dim">{r.label === 'Widebody' ? 'Widebody' : 'Narrowbody'}</span>}</span></span>
             {r.steps.map((s, i) => (
               <span key={s.years} className="xp-sc-cell num" title={`${r.onStep[i]} people`}>
                 <b>{(s.pay / 1000).toFixed(s.pay >= 10_000 ? 1 : 2)}K</b>
@@ -193,7 +195,7 @@ export function UnionCard({ g }: { g: GameState }) {
   const v = unionView(g);
   const u = v.state;
   const hot = v.phase !== 'calm';
-  const when = v.phase === 'calm' ? `Next talks ${fmtDay(v.next)}` : v.phase === 'talks' ? `Answer by ${fmtDay(v.next)}` : v.phase === 'ballot' ? `Ballot ${fmtDay(v.next)}` : v.phase === 'strikeCalled' ? `Strike ${fmtDay(v.next)}` : `Back ${fmtDay(v.next)}`;
+  const when = v.phase === 'calm' ? `Talks ${fmtDay(v.next)}` : v.phase === 'talks' ? `Answer by ${fmtDay(v.next)}` : v.phase === 'ballot' ? `Ballot ${fmtDay(v.next)}` : v.phase === 'strikeCalled' ? `Strike ${fmtDay(v.next)}` : `Back ${fmtDay(v.next)}`;
   const talks = v.phase === 'talks' ? g.decisions.find((d) => d.kind === 'unionTalks') : undefined;
   return (
     <section className={`card xp-union ${hot ? 'hot' : ''}`} aria-label="Union">
