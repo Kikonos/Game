@@ -153,6 +153,26 @@ export function deadheadFlights(g: GameState): Flight[] {
   return out;
 }
 
+/**
+ * Speed: the crew tickets by route (`from>to`), as deadheadFlights lists them, once per flight revision (a new ticket
+ * moves it; addDeadhead is the only way in). A list can still hold a ticket deleted since: readers check it is live.
+ */
+const byRoute = new WeakMap<GameState, { rev: number; set: Set<string> | undefined; by: Map<string, Flight[]> }>();
+export function deadheadsByRoute(g: GameState): Map<string, Flight[]> {
+  const ix = index(g);
+  const hit = byRoute.get(g);
+  if (hit && hit.rev === ix.flightsRev && hit.set === ix.deadheads && hit.set) return hit.by;
+  const by = new Map<string, Flight[]>();
+  for (const f of deadheadFlights(g)) {
+    const k = `${f.from}>${f.to}`;
+    const l = by.get(k);
+    if (l) l.push(f);
+    else by.set(k, [f]);
+  }
+  byRoute.set(g, { rev: ix.flightsRev, set: ix.deadheads, by });
+  return by;
+}
+
 // ---------- flights ----------
 
 export interface FlightInit {

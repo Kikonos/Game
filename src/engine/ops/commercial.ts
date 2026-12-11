@@ -6,7 +6,7 @@
 
 import { AIRPORT_BY_CODE, type Airport } from '../../data/airports';
 import { CARRIER_BY_IATA, CARRIERS, LCC_ONLY_ALL, ROUTES_ONLY_ALL, WORLD_HUBS, type Carrier } from '../../data/carriers';
-import { deadheadFlights } from '../core/entities';
+import { deadheadFlights, deadheadsByRoute } from '../core/entities';
 import { distance } from '../core/geo';
 import { blockMinutes } from '../core/perf';
 import { DAY, localOffset, monthKey } from '../core/time';
@@ -399,6 +399,15 @@ export function fullDeparture(from: string, to: string, std: Minute): boolean {
 
 /** Our crew already booked on the departure (scheduled tickets on the same route at the same time). */
 export function ourSeats(g: GameState, from: string, to: string, std: Minute): number {
+  let n = 0;
+  // (Speed: the route's tickets only; one deleted since the index was built is not counted, as deadheadFlights drops it.)
+  for (const f of deadheadsByRoute(g).get(`${from}>${to}`) ?? []) {
+    if (g.flights[f.id] !== f) return ourSeatsAll(g, from, to, std);
+    if (f.status === 'scheduled' && f.std === std && f.from === from && f.to === to) n += f.crewIds.length;
+  }
+  return n;
+}
+function ourSeatsAll(g: GameState, from: string, to: string, std: Minute): number {
   let n = 0;
   for (const f of deadheadFlights(g)) if (f.status === 'scheduled' && f.from === from && f.to === to && f.std === std) n += f.crewIds.length;
   return n;

@@ -6,7 +6,7 @@ import { BAL } from '../core/balance';
 import { distance } from '../core/geo';
 import { deadheadFlights, flightsOf, flightsRev } from '../core/entities';
 import { reportMinutes } from '../core/perf';
-import { fullDeparture, isDeparture, itinerary, nextDeparture, ourSeats, ticketBlock, TT_CREW_SEATS, TT_GROUP_AHEAD, TT_GROUP_SEATS } from '../ops/commercial';
+import { departures, fullDeparture, isDeparture, itinerary, nextDeparture, ourSeats, ticketBlock, TT_CREW_SEATS, TT_GROUP_AHEAD, TT_GROUP_SEATS } from '../ops/commercial';
 import { curfewOk } from '../core/curfew';
 import { DAY, fmtDateTime, fmtTime, monthKey, yearOf } from '../core/time';
 import type { Archetype, CrewMember, CrewSlot, Duty, Flight, GameState, Minute, Pairing, StandbyKind } from '../core/types';
@@ -287,8 +287,29 @@ function joinGroup(g: GameState, from: string, to: string, lo: Minute, hi: Minut
 /** The latest hour at or before t (not before lo) whose seat exists (ticketSlotOk), or null. Pure. */
 function slotBefore(g: GameState, from: string, to: string, t: Minute, lo: Minute, blk: number): Minute | null {
   // (Rotations round: departures sit on whole hours; a search from an odd minute walks the hours below it.)
-  for (let x = Math.floor(t / 60) * 60; x >= lo; x -= 60) if (ticketSlotOk(g, from, to, x, x + blk)) return x;
+  const top = Math.floor(t / 60) * 60;
+  if (from === to) {
+    for (let x = top; x >= lo; x -= 60) if (ticketSlotOk(g, from, to, x, x + blk)) return x;
+    return null;
+  }
+  // Speed: only the route's departures among those hours (every other hour fails ticketSlotOk at once, unseen).
+  for (let day = Math.floor(top / DAY); day * DAY + DAY > lo && top >= lo; day--) {
+    const l = departures(from, to, day);
+    for (let i = l.length - 1; i >= 0; i--) {
+      const x = l[i];
+      if (x > top) continue;
+      if (x < lo) return null;
+      if (ticketSlotOk(g, from, to, x, x + blk)) return x;
+    }
+  }
   return null;
+}
+
+/** The route's departures in [lo, hi] (whole hours, as ticketSlotOk's hour walks meet them), ascending. Pure. */
+function departuresIn(from: string, to: string, lo: Minute, hi: Minute): Minute[] {
+  const out: Minute[] = [];
+  for (let day = Math.floor(lo / DAY); day * DAY <= hi; day++) for (const x of departures(from, to, day)) if (x >= lo && x <= hi) out.push(x);
+  return out;
 }
 
 /** v0.12.1 how far slotAfter looks for a seat: past the longest closure (3 to 10 days, a war zone a month) plus a day. */
@@ -300,7 +321,20 @@ export const SLOT_AHEAD = 32 * DAY;
  * (S1027, Goma closed to 6 Nov: the GOM–LIS 01:00 seat dropped and bought again). Pure.
  */
 export function slotAfter(g: GameState, from: string, to: string, t: Minute, blk: number): Minute | null {
-  for (let x = Math.ceil(t / 60) * 60; x < t + SLOT_AHEAD; x += 60) if (ticketSlotOk(g, from, to, x, x + blk)) return x;
+  const lo = Math.ceil(t / 60) * 60;
+  const end = t + SLOT_AHEAD;
+  if (from === to) {
+    for (let x = lo; x < end; x += 60) if (ticketSlotOk(g, from, to, x, x + blk)) return x;
+    return null;
+  }
+  // Speed: only the route's departures among those hours (every other hour fails ticketSlotOk at once, unseen).
+  for (let day = Math.floor(lo / DAY); day * DAY < end; day++) {
+    for (const x of departures(from, to, day)) {
+      if (x < lo) continue;
+      if (x >= end) return null;
+      if (ticketSlotOk(g, from, to, x, x + blk)) return x;
+    }
+  }
   return null;
 }
 
@@ -404,7 +438,12 @@ export function outTicket(g: GameState, p: Pairing, d: Duty, from: string, ready
   if (rested >= first && ticketSlotOk(g, from, to, rested, rested + blk)) return { plan: mk(join(rested) ?? rested), why: null };
   const last = hour(rep - OUT_CONNECT - blk, false);
   let best: Minute | null = null;
-  for (let std = Math.max(first, exact + 60); std <= last; std += 60) {
+  // (Speed: from ≠ to, only the route's departures among those hours: every other hour fails ticketSlotOk unseen.)
+  const lo = Math.max(first, exact + 60);
+  const hours: Minute[] = [];
+  if (from !== to) hours.push(...departuresIn(from, to, lo, last));
+  else for (let std = lo; std <= last; std += 60) hours.push(std);
+  for (const std of hours) {
     if (!fits(std) || !ticketSlotOk(g, from, to, std, std + blk)) continue;
     if (best === null || Math.abs(rep0 - std - blk - OUT_BUFFER) <= Math.abs(rep0 - best - blk - OUT_BUFFER)) best = std;
   }
