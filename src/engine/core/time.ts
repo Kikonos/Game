@@ -93,15 +93,30 @@ function dstWindow(rule: 'eu' | 'us' | 'eg', y: number): [Minute, Minute] {
   return w;
 }
 
+/**
+ * Speed: per airport, its standard offset and summer-time rule, and the summer window of the year last asked (with
+ * that year's bounds): an offset is then two comparisons, no Date and no string key.
+ */
+interface TzOf { std: number; rule: 'eu' | 'us' | 'eg' | null; yFrom: Minute; yTo: Minute; s: Minute; e: Minute }
+const tzOf = new Map<string, TzOf | null>();
+
 /** UTC offset of an airport at time t, in minutes (standard time + northern DST). */
 export function localOffset(code: string, t: Minute): number {
-  const a = AIRPORT_BY_CODE[code];
-  if (!a) return 0;
-  const std = standardOffsetHours(code, a.country, a.lon) * 60;
-  const rule = dstRule(code, a.country, a.lon);
-  if (!rule) return std;
-  const [s, e] = dstWindow(rule, yearOf(t));
-  return t >= s && t < e ? std + 60 : std;
+  let z = tzOf.get(code);
+  if (z === undefined) {
+    const a = AIRPORT_BY_CODE[code];
+    z = a ? { std: standardOffsetHours(code, a.country, a.lon) * 60, rule: dstRule(code, a.country, a.lon) ?? null, yFrom: 0, yTo: -1, s: 0, e: 0 } : null;
+    tzOf.set(code, z);
+  }
+  if (!z) return 0;
+  if (!z.rule) return z.std;
+  if (t < z.yFrom || t >= z.yTo) {
+    const y = yearOf(t);
+    [z.s, z.e] = dstWindow(z.rule, y);
+    z.yFrom = fromUTC(y, 1, 1);
+    z.yTo = fromUTC(y + 1, 1, 1);
+  }
+  return t >= z.s && t < z.e ? z.std + 60 : z.std;
 }
 
 /** Local wall-clock minute (still on the game-minute axis) at an airport. */

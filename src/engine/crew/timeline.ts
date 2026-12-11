@@ -4,7 +4,7 @@
 import { ACMI_TYPES } from '../../data/acmiTypes';
 import { BAL } from '../core/balance';
 import { distance } from '../core/geo';
-import { deadheadFlights, flightsOf, flightsRev } from '../core/entities';
+import { deadheadFlights, deadheadsByRoute, flightsOf, flightsRev } from '../core/entities';
 import { reportMinutes } from '../core/perf';
 import { departures, fullDeparture, isDeparture, itinerary, nextDeparture, ourSeats, ticketBlock, TT_CREW_SEATS, TT_GROUP_AHEAD, TT_GROUP_SEATS } from '../ops/commercial';
 import { curfewOk } from '../core/curfew';
@@ -271,7 +271,11 @@ export const JOIN_BLOCK = 4 * 60;
 function joinGroup(g: GameState, from: string, to: string, lo: Minute, hi: Minute, blk: number, ok: (std: Minute) => boolean): Minute | null {
   if (from === to || blk < JOIN_BLOCK || hi < lo) return null;
   const held = new Map<Minute, number>();
-  for (const f of deadheadFlights(g)) {
+  // (Speed: the route's tickets only, as ourSeats reads them; the full list when one was deleted since. The choice below
+  // reads the sums, never the order they were added in.)
+  let list = deadheadsByRoute(g).get(`${from}>${to}`) ?? [];
+  if (list.some((f) => g.flights[f.id] !== f)) list = deadheadFlights(g);
+  for (const f of list) {
     if (f.status !== 'scheduled' || f.charter || f.from !== from || f.to !== to || f.std < lo || f.std > hi || !f.crewIds.length) continue;
     held.set(f.std, (held.get(f.std) ?? 0) + f.crewIds.length);
   }
@@ -1121,7 +1125,8 @@ export function segsOf(g: GameState, c: CrewMember, excludePairing?: string): Se
 const DEPS: unknown[] = [];
 function sameDeps(g: GameState, c: CrewMember, m: WorkMemo): boolean {
   DEPS.length = 0;
-  walk(g, c, m.ex, DEPS, null);
+  // (Speed: the walk stops at the first input that differs, before the later duties' segs are looked up.)
+  if (!walk(g, c, m.ex, DEPS, null, m.deps)) return false;
   const d = m.deps;
   if (DEPS.length !== d.length) return false;
   for (let i = 0; i < d.length; i++) if (DEPS[i] !== d[i]) return false;
@@ -1133,7 +1138,14 @@ function sameDeps(g: GameState, c: CrewMember, m: WorkMemo): boolean {
  * inputs (`deps`): one walk, so the dependency list always matches what the build read. Standby is the overlay's
  * (segsOf, addStandby).
  */
-function walk(g: GameState, c: CrewMember, ex: string, deps: unknown[], segs: Seg[] | null): void {
+function walk(g: GameState, c: CrewMember, ex: string, deps: unknown[], segs: Seg[] | null, was?: unknown[]): boolean {
+  let k = 0;
+  /** With `was` (a dependency check): the inputs read so far still match it. */
+  const same = (): boolean => {
+    if (!was) return true;
+    for (; k < deps.length; k++) if (k >= was.length || deps[k] !== was[k]) return false;
+    return true;
+  };
   const ix = crewIx(g);
   const own = new Set<string>();
   const ps = ix.pairingsOf.get(c.id);
@@ -1155,6 +1167,7 @@ function walk(g: GameState, c: CrewMember, ex: string, deps: unknown[], segs: Se
       }
       if (p.id === ex) continue;
       const t = ticketsFor(g, d, c.id, deps);
+      if (!same()) return false;
       const ds = dutySegs(g, c, p, d, t.out, t.home);
       deps.push(ds);
       if (segs) for (const s of ds) segs.push(s);
@@ -1179,6 +1192,7 @@ function walk(g: GameState, c: CrewMember, ex: string, deps: unknown[], segs: Se
     segs.push(ps);
   }
   if (segs) segs.sort(bySeg);
+  return true;
 }
 
 /** v0.9 share of a standby window counted towards the ORO.FTL.210 duty windows, by kind (§R.3). */

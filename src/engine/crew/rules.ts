@@ -8,19 +8,9 @@ import type { Legality, Minute, StandbyKind } from '../core/types';
 
 const H = 60;
 
-// Hot-path memos: UTC offsets per airport and hour, and calendar years (Date objects are slow in loops).
-const offMemo = new Map<string, Map<number, number>>();
-export function offsetAt(code: string, t: Minute): number {
-  let m = offMemo.get(code);
-  if (!m) offMemo.set(code, (m = new Map()));
-  const h = Math.floor(t / H);
-  let o = m.get(h);
-  if (o === undefined) {
-    if (m.size > 20_000) m.clear();
-    m.set(h, (o = localOffset(code, h * H)));
-  }
-  return o;
-}
+// Hot-path memos: calendar years (Date objects are slow in loops). UTC offsets: core/time.ts localOffset keeps each
+// airport's summer window, and every summer-time change falls on a whole hour, so the hour's offset is the minute's.
+export const offsetAt = (code: string, t: Minute): number => localOffset(code, t);
 export const localMin = (code: string, t: Minute) => ((((t + offsetAt(code, t)) % DAY) + DAY) % DAY);
 let yr = { from: 0, to: -1, y: 0 };
 export function yearFast(t: Minute): number {
