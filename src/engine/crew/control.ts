@@ -913,12 +913,14 @@ export function reachFor(g: GameState, p: Pairing, d: Duty, c: CrewMember, depar
  */
 export function placeBlock(g: GameState, reasons: string[], report: Minute): string {
   const t = reasons.find((x) => /FDP|Resting at|earliest arrival|rest at/i.test(x)) ?? reasons[0] ?? '';
-  const resting = /Resting at \w{3} until ([^;]+);/.exec(t);
-  if (resting) return `they rest until ${resting[1].trim()} first`;
+  // v0.29 the day too long is the block even after a rest at home (the card read 'could land by 22:20, but they rest
+  // until 02:00 first', a rest that ends 20 h before the landing): the rest is said only when nothing else is.
   const fdp = /FDP (\d+:\d\d)( > |, within 30 min of )(\d+:\d\d) max; rest at (\w{3}) needed landing by (.+)$/.exec(t);
   // v0.25 a day just under its limit reads as such ('12:35, limit 13:00' read as a breach): too close to plan on.
   const how = fdp && fdp[2] !== ' > ' ? `${fdp[1]}, too close to the ${fdp[3]} limit` : fdp ? `${fdp[1]}, limit ${fdp[3]}` : '';
   if (fdp) return `flown in the same day their day would be too long (${how}), and to rest in ${city(fdp[4])} first they had to land by ${fdp[5].trim()}`;
+  const resting = /Resting at \w{3} until ([^;]+);/.exec(t);
+  if (resting) return `they rest until ${resting[1].trim()} first`;
   return t ? t.charAt(0).toLowerCase() + t.slice(1).replace(/\.$/, '') : `nothing legal gets them there for the ${at(report, g.now)} report`;
 }
 

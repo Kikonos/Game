@@ -39,4 +39,13 @@ describe('a day just under its limit', () => {
     const over = placeBlock(g, ['Deadhead + duty FDP 13:35 > 13:00 max; rest at NTE needed landing by 07:25'], g.now + 600);
     expect(over).toContain('(13:35, limit 13:00)');
   });
+
+  it('after a rest at home, the day too long is the block, not the rest (UU8000 replay)', async () => {
+    const { placeBlock } = await import('./control');
+    const g = deserialize(fixture('v0221-riyadh'));
+    const t = placeBlock(g, ['Resting at LIS until 13 Aug 2030 02:00; deadhead + duty FDP 25:15 > 13:00 max; rest at RUN needed landing by 13 Aug 2030 10:20'], g.now + 600);
+    expect(t).toContain('their day would be too long (25:15, limit 13:00)');
+    expect(t).not.toContain('they rest until');
+    expect(placeBlock(g, ['Resting at LIS until 13 Aug 2030 02:00; No LIS–RUN seat lands in time'], g.now + 600)).toBe('they rest until 13 Aug 2030 02:00 first');
+  });
 });
