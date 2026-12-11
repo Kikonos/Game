@@ -993,7 +993,7 @@ export interface Flight {
    * Crew-planning round: a late change emptied a seat on this leg (the crew member fell sick, or a delay or change left
    * them unable to fly it): the shortage notices say so, so a late change reads apart from a planning failure.
    */
-  crewLost?: { crewId: string; why: 'sick' | 'change'; t: Minute };
+  crewLost?: { crewId: string; why: 'sick' | 'change' | 'check'; t: Minute };
   /** Crew-planning round: when a leg was added less than 2 days before it leaves (a recovery leg, a diversion's onward leg). */
   born?: Minute;
   /** v0.7.1 a chartered business jet carrying our crew (kind 'deadhead'). */
@@ -1185,7 +1185,7 @@ export interface CrewMember {
   /** Rotations round: why this crew member leaves a trip or tour early (sendHome writes it on the ticket home, then clears it). */
   homeWhy?: { why: string; at: Minute };
   /** B2: unavailable windows (sick, leave, training, joining); pruned once past. */
-  blocks?: { from: Minute; to: Minute; why: 'sick' | 'leave' | 'training' | 'joining'; /** v0.9 planned annual leave. */ annual?: true; /** v0.16.3 unpaid leave (furlough): no salary over the block. */ furlough?: true }[];
+  blocks?: { from: Minute; to: Minute; why: 'sick' | 'leave' | 'training' | 'joining'; /** v0.9 planned annual leave. */ annual?: true; /** v0.16.3 unpaid leave (furlough): no salary over the block. */ furlough?: true; /** A recurrent check day or a grounding until one (crew/recurrent.ts). */ rc?: true }[];
   /** B2: calendar year that blockYear counts. */
   blockYearOf?: number;
   /** v0.6: resigned; keeps flying until `leaves` (then removed from g.crew). */
@@ -1247,6 +1247,24 @@ export interface CrewMember {
   cotm?: Minute;
   /** Careers round (crew/career.ts): a failed command check; no new upgrade before this minute. */
   upgradeRetry?: Minute;
+  /** Recurrent checks (crew/recurrent.ts): absent on older saves until the load gives them staggered dates. */
+  chk?: CrewChecks;
+}
+
+/** A recurrent check: pilots 'opc' (simulator, 6 months) and 'line' (12 months); cabin crew 'cc' (safety training, 12 months). */
+export type CheckKind = 'opc' | 'line' | 'cc';
+
+/** Recurrent checks of one crew member (crew/recurrent.ts). Dates are the first minute no longer valid. */
+export interface CrewChecks {
+  opc?: Minute;
+  line?: Minute;
+  cc?: Minute;
+  /** Checks taken, last 13 months: kind, when, passed (1) or failed (0). */
+  hist?: [CheckKind, Minute, 0 | 1][];
+  /** The booked simulator or ground day (base-local day) and whether it is a retake after a fail or a lapse. */
+  bk?: { k: 'opc' | 'cc'; from: Minute; to: Minute; retake?: true };
+  /** Checks lapsed and not yet done: grounded until then (a line check: flown with a check captain on the next duty). */
+  lapsed?: CheckKind[];
 }
 
 /** Records round: one month of a crew member's record (crew/record.ts). Every count is optional (absent = 0). */

@@ -1,0 +1,36 @@
+/* Recurrent checks (components/Checks.tsx): the person sheet's 12-month strip and the Crew › People chip. */
+.ck-strip { display: flex; flex-direction: column; gap: 3px; }
+.ck-row { display: grid; grid-template-columns: 64px repeat(12, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.ck-lbl { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--text-2); }
+.ck-m { text-align: center; color: var(--text-3); line-height: 1; }
+.ck-m.now { color: var(--text); font-weight: 700; }
+.ck-cell { height: 14px; border-radius: 4px; background: rgba(var(--ink-rgb), 0.07); position: relative; }
+.ck-cell.now { box-shadow: inset 0 0 0 1.5px rgba(var(--ink-rgb), 0.35); }
+.ck-cell.done { background: var(--good); }
+.ck-cell.due { background: rgba(var(--warn-rgb), 0.55); }
+.ck-cell.booked { background: transparent; box-shadow: inset 0 0 0 2px var(--warn); }
+.ck-cell.booked::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: var(--warn); }
+.ck-cell.lapsed { background: var(--bad); }
+.ck-cell.fail { background: repeating-linear-gradient(135deg, var(--bad) 0 3px, rgba(var(--bad-rgb), 0.35) 3px 6px); }
+
+.ck-chip { gap: 6px; }
+.ck-chip svg { width: 16px; height: 16px; }
+.ck-chip.good svg { color: var(--good); } .ck-chip.warn svg { color: var(--warn); } .ck-chip.bad svg { color: var(--bad); }
+.ck-n { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+.ck-n.warn { background: rgba(var(--warn-rgb), 0.18); color: var(--warn); }
+.ck-n.bad { background: rgba(var(--bad-rgb), 0.18); color: var(--bad); }
+.ck-n.off { background: rgba(var(--ink-rgb), 0.07); color: var(--text-3); }
+.ck-pop { width: 340px; max-width: calc(100vw - 24px); }
+.ck-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ck-tile { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; border-radius: 8px; background: rgba(var(--ink-rgb), 0.05); }
+.ck-tile b { font-size: 17px; line-height: 1.1; }
+.ck-tile.warn b { color: var(--warn); } .ck-tile.bad b { color: var(--bad); } .ck-tile.off b { color: var(--text-3); }
+.ck-list { display: flex; flex-direction: column; max-height: min(320px, 46vh); overflow-y: auto; margin: 0 -6px; }
+.ck-item { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 6px; border: none; background: transparent; color: inherit; text-align: left; border-radius: 6px; cursor: pointer; }
+.ck-item:hover { background: rgba(var(--ink-rgb), 0.05); }
+.ck-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.ck-dot.good { background: var(--good); } .ck-dot.warn { background: var(--warn); } .ck-dot.bad { background: var(--bad); }
+@media (max-width: 900px) and (max-height: 500px) {
+  .ck-chip-l { display: none; }
+  .ck-pop { position: fixed; top: 52px; right: 12px; }
+}

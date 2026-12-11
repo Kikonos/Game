@@ -549,6 +549,7 @@ export function lateChangeNote(g: GameState, f: Flight): string {
   }
   const c = g.crew[lost.crewId];
   const who = c ? crewName(c) : 'A crew member';
+  if (lost.why === 'check') return `Late change: ${who} is grounded from ${fmtDay(lost.t)} until a recurrent check is done. `;
   return lost.why === 'sick' ? `Late change: ${who} fell sick on ${fmtDay(lost.t)}. ` : `Late change: ${who} can no longer fly it after a delay or change on ${fmtDay(lost.t)}. `;
 }
 

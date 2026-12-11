@@ -18,6 +18,7 @@ import { crewSupply, familyNeeds } from '../../engine/crew/sets';
 import { dayIndex, midnight } from '../../engine/crew/dayPlan';
 import { lockOf } from '../../engine/scenario';
 import { BoardingPasses } from '../components/BoardingPass';
+import { ChecksStrip } from '../components/Checks';
 import { FlightTypeChip } from '../components/FlightType';
 import { Gauge } from '../components/Gauge';
 import { LockNote, lockedProps } from '../components/Locked';
@@ -385,6 +386,7 @@ function Essentials({ g, c }: { g: GameState; c: CrewMember }) {
         </div>
       </div>
       <LimitBar label="Fatigue" value={c.fatigue} limit={100} unit="" tone={limitTone(c.fatigue / 100)} />
+      {!joining && <ChecksStrip g={g} c={c} />}
       <div className="ps-kv">{rows.map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}</div>
       {gauges.length > 0 && (
         <details className="ps-limits">

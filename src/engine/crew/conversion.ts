@@ -23,6 +23,7 @@ import { offsetAt } from './rules';
 import { touchCrew, typeIdOf } from './timeline';
 import { lockOf } from '../scenario/rules';
 import { crewTypeBlock } from '../leasing/aoc';
+import { renewOnCourse } from './recurrent';
 
 export interface ConversionRequest {
   crewIds: string[];
@@ -555,6 +556,8 @@ export function onClassItemDone(g: GameState, item: TrainingItem): boolean {
     }
     // v0.12.1 the pay of the best-paid type held (a 767 in the fleet pays the B757/767 family widebody rates).
     c.salary = crewPay(g, c);
+    // The course's skill test (cabin crew: its safety part): the recurrent checks are current again.
+    renewOnCourse(g, c);
     if (c.blocks) {
       // v0.9 the days already spent in training stay on record (the month's days-off count reads them, pro rata).
       c.blocks = c.blocks.flatMap((b) => (b.why === 'training' && b.from === k.start && b.to === k.end ? (b.from < g.now ? [{ ...b, to: Math.min(b.to, g.now) }] : []) : [b]));
