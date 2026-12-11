@@ -1181,7 +1181,7 @@ export function removeRatingPlan(g: GameState, crewIds: string[], family: Rating
     const c = g.crew[id];
     const why = keepWhy(g, c, family);
     if (why) skipped.push({ crewId: id, why });
-    else people.push({ crewId: id, keeps: c.ratings.filter((f) => f !== family), trips: tripsOn(g, id, family).length, pay: crewPay(g, { role: c.role, ratings: c.ratings.filter((f) => f !== family) }) - c.salary });
+    else people.push({ crewId: id, keeps: c.ratings.filter((f) => f !== family), trips: tripsOn(g, id, family).length, pay: crewPay(g, { ...c, ratings: c.ratings.filter((f) => f !== family) }) - c.salary });
   }
   const ids = people.map((p) => p.crewId);
   const lines = staffing(g).filter((l) => l.family === family && !isPilot(l.role));

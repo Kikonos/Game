@@ -4,11 +4,12 @@
 import { GradeMark } from '../components/RecordCard';
 import { recordOf, WARN_LABEL } from '../../engine/crew/record';
 import { RankMark } from '../components/RankMark';
-import { ArrowRightLeft, CalendarRange, Check, Hand, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Medal, Palmtree, Search, UserMinus, UserPlus, Users, X, Mountain, MessageSquareWarning, MapPin, School, SlidersHorizontal } from 'lucide-react';
+import { ArrowRightLeft, CalendarRange, Check, Hand, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Medal, Palmtree, Banknote, Search, UserMinus, UserPlus, Users, X, Mountain, MessageSquareWarning, MapPin, School, SlidersHorizontal } from 'lucide-react';
 import { CrewPlanView, DeploymentStrip, PeakHeadsUp } from './CrewPlan';
 import { CrewNeedStrip } from './CrewNeed';
 import { LeaveView } from './CrewLeave';
 import { UtilisationView } from './CrewUtil';
+import { PayView } from './CrewPay';
 import { useEffect, useMemo, useState } from 'react';
 import { flightsRev } from '../../engine/core/entities';
 import { DAY, HOUR, fmtDay } from '../../engine/core/time';
@@ -117,11 +118,11 @@ function MoraleChip({ g }: { g: GameState }) {
 }
 
 const VIEW_KEY = 'bh.crewView';
-type CrewView = 'people' | 'board' | 'plan' | 'leave' | 'use';
+type CrewView = 'people' | 'board' | 'plan' | 'leave' | 'use' | 'pay';
 function storedView(): CrewView {
   try {
     const v = localStorage.getItem(VIEW_KEY);
-    return v === 'board' || v === 'plan' || v === 'leave' || v === 'use' ? v : 'people';
+    return v === 'board' || v === 'plan' || v === 'leave' || v === 'use' || v === 'pay' ? v : 'people';
   } catch {
     return 'people';
   }
@@ -160,8 +161,10 @@ export function CrewScreen() {
   const rev = flightsRev(g);
   const hour = Math.floor(g.now / HOUR);
   const all = Object.values(g.crew);
-  const view: CrewView = store.nav.view === 'board' || store.nav.view === 'people' || store.nav.view === 'plan' || store.nav.view === 'leave' || store.nav.view === 'use' ? store.nav.view : storedView();
+  const view: CrewView = store.nav.view === 'board' || store.nav.view === 'people' || store.nav.view === 'plan' || store.nav.view === 'leave' || store.nav.view === 'use' || store.nav.view === 'pay' ? store.nav.view : storedView();
   const leaveWaiting = (g.leaveRequests ?? []).filter((q) => q.status === 'pending').length;
+  // Exits round: talks open, a ballot or a strike: a mark on the Pay tab.
+  const unionHot = !!g.union && (!!g.union.open || g.union.ballot !== undefined || !!g.union.strike);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const list = useMemo(() => filterCrew(all, f), [g, f, hour, all.length]);
   const shown = more ? list : list.slice(0, PAGE);
@@ -206,7 +209,7 @@ export function CrewScreen() {
   return (
     <div className={`screen sc-crew ${view === 'board' ? 'sc-crew-board' : ''}`}>
       <ScreenHead hint={view === 'board' ? 'crewBoard' : view === 'plan' ? 'crewPlan' : 'crewPeople'} title="Crew" sub={`${all.length} people · ${all.filter((c) => c.status === 'onDuty').length} on duty now`}>
-        <Seg<CrewView> value={view} onChange={setView} options={[{ value: 'people', label: <><List className="sc-ico-s" /> <span className="seg-lbl">People</span></> }, { value: 'board', label: <><LayoutGrid className="sc-ico-s" /> <span className="seg-lbl">Roster board</span></> }, { value: 'plan', label: <><Layers className="sc-ico-s" /> <span className="seg-lbl">Planning</span></> }, { value: 'leave', label: <><Palmtree className="sc-ico-s" /> <span className="seg-lbl">Leave</span>{leaveWaiting > 0 && !leavePolicy(g).auto ? <span className="lv-count">{leaveWaiting}</span> : null}</> }, { value: 'use', label: <><Gauge className="sc-ico-s" /> <span className="seg-lbl">Utilisation</span></> }]} />
+        <Seg<CrewView> value={view} onChange={setView} options={[{ value: 'people', label: <><List className="sc-ico-s" /> <span className="seg-lbl">People</span></> }, { value: 'board', label: <><LayoutGrid className="sc-ico-s" /> <span className="seg-lbl">Roster board</span></> }, { value: 'plan', label: <><Layers className="sc-ico-s" /> <span className="seg-lbl">Planning</span></> }, { value: 'leave', label: <><Palmtree className="sc-ico-s" /> <span className="seg-lbl">Leave</span>{leaveWaiting > 0 && !leavePolicy(g).auto ? <span className="lv-count">{leaveWaiting}</span> : null}</> }, { value: 'use', label: <><Gauge className="sc-ico-s" /> <span className="seg-lbl">Utilisation</span></> }, { value: 'pay', label: <><Banknote className="sc-ico-s" /> <span className="seg-lbl">Pay</span>{unionHot ? <span className="lv-count">!</span> : null}</> }]} />
         <MoraleChip g={g} />
         {view === 'people' && <ChecksChip g={g} />}
         {classes.length > 0 && (
@@ -232,7 +235,7 @@ export function CrewScreen() {
         <button className={`btn btn-primary ${hireLock ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'hire' })} {...lockedProps(hireLock)}>{hireLock ? <Lock className="lock-ico" /> : <UserPlus />} Hire{hiresLeft(g) ? ` (${hiresLeft(g)} left)` : ''}</button>
       </ScreenHead>
       {hireLock && view === 'people' && <LockNote why={hireLock} className="mb-8" />}
-      {view !== 'leave' && view !== 'use' && <ScreenHint id={view === 'board' ? 'crewBoard' : view === 'plan' ? 'crewPlan' : 'crewPeople'} />}
+      {view !== 'leave' && view !== 'use' && view !== 'pay' && <ScreenHint id={view === 'board' ? 'crewBoard' : view === 'plan' ? 'crewPlan' : 'crewPeople'} />}
       {/* v0.7.4 one calm line per type family (sets complete of needed); the detail lives in Planning. */}
       {/* v0.28.4 crew needed per type: a meter per rank, a tap moves crew (was one line per family, PlanStrip). */}
       {view === 'people' && <CrewNeedStrip g={g} onPlan={() => setView('plan')} />}
@@ -244,6 +247,8 @@ export function CrewScreen() {
         <LeaveView g={g} />
       ) : view === 'use' ? (
         <UtilisationView g={g} />
+      ) : view === 'pay' ? (
+        <PayView g={g} />
       ) : !all.length ? (
         <Empty icon={<Users />} title="No crew yet">Hire pilots and cabin crew to fly your aircraft.</Empty>
       ) : view === 'board' ? (

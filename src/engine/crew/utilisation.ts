@@ -20,12 +20,16 @@ import { removeCrew } from './roster';
 import { crewPlan, crewSupply, familyName, familyNeeds, type FamilyPlan } from './sets';
 import { crewIx, touchCrew } from './timeline';
 import { guestOn } from './avail';
+import { bumpUnionRisk } from './union';
 
 /** What ACMI crew typically fly (block hours): a month in season, a year; idle below `idle28` in 28 days. */
 export const UTIL_TYPICAL = { monthLo: 60, monthHi: 85, yearLo: 700, yearHi: 850, idle28: 15, hold28: 40 };
 
-/** Redundancy terms: notice (days), severance (months of pay a year served, at least `minMonths`), morale. */
-export const REDUNDANCY = { noticeDays: { pilot: 90, cabin: 60 }, perYear: 0.5, minMonths: 1, moraleGroup: -6, moraleAll: -3 };
+/**
+ * Redundancy terms: notice (days), severance (months of pay a year served, at least `minMonths`), morale. Exits round:
+ * the severance is Portugal's 14 days' pay a year served (BAL.exits.redundancy), pro rata.
+ */
+export const REDUNDANCY = { noticeDays: { pilot: 90, cabin: 60 }, perYear: BAL.exits.redundancy.daysPerYear / 30, minMonths: BAL.exits.redundancy.minMonths, moraleGroup: -6, moraleAll: -3 };
 
 /** Unpaid leave offered: months, who takes it (share of those asked), their morale. */
 export const UNPAID = { months: [1, 3] as number[], takes: 0.6, morale: 1, startDays: 2 };
@@ -225,18 +229,30 @@ export function offerUnpaidLeave(g: GameState, family: RatingFamily, role: Role,
 
 export interface RedundancyQuote { ids: string[]; noticeDays: number; leaves: number; severance: number; saved: number; why: string | null }
 
+/**
+ * Exits round: last in, first out. Crew of a family and rank at work (not joining, sick or away on a course, not on
+ * notice or unpaid leave), the newest hire first (then by id). Pure.
+ */
+export function lifoOrder(g: GameState, family: RatingFamily, role: Role, u: Utilisation = crewUtilisation(g)): CrewMember[] {
+  const measured = (c: CrewMember) => c.blocks?.some((x) => x.furlough && x.to > g.now);
+  return u.people
+    .filter((p) => p.family === family && p.role === role && !p.away && !measured(g.crew[p.id]))
+    .map((p) => g.crew[p.id])
+    .sort((a, b) => b.hired - a.hired || (a.id < b.id ? -1 : 1));
+}
+
 /** Months of pay a crew member's severance is: REDUNDANCY.perYear a year served, at least minMonths. Pure. */
 export const severanceMonths = (g: GameState, c: CrewMember) => Math.max(REDUNDANCY.minMonths, (REDUNDANCY.perYear * (g.now - c.hired)) / (365 * DAY));
 
 /**
- * Redundancy for `n` of a group (the least flown, then the newest): notice (90 days for pilots, 60 for cabin crew,
- * flying as rostered until then), severance of half a month's pay a year served (at least a month's), and morale:
- * their colleagues of the same rank and type lose more than the rest. Pure.
+ * Redundancy for `n` of a group, last in first out (Exits round; was the least flown): notice (90 days for pilots, 60
+ * for cabin crew, flying as rostered until then), severance of 14 days' pay a year served (at least a month's), and
+ * morale: their colleagues of the same rank and type lose more than the rest. Pure.
  */
 export function redundancyQuote(g: GameState, family: RatingFamily, role: Role, n: number): RedundancyQuote {
   const u = crewUtilisation(g);
   const s = u.surplus.find((x) => x.family === family && x.role === role)?.n ?? 0;
-  const ids = candidates(g, family, role, u).slice(0, Math.min(n, s)).map((c) => c.id);
+  const ids = lifoOrder(g, family, role, u).slice(0, Math.min(n, s)).map((c) => c.id);
   const days = isPilot(role) ? REDUNDANCY.noticeDays.pilot : REDUNDANCY.noticeDays.cabin;
   const severance = Math.round(ids.reduce((t, id) => t + g.crew[id].salary * severanceMonths(g, g.crew[id]), 0));
   const saved = Math.round(ids.reduce((t, id) => t + g.crew[id].salary, 0) * (1 + BAL.onCosts));
@@ -249,10 +265,14 @@ export function makeRedundant(g: GameState, family: RatingFamily, role: Role, n:
   if (q.why) return { ok: false, error: q.why };
   for (const id of q.ids) {
     const c = g.crew[id];
-    c.notice = { given: g.now, leaves: q.leaves, redundant: true };
+    c.notice = { given: g.now, leaves: q.leaves, redundant: true, kind: 'redundancy' };
     redundantHook(g, c);
   }
   post(g, 'salaries', -q.severance);
+  // Exits round: the unions take note (crew/union.ts).
+  bumpUnionRisk(g, BAL.exits.redundancy.unionRisk);
+  const ex = (g.stats.exits ??= {});
+  ex.redundancy = (ex.redundancy ?? 0) + q.ids.length;
   const gone = new Set(q.ids);
   for (const c of Object.values(g.crew)) {
     if (gone.has(c.id) || c.status === 'joining') continue;
@@ -262,7 +282,7 @@ export function makeRedundant(g: GameState, family: RatingFamily, role: Role, n:
   touchCrew(g);
   pushMessage(g, {
     tone: 'warn', cat: 'crew', cue: 'notice', title: `${roleWords(role, q.ids.length)} made redundant`,
-    body: `${q.ids.map((id) => crewName(g.crew[id])).slice(0, 3).join(', ')}${q.ids.length > 3 ? ` and ${q.ids.length - 3} more` : ''} leave on ${fmtDate(q.leaves - 1)} after ${q.noticeDays} days' notice, flying as rostered until then. Severance $${Math.round(q.severance / 1000)}K paid now; their pay (about $${Math.round(q.saved / 1000)}K a month) stops when they leave. Morale ${REDUNDANCY.moraleGroup} for their colleagues, ${REDUNDANCY.moraleAll} for everyone else.`,
+    body: `${q.ids.map((id) => crewName(g.crew[id])).slice(0, 3).join(', ')}${q.ids.length > 3 ? ` and ${q.ids.length - 3} more` : ''} leave on ${fmtDate(q.leaves - 1)} after ${q.noticeDays} days' notice, flying as rostered until then. Last in, first out. Severance $${Math.round(q.severance / 1000)}K paid now; their pay (about $${Math.round(q.saved / 1000)}K a month) stops when they leave. Morale ${REDUNDANCY.moraleGroup} for their colleagues, ${REDUNDANCY.moraleAll} for everyone else.`,
   });
   return { ok: true, msg: `${roleWords(role, q.ids.length)} on notice` };
 }

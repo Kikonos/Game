@@ -1009,4 +1009,59 @@ export const BAL = {
     retryMonths: 6, failMorale: -4, skipShock: -3, purserMinHours: 1_500,
     wait: { graceMonths: 12, hoursPerYear: 800, base: -0.03, perMonth: -0.01, max: -0.1, outsideX: 1.5, outsideMonths: 12, resignPerMonth: 0.04, resignMax: 0.5 },
   },
+  /**
+   * Exits round (crew/exits.ts): four ways out, and their numbers. Portugal's Labour Code (Código do Trabalho) as the
+   * home of the airline:
+   * - probation: art. 112, 90 days for most staff and up to 180 for posts of trust and skill (flight crew are hired on
+   *   the 180). Either side ends it without cause or pay; past 60 days with 7 days' notice (art. 114).
+   * - dismissal: after a final warning, for cause (art. 351). The law asks no notice and no pay; airlines usually agree
+   *   a short notice and a small settlement to close the file without a tribunal. Colleagues read it by the record:
+   *   a poor one (C or D) lifts the team a little, a good one (A or B) worries them.
+   * - redundancy: art. 366, 14 days' base pay a year served, pro rata (since the 2023 Agenda do Trabalho Digno), here at
+   *   least a month's. Notice as before (pilots 90 days, cabin crew 60). Last in, first out by hire date. The unions
+   *   take note: strike risk +`unionRisk` points.
+   * - voluntary package (rescisão por mútuo acordo): the statutory sum plus extra months; nobody is forced, so no
+   *   morale cost. Who takes it: a base chance by package size, more when morale is low (each point under 60 adds
+   *   `moraleK`), more with years served (`yearK` a year up to `yearMax`). Leave after `noticeDays`.
+   */
+  exits: {
+    probation: { days: 180, noticeDays: 7, morale: -0.5 },
+    dismissal: { noticeDays: 14, severanceMonths: 0.5, moralePoor: 1, moraleGood: -2, unionRisk: 3 },
+    redundancy: { daysPerYear: 14, minMonths: 1, unionRisk: 15 },
+    package: {
+      sizes: [{ id: 'small', label: 'Small', months: 2, chance: 0.08 }, { id: 'fair', label: 'Fair', months: 4, chance: 0.2 }, { id: 'big', label: 'Generous', months: 6, chance: 0.35 }],
+      moraleK: 0.01, yearK: 0.03, yearMax: 0.15, max: 0.8, noticeDays: 30,
+    },
+  },
+  /**
+   * Pay scales (crew/payScale.ts): steps by years served for every rank, as Portuguese collective agreements set them
+   * (an "Acordo de Empresa" pays by "escalões" of years). BAL.salary is the scale at step 2 (1 to 2 years served), so a
+   * rank's range (narrowbody and widebody pilots) keeps its place; each step is a factor on it. Cabin crew and pursers
+   * gain more by years (their scale is flat in the market and seniority is most of their raise), pilots less (their
+   * range already rewards type and command). Cost-neutral for a crew spread over its first three years: the entry step
+   * is about 5 % under the scale and the third year about 3 % over. Rounded to $10.
+   */
+  payScale: {
+    years: [0, 1, 2, 3, 5, 8, 12] as number[],
+    cabin: [0.95, 1, 1.03, 1.06, 1.1, 1.15, 1.2] as number[],
+    pilot: [0.96, 1, 1.02, 1.04, 1.07, 1.1, 1.13] as number[],
+    round: 10,
+  },
+  /**
+   * Union talks (crew/union.ts): a company agreement every `everyMonths` (the first `firstMonths` after a save first
+   * meets it). Pilots sit with SPAC and cabin crew with SNPVAC, Portugal's crew unions. The offer on the table:
+   * - rise: `rise` % across the scales (Portuguese agreements of 2024–25 settled 2–4 %), morale `moraleRise`;
+   * - trade: `tradeRise` % and `tradeLeave` more days of annual leave a year, morale `moraleTrade`;
+   * - refuse: nothing now, morale `moraleRefuse`, strike risk +`refuseRisk`. Talks open again in `refuseMonths`.
+   * A refusal goes to a ballot after `ballotDays`: a strike when the side draw falls under the risk. Portuguese law asks
+   * 10 working days' notice in air transport (Lei 7/2009 art. 534), so a strike is announced `noticeDays` ahead and
+   * lasts `strikeDays`. On the day, `share` of the cabin crew at base stay home (minimum services cover the rest). The
+   * company can settle any time before it ends: the rise is paid and the strike is called off. Risk eases
+   * `riskDecay` points a month.
+   */
+  union: {
+    firstMonths: [6, 12] as [number, number], everyMonths: 24, answerDays: 10, refuseMonths: 6,
+    rise: 3, tradeRise: 1.5, tradeLeave: 2, moraleRise: 3, moraleTrade: 4, moraleRefuse: -4, moraleStrike: -2,
+    refuseRisk: 45, baseRisk: 5, riskDecay: 4, ballotDays: 14, noticeDays: 14, strikeDays: 1, share: 0.5,
+  },
 } as const;

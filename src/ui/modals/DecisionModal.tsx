@@ -15,6 +15,8 @@ import { Modal } from '../components/ui';
 import { money } from '../format';
 import { ProblemCardView } from '../components/ProblemCard';
 import { ReturnLines } from './LeaseModal';
+import { UnionMeters } from '../components/ExitsPay';
+import { unionOptions, unionPayroll } from '../../engine/crew';
 import { hurtTone } from './crewControlLogic';
 import { spanLabel } from '../screens/screenLogic';
 import { store, useStore } from '../store';
@@ -48,6 +50,7 @@ export function DecisionModal({ decisionId }: { decisionId?: string }) {
   const own = d.kind === 'changeRequest' ? problemAt(g, { kind: 'decision', id: d.id }) : null;
   const card = isDisruption(d) ? disruptionCard(g, d) : own ?? (flightId ? problemAt(g, { kind: 'flight', id: flightId }) : null) ?? (d.ref ? problemAt(g, d.ref) : null) ?? problemAt(g, { kind: 'decision', id: d.id });
   const dspec = divSpec(g, d);
+  const union = d.kind === 'unionTalks' || d.kind === 'unionStrike' ? new Map(unionOptions(g).map((o) => [d.kind === 'unionStrike' && o.id === 'rise' ? 'settle' : o.id, o])) : null;
   const crewControl = () => {
     // Never over the decision: it is set aside (Inbox / pause badge bring it back) and Crew Control opens.
     if (closable) store.closeModal();
@@ -82,7 +85,8 @@ export function DecisionModal({ decisionId }: { decisionId?: string }) {
               {o.id === d.defaultOption && <span className="badge">Default</span>}
             </span>
             <span className="small muted">{o.desc}</span>
-            {!!chipsOf(o)?.length && (
+            {/* Exits round: union talks show cost, morale and strike risk as meters. */}
+            {union?.has(o.id) ? <UnionMeters o={union.get(o.id)!} payroll={unionPayroll(g)} /> : !!chipsOf(o)?.length && (
               <span className="sc-chips">
                 {chipsOf(o)!.map((c) => <span key={c} className={`chip sc-chip ${chipTone(c)}`}>{c}</span>)}
               </span>

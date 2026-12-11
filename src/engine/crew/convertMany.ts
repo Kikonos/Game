@@ -14,7 +14,7 @@ import { DAY } from '../core/time';
 import type { ActionResult, CrewMember, GameState, Minute, Role } from '../core/types';
 import { hashUnit } from '../core/util';
 import { classOf, conversionClasses, conversionEarliest, conversionPlan, courseOf, familyLabel, startConversion, type ConversionPlan } from './conversion';
-import { crewPay, payFor } from './generate';
+import { payFor, scaleBase } from './generate';
 import { staffingAssign, type StaffingLine } from './hr';
 import { moraleShock } from './morale';
 
@@ -97,7 +97,8 @@ export function moveSources(g: GameState, role: Role): RatingFamily[] {
 /** The chance a person asks to convert onto `to` (pay of the target against what they earn now). Pure. */
 export function bidChance(g: GameState, c: Pick<CrewMember, 'role' | 'ratings'>, to: RatingFamily): number {
   if (!isPilot(c.role)) return MOVE.bidBase + (wide(to) && !c.ratings.some(wide) ? MOVE.bidWideCabin : 0);
-  const now = crewPay(g, c);
+  // Exits round: the types' scales compared (the step is the same on either).
+  const now = scaleBase(g, c);
   const then = payFor(g, c.role, to);
   if (then < now) return MOVE.bidLower;
   return Math.min(MOVE.bidMax, MOVE.bidBase + (then / Math.max(1, now) - 1) * MOVE.bidPerPay);

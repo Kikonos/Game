@@ -25,9 +25,11 @@ import { LockNote, lockedProps } from '../components/Locked';
 import { RankMark } from '../components/RankMark';
 import { RecordCard } from '../components/RecordCard';
 import { CareerLine } from './CareersModal';
+import { ExitTable, PayStepChart } from '../components/ExitsPay';
+
+const NOTICE_WORD = { probation: 'Released in probation', dismissal: 'Dismissed', redundancy: 'Made redundant', package: 'Took a package' } as const;
 import { restNow } from '../components/problemLogic';
 import { Modal } from '../components/ui';
-import { money } from '../format';
 import { LimitBar } from '../screens/common';
 import { calLabel, fmtDayRuns } from '../screens/crewLogic';
 import { ratingLine } from '../screens/crewPlanLogic';
@@ -352,6 +354,7 @@ function Essentials({ g, c }: { g: GameState; c: CrewMember }) {
   const resign = Math.round(m.resignPerMonth * 1000) / 10;
   const hireLock = lockOf(g, 'hiring');
   const trainLock = lockOf(g, 'training');
+  const [exitsOpen, setExitsOpen] = useState(false);
   const rows: [string, ReactNode][] = [
     ['Now at', sv.nowAt || c.loc],
     ...(joining ? [] : [['Rest until', sv.restUntil ? `${fmtDay(sv.restUntil)} ${fmtTime(sv.restUntil)} UTC` : '—'] as [string, ReactNode]]),
@@ -360,13 +363,12 @@ function Essentials({ g, c }: { g: GameState; c: CrewMember }) {
     // v0.18.1 the year's leave allowance and a request waiting.
     ...(joining ? [] : [['Annual leave', leaveLine(g, c)] as [string, ReactNode]]),
     ['Languages', c.languages.join(', ') || '—'],
-    ['Salary', `${money(c.salary)}/month`],
   ];
   return (
     <div className="ps-ess">
       {c.notice && (
         <div className="sc-notice">
-          <span className="grow small"><b>{c.notice.redundant ? 'Made redundant' : 'Resigned'}</b> · last day {fmtDate(c.notice.leaves - 1)}</span>
+          <span className="grow small"><b>{c.notice.kind ? NOTICE_WORD[c.notice.kind] : c.notice.redundant ? 'Made redundant' : 'Resigned'}</b> · last day {fmtDate(c.notice.leaves - 1)}</span>
           <button className={`btn btn-sm ${hireLock ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'hire', role: c.role, family: c.ratings[0], base: c.base })} {...lockedProps(hireLock)}><UserPlus /> Hire replacement</button>
         </div>
       )}
@@ -388,6 +390,14 @@ function Essentials({ g, c }: { g: GameState; c: CrewMember }) {
       <LimitBar label="Fatigue" value={c.fatigue} limit={100} unit="" tone={limitTone(c.fatigue / 100)} />
       {!joining && <ChecksStrip g={g} c={c} />}
       <div className="ps-kv">{rows.map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}</div>
+      {/* Exits round: pay by years served, and the four ways out compared. */}
+      <PayStepChart g={g} c={c} />
+      {!c.notice && (
+        <details className="ps-exits" open={exitsOpen} onToggle={(e) => setExitsOpen((e.target as HTMLDetailsElement).open)}>
+          <summary className="upper dim">Ways out</summary>
+          {exitsOpen && <ExitTable g={g} c={c} />}
+        </details>
+      )}
       {gauges.length > 0 && (
         <details className="ps-limits">
           <summary className="upper dim">Flight time limits</summary>

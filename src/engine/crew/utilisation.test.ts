@@ -123,14 +123,14 @@ describe('v0.18.2 Crew › Utilisation', () => {
     const q = redundancyQuote(g, 'A320', 'FO', s.n + 5);
     expect(q.ids.length).toBe(s.n);
     expect(q.noticeDays).toBe(REDUNDANCY.noticeDays.pilot);
-    // Three years served: a month and a half's pay each.
-    expect(q.severance).toBe(Math.round(q.ids.reduce((t, id) => t + g.crew[id].salary * 1.5, 0)));
+    // Three years served: 14 days' pay a year (Exits round, Portugal's art. 366), 1.4 months each.
+    expect(q.severance).toBe(Math.round(q.ids.reduce((t, id) => t + g.crew[id].salary * ((14 / 30) * (g.now - g.crew[id].hired)) / (365 * DAY), 0)));
     const cash = g.company.cash;
     const other = Object.values(g.crew).find((c) => c.role === 'FO' && !q.ids.includes(c.id))!;
     const m0 = other.morale;
     expect(makeRedundant(g, 'A320', 'FO', s.n).ok).toBe(true);
     expect(g.company.cash).toBe(cash - q.severance);
-    for (const id of q.ids) expect(g.crew[id].notice).toEqual({ given: g.now, leaves: q.leaves, redundant: true });
+    for (const id of q.ids) expect(g.crew[id].notice).toEqual({ given: g.now, leaves: q.leaves, redundant: true, kind: 'redundancy' });
     expect(other.morale).toBeLessThan(m0);
     expect(redundancyQuote(g, 'A320', 'FO', 1).why).not.toBeNull();
   });

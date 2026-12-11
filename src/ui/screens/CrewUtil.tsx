@@ -8,13 +8,14 @@ import type { RatingFamily } from '../../data/acmiTypes';
 import type { GameState, Role } from '../../engine/core/types';
 import { fmtDay } from '../../engine/core/time';
 import {
-  convertWhyNot, crewMeasures, crewRev, familyName, crewUtilisation, makeRedundant, MEASURE_ROLES, type Measure, offerUnpaidLeave, redundancyQuote, REDUNDANCY, roleWords, unpaidQuote, UNPAID, UTIL_TYPICAL, type UtilSurplus,
+  offerPackage, packageQuote, type PackageSize, convertWhyNot, crewMeasures, crewRev, familyName, crewUtilisation, makeRedundant, MEASURE_ROLES, type Measure, offerUnpaidLeave, redundancyQuote, REDUNDANCY, roleWords, unpaidQuote, UNPAID, UTIL_TYPICAL, type UtilSurplus,
 } from '../../engine/crew';
 import { Seg, Stepper } from '../components/ui';
 import { RankMark } from '../components/RankMark';
 import { Help } from '../components/Help';
 import { store } from '../store';
 import { lockOf } from '../../engine/scenario';
+import { BAL } from '../../engine/core/balance';
 
 const ROLE_PLURAL: Record<Role, string> = { CPT: 'Captains', FO: 'First officers', PUR: 'Pursers', CC: 'Cabin crew' };
 /** '+2', '−6': a signed whole number with the true minus sign. */
@@ -25,12 +26,14 @@ const h = (v: number) => `${Math.round(v)} h`;
 
 /** One surplus line and its actions (unpaid leave, furlough, redundancy), each with its quote before it is done. */
 function SurplusRow({ g, s }: { g: GameState; s: UtilSurplus }) {
-  const [act, setAct] = useState<'none' | 'unpaid' | 'redundant'>('none');
+  const [act, setAct] = useState<'none' | 'unpaid' | 'redundant' | 'package'>('none');
+  const [size, setSize] = useState<PackageSize>('fair');
   const [n, setN] = useState(Math.min(s.n, 4));
   const [months, setMonths] = useState(UNPAID.months[0]);
   const fam = s.family as RatingFamily;
   const uq = act === 'unpaid' ? unpaidQuote(g, fam, s.role, n, months) : null;
   const rq = act === 'redundant' ? redundancyQuote(g, fam, s.role, n) : null;
+  const pq = act === 'package' ? packageQuote(g, fam, s.role, size, n) : null;
   return (
     <div className="cu-sur">
       <div className="cu-sur-line">
@@ -39,6 +42,7 @@ function SurplusRow({ g, s }: { g: GameState; s: UtilSurplus }) {
         <span className="cu-sur-act">
           <button className={`btn btn-sm ${act === 'unpaid' ? 'btn-on' : ''}`} onClick={() => setAct(act === 'unpaid' ? 'none' : 'unpaid')} aria-pressed={act === 'unpaid'}>Unpaid leave</button>
           <button className="btn btn-sm" onClick={() => store.openModal({ kind: 'distress', id: 'furlough' })}>Furlough</button>
+          <button className={`btn btn-sm ${act === 'package' ? 'btn-on' : ''}`} onClick={() => setAct(act === 'package' ? 'none' : 'package')} aria-pressed={act === 'package'}>Package</button>
           <button className={`btn btn-sm ${act === 'redundant' ? 'btn-on' : ''}`} onClick={() => setAct(act === 'redundant' ? 'none' : 'redundant')} aria-pressed={act === 'redundant'}>Redundancy</button>
           {/* v0.18.3 convert them to a type that needs crew (the conversion dialog with proposals). */}
           <button className="btn btn-sm" disabled={!!convertWhyNot(g, fam, s.role) || !!lockOf(g, 'training')} title={convertWhyNot(g, fam, s.role) ?? lockOf(g, 'training') ?? 'Train them on a type that needs crew'} onClick={() => store.openModal({ kind: 'convert', crewIds: [], advice: { from: fam, role: s.role, n: s.n } })}>Convert</button>
@@ -54,10 +58,20 @@ function SurplusRow({ g, s }: { g: GameState; s: UtilSurplus }) {
           <button className="btn btn-sm btn-primary" disabled={!!uq.why} onClick={() => { store.act((gg) => offerUnpaidLeave(gg, fam, s.role, n, months)); setAct('none'); }}>Offer unpaid leave</button>
         </div>
       )}
+      {pq && (
+        <div className="cu-quote small">
+          <div className="cu-q-ctl">
+            <span className="muted">Up to</span><Stepper value={n} min={1} max={Math.max(1, s.n)} onChange={setN} />
+            <Seg<PackageSize> value={size} onChange={setSize} options={BAL.exits.package.sizes.map((x) => ({ value: x.id as PackageSize, label: `${x.label} +${x.months} mo` }))} />
+          </div>
+          <p className="muted">{pq.why ?? `${pq.ids.length} of ${pq.asked} asked would take it, about ${pq.expected} on average. Paid ${k(pq.cost)} now, they leave ${fmtDay(pq.leaves - 1)}. Then ${k(pq.saved)} a month less. Voluntary, so morale holds.`}</p>
+          <button className="btn btn-sm btn-primary" disabled={!!pq.why} onClick={() => { store.act((gg) => offerPackage(gg, fam, s.role, size, n)); setAct('none'); }}>Offer the package</button>
+        </div>
+      )}
       {rq && (
         <div className="cu-quote small">
           <div className="cu-q-ctl"><span className="muted">Let go</span><Stepper value={Math.min(n, s.n)} min={1} max={Math.max(1, s.n)} onChange={setN} /></div>
-          <p className="muted">{rq.why ?? `The least flown, then the newest. ${rq.noticeDays} days' notice (they fly as rostered until ${fmtDay(rq.leaves - 1)}); severance ${k(rq.severance)} now, half a month's pay a year served; then ${k(rq.saved)} a month less. Morale ${signedInt(REDUNDANCY.moraleGroup)} for their colleagues, ${signedInt(REDUNDANCY.moraleAll)} for everyone else.`}</p>
+          <p className="muted">{rq.why ?? `Last in, first out. ${rq.noticeDays} days' notice, flying as rostered until ${fmtDay(rq.leaves - 1)}. Severance ${k(rq.severance)} now, 14 days' pay a year served. Then ${k(rq.saved)} a month less. Morale ${signedInt(REDUNDANCY.moraleGroup)} for their colleagues, ${signedInt(REDUNDANCY.moraleAll)} for everyone else. Strike risk up.`}</p>
           <button className="btn btn-sm btn-danger" disabled={!!rq.why} onClick={() => { store.act((gg) => makeRedundant(gg, fam, s.role, n)); setAct('none'); }}>Give notice</button>
         </div>
       )}

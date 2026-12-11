@@ -18,6 +18,9 @@ import { dailyPay } from './hr';
 import { makeCrewMember } from './generate';
 import { restoreCcqRatings } from './conversion';
 
+/** Exits round: a new hire's pay, the scale's entry step (crew/payScale.ts). */
+const entry = (role: string, v: number) => Math.round((v * (role === 'CPT' || role === 'FO' ? BAL.payScale.pilot[0] : BAL.payScale.cabin[0])) / 10) * 10;
+
 const rich = (seed = 5): GameState => {
   const g = fixtureGame(seed);
   g.company.cash = 50_000_000;
@@ -47,7 +50,7 @@ describe('v0.12.1 CCQ A320 ↔ A330', () => {
     run(g, k.end + 60);
     expect(g.crew[fo].ratings).toEqual(['A320', 'A330/340']);
     expect(g.crew[fo].bondUntil).toBeUndefined();
-    expect(g.crew[fo].salary).toBe(salaryFor('FO', 'A330/340'));
+    expect(g.crew[fo].salary).toBe(entry('FO', salaryFor('FO', 'A330/340')));
     expect(g.crew[cc].ratings).toEqual(['A320', 'A330/340']);
     expect(g.messages.some((m) => /^A330-P1 finished/.test(m.title) && /keep the A320 and fly both/.test(m.body))).toBe(true);
   });
@@ -136,7 +139,7 @@ describe('v0.12.1 B757/767 pay follows the fleet', () => {
     const g = rich();
     const ac757 = devAddType(g, 'b752');
     const [cpt, cc] = addCrew(g, { CPT: 1, CC: 1 }, 'B757/767');
-    expect(g.crew[cpt].salary).toBe(BAL.salary.CPT[0]);
+    expect(g.crew[cpt].salary).toBe(entry('CPT', BAL.salary.CPT[0]));
     expect(payFor(g, 'CPT', 'B757/767')).toBe(BAL.salary.CPT[0]);
     expect(dailyPay(g)).toBe(0);
     const ac767 = devAddType(g, 'b763');
@@ -146,11 +149,11 @@ describe('v0.12.1 B757/767 pay follows the fleet', () => {
     const n = Object.values(g.crew).filter((c) => c.ratings.includes('B757/767') && c.salary !== crewPay(g, c)).length;
     expect(n).toBeGreaterThanOrEqual(2);
     expect(dailyPay(g)).toBe(n);
-    expect(g.crew[cpt].salary).toBe(BAL.salary.CPT[1]);
-    expect(g.crew[cc].salary).toBe(BAL.salary.CC[1]);
+    expect(g.crew[cpt].salary).toBe(entry('CPT', BAL.salary.CPT[1]));
+    expect(g.crew[cc].salary).toBe(entry('CC', BAL.salary.CC[1]));
     expect(g.messages[0].title).toBe('B757/767 crews move to widebody pay');
     // New hires on the family join on it.
-    expect(makeCrewMember(g, 'FO', 'B757/767', g.company.homeBase).salary).toBe(BAL.salary.FO[1]);
+    expect(makeCrewMember(g, 'FO', 'B757/767', g.company.homeBase).salary).toBe(entry('FO', BAL.salary.FO[1]));
     expect(dailyPay(g)).toBe(0);
     delete g.fleet[ac767];
     // v0.14 only the pilots move: cabin crew earn the same on every type.
@@ -158,7 +161,7 @@ describe('v0.12.1 B757/767 pay follows the fleet', () => {
     expect(back.length).toBeGreaterThan(0);
     expect(back.every((c) => c.role === 'CPT' || c.role === 'FO')).toBe(true);
     expect(dailyPay(g)).toBe(back.length);
-    expect(g.crew[cpt].salary).toBe(BAL.salary.CPT[0]);
+    expect(g.crew[cpt].salary).toBe(entry('CPT', BAL.salary.CPT[0]));
     expect(g.messages[0].title).toBe('B757/767 crews move to narrowbody pay');
   });
 
@@ -168,7 +171,7 @@ describe('v0.12.1 B757/767 pay follows the fleet', () => {
     expect(salaryFor('CPT', 'B757/767')).toBe(BAL.salary.CPT[0]);
     expect(salaryFor('CPT', 'B757/767', true)).toBe(BAL.salary.CPT[1]);
     const g = rich();
-    expect(crewPay(g, { role: 'CC', ratings: ['A320', 'A330/340'] })).toBe(BAL.salary.CC[1]);
-    expect(crewPay(g, { role: 'CC', ratings: ['A320', 'B757/767'] })).toBe(BAL.salary.CC[0]);
+    expect(crewPay(g, { role: 'CC', ratings: ['A320', 'A330/340'] })).toBe(entry('CC', BAL.salary.CC[1]));
+    expect(crewPay(g, { role: 'CC', ratings: ['A320', 'B757/767'] })).toBe(entry('CC', BAL.salary.CC[0]));
   });
 });
