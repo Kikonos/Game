@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { acceptOffer } from '../contracts';
 import { leased, legsOffer, newGame } from '../contracts/testkit';
+import { addDeadhead } from '../core/entities';
 import { DAY } from '../core/time';
 import type { CrewMember, Flight, GameState, Pairing } from '../core/types';
 import { advanceTo } from '../sim';
@@ -48,6 +49,18 @@ describe('sent home before a trip from where they are (UU8040)', () => {
     touchCrew(g);
     sendStrandedHome(g);
     expect(ticketsOf(g, c.id).filter((f) => f.from === dep && f.to === c.base)).toEqual([]);
+    expect(p.slots.some((s) => s.crewId === c.id)).toBe(true);
+  });
+
+  it('a ticket home already bought that leaves after the trip reports is dropped (an older save)', () => {
+    const { g, c, p, dep } = setup(4 * 24);
+    const t = addDeadhead(g, { crewIds: [c.id], from: dep, to: c.base, std: p.start + 60, sta: p.start + 120, cost: 0, contractId: null });
+    t.why = 'Home after the trip';
+    c.restUntil = p.start - 3 * 60;
+    touchCrew(g);
+    sendStrandedHome(g);
+    expect(g.flights[t.id]?.status === 'scheduled' && g.flights[t.id].crewIds.includes(c.id)).toBe(false);
+    expect(recheckPairing(g, p).illegal).not.toContain(c.id);
     expect(p.slots.some((s) => s.crewId === c.id)).toBe(true);
   });
 

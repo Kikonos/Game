@@ -1136,6 +1136,24 @@ function tripFromHere(g: GameState, c: CrewMember): Pairing | undefined {
   return best;
 }
 
+/** v0.29 tickets home of their own (no trip's) that land too late to fly back out for their next trip from here. */
+function lateHome(g: GameState, c: CrewMember, q: Pairing): Flight[] {
+  const ix = crewIx(g);
+  const back = BAL.deadheadCheckIn + dhBlock(c.base, c.loc) + HOME_AND_BACK_REST;
+  return (ix.tickets.get(c.id) ?? []).filter((f) => f.kind === 'deadhead' && f.status === 'scheduled' && f.from === c.loc && f.to === c.base
+    && f.std - BAL.deadheadCheckIn > g.now && !f.leaveTrip && !ix.ticketDuty.has(f.id) && f.sta + DAY + back > q.start);
+}
+
+/** v0.29 drops lateHome's tickets (they stay for the trip). True when any went. */
+function dropLateHome(g: GameState, c: CrewMember): boolean {
+  if (c.blocks?.some((b) => b.to > g.now && b.from < g.now + 3 * DAY)) return false;
+  const q = tripFromHere(g, c);
+  const late = q ? lateHome(g, c, q) : [];
+  if (!late.length) return false;
+  dropPlanned(g, c.id, late.map((f) => f.id));
+  return true;
+}
+
 /** v0.29 sent home before their next trip from where they were: that trip gets its ticket back out from base. */
 function backOut(g: GameState, c: CrewMember, q: Pairing | undefined): void {
   if (!q || !g.pairings[q.id] || q.status !== 'planned') return;
@@ -1499,6 +1517,13 @@ export function sendStrandedHome(g: GameState): void {
   if (!away.length) return;
   const riding = new Set<string>();
   for (const f of Object.values(g.flights)) if (f.status === 'enroute') for (const id of passengers(f)) riding.add(id);
+  // v0.29 a ticket home bought before the fix below (UU8040) that leaves too late to come back for their next trip
+  // from where they are: dropped, so that trip is theirs again.
+  const kept = away.filter((c) => !riding.has(c.id) && dropLateHome(g, c));
+  if (kept.length) {
+    touchCrew(g);
+    recheckNext(g, kept.map((c) => c.id));
+  }
   for (const c of away) {
     if (riding.has(c.id)) continue;
     if (leaveAway(g, c) && !(leaveTrips(g, [c.id]).length && !leaveAway(g, c))) {
