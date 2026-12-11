@@ -39,11 +39,18 @@ export function payFor(g: GameState, role: Role, family: RatingFamily): number {
   return salaryFor(role, family, wideOfFamilyInFleet(g, family));
 }
 
-/** v0.12.1 a crew member's salary: the best-paid type they hold. Pure. */
-export function crewPay(g: GameState, c: Pick<CrewMember, 'role' | 'ratings'>): number {
+/** Cadet academy (crew/cadets.ts): a former cadet's junior first officer step, as a share of the scale. */
+export const CADET_PAY_STEP = 0.75;
+
+/**
+ * v0.12.1 a crew member's salary: the best-paid type they hold. A former cadet flying as a first officer is on the
+ * junior step until `cadet.stepUntil` (crew/cadets.ts). Pure.
+ */
+export function crewPay(g: GameState, c: Pick<CrewMember, 'role' | 'ratings'> & { cadet?: CrewMember['cadet'] }): number {
   let best = 0;
   for (const f of c.ratings) best = Math.max(best, payFor(g, c.role, f));
-  return best || salaryFor(c.role, 'A320');
+  const pay = best || salaryFor(c.role, 'A320');
+  return c.role === 'FO' && c.cadet && g.now < c.cadet.stepUntil ? Math.round((pay * CADET_PAY_STEP) / 100) * 100 : pay;
 }
 
 /** Surname, feminine form where the language has one (same RNG draw as a plain pick). */

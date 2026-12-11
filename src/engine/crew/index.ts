@@ -14,6 +14,7 @@ import { dailyCrewCosts, monthlySalaries } from './costs';
 import { afterDiversion, alignDeployments, deletePairing, resizeDeployments, dutyLegality as dutyLevel, pairingSeats, planAircraft, refreshPairing, syncDuty } from './duties';
 export { aboveMinimum, afterDiversion, legalMinimum } from './duties';
 import { dailyPay, dailySickness, onCrewJoin, onTrainingDone } from './hr';
+import { dailyCadets } from './cadets';
 import { setRedundantHook } from './utilisation';
 import { dailyMorale, monthlyMorale, moraleShock, noteService, onDutyMorale, settleService, repairDaysOffMorale, repairStandbyMorale, setResignHooks } from './morale';
 import { autoRoster, repairAwayOnLoad, autoRosterFill, autoRosterPlan, closedWait, coverByDiscretion, noteAugmentedAboard, recheckBuyBacks, guardDuty, homeBeforeLeave, homeForLeave, leaveTrips, repairLeaveTrips, splitLeadingEmpty, onFlightsChanged, recheckAfterRelease, recheckNext, recheckPairing, recheckSoon, leaveAfterTickets, rebookAfterLateRelease, releaseCrew, rideHomeTogether, releaseLeaver, removeCrew, repairGoneCrew, sendStrandedHome, settleRides, splitOverlong, stayOn, forgetGoneTickets, retimeToTimetable, unclashTickets } from './roster';
@@ -76,6 +77,8 @@ export {
   type MoraleDriverView, type MoraleSummary, type MoraleView,
 } from './morale';
 export { crewExtraQuote, setCrewExtra } from './extra';
+// Cadet academy (crew/cadets.ts).
+export { bondRepay, CADET, cadetBlock, cadetCost, cadetFamilies, cadetProgress, cadetQuote, cadetSalary, cadetStageNow, cadetsTraining, enrolCadets, type CadetQuote, type CadetRequest } from './cadets';
 export { crewExtraFor, extraCabinMax, offerExtra, paidMinOf, seatsFor, type CrewExtraSource, type EffectiveExtra, type Seat } from './extraSeats';
 export { CAL_LABEL, crewCalendar, crewStatusView, crewTravelNow, joinsAt, type CalBlock, type CalFlight, type CalKind, type CrewStatusView, type CrewTravelNow } from './calendar';
 // v0.7.1 Crew Control (UPDATE-0.7.1.md §15).
@@ -673,6 +676,8 @@ function dailyCrew(g: GameState) {
   dailyClassReminders(g);
   refreshStatuses(g);
   prune(g);
+  // Cadet academy: stages move on, cadets who finished join as first officers (crew/cadets.ts).
+  dailyCadets(g);
   dailyCrewCosts(g);
   // v0.12.1 B757/767 pay follows the fleet (widebody scale while a 767 is in it).
   dailyPay(g);

@@ -1234,6 +1234,39 @@ export interface CrewMember {
   leaveAskAt?: Minute;
   /** Bug 1108b the end of the last annual leave whose morale lift was given (crew/morale.ts: rested for a few months). */
   leaveBack?: Minute;
+  /**
+   * Cadet academy (crew/cadets.ts): a sponsored cadet who joined as a first officer. `cost` the training we paid (the
+   * bond repays its unexpired share on a resignation), `joined`, and the end of the junior first officer pay step.
+   * Absent: hired rated or a starting crew member.
+   */
+  cadet?: { cost: number; joined: Minute; stepUntil: Minute };
+}
+
+/** Cadet academy (crew/cadets.ts) stages: selection, ATPL theory, flight school (CPL, IR, multi-engine, MCC), type rating. */
+export type CadetStage = 'selection' | 'theory' | 'flying' | 'type';
+
+/** A sponsored pilot cadet in training (not crew until they join: never in g.crew before that). */
+export interface Cadet {
+  /** The crew id they will join under (reserved at enrolment). */
+  id: string;
+  first: string;
+  last: string;
+  nationality: string;
+  languages: string[];
+  morale: number;
+  family: RatingFamily;
+  base: string;
+  /** Enrolled (the intake), and the end of each stage (the last one is the day they join). */
+  intake: Minute;
+  ends: Minute[];
+  /** Index of the stage under way (4: joined). */
+  stage: number;
+  /** Charged so far through the ledger ('training'). */
+  paid: number;
+  /** Left the course at the end of this stage. */
+  dropped?: { at: Minute; stage: number };
+  /** Joined as a first officer. */
+  joined?: Minute;
 }
 
 /** v0.18.1 one flown leg: flight number (an airline's 'TP 1342' for a ticket), ends, off and on blocks, type. */
@@ -2259,6 +2292,8 @@ export interface GameState {
   maintenance: Record<string, MaintenanceEvent>;
   hires: HireOrder[];
   training: TrainingItem[];
+  /** Cadet academy (crew/cadets.ts): sponsored cadets in training, and those who joined or left in the last 60 days. Absent: none. */
+  cadets?: Cadet[];
   /** v0.6: conversion classes. load: ??= {} */
   classes?: Record<string, TrainingClass>;
   /**
