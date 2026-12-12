@@ -18,7 +18,19 @@
 .rec-grade.warn { color: var(--warn); background: rgba(var(--warn-rgb), 0.12); border-color: rgba(var(--warn-rgb), 0.5); }
 .rec-grade.bad { color: var(--bad); background: rgba(var(--bad-rgb), 0.12); border-color: rgba(var(--bad-rgb), 0.5); }
 
+/* v0.29.1 no grade yet: a ring filling toward one, 'New' or a dash inside (neutral, never a letter). */
+.rec-pending { position: relative; color: var(--text-2); background: rgba(var(--line-rgb), 0.06); border-color: rgba(var(--line-rgb), 0.28); border-style: dashed; }
+.rec-ring { position: absolute; inset: 7px; width: calc(100% - 14px); height: calc(100% - 14px); }
+.rec-ring circle { fill: none; stroke-width: 3; }
+.rec-ring-bg { stroke: rgba(var(--line-rgb), 0.18); }
+.rec-ring-fg { stroke: var(--accent); stroke-linecap: round; }
+.rec-pending-t { position: relative; font-size: 14px; font-weight: 700; letter-spacing: 0; }
+.rec-pending.small .rec-ring { inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); }
+.rec-pending.small .rec-pending-t { font-size: 9px; }
+
 .rec-bars { display: grid; gap: 5px; }
+.rec-bar .bar.mid > span { background: var(--accent); }
+.rec-bar.none .rec-ico, .rec-bar.none .rec-lbl, .rec-bar.none .rec-val { color: var(--text-3); }
 .rec-bar { display: grid; grid-template-columns: 16px 78px minmax(40px, 1fr) 62px; gap: 8px; align-items: center; min-width: 0; }
 .rec-bars.compact .rec-bar { grid-template-columns: 14px minmax(30px, 1fr) 54px; gap: 6px; }
 .rec-ico { width: 15px; height: 15px; color: var(--text-2); }
@@ -52,9 +64,21 @@
 @media (max-height: 499.98px) {
   .rec-card { padding: 8px 10px; gap: 6px; }
   .rec-grade { width: 48px; height: 48px; font-size: 30px; border-radius: 12px; }
+  .rec-ring { inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); }
+  .rec-pending-t { font-size: 12px; }
   .rec-top { gap: 10px; }
   .rec-bar { grid-template-columns: 14px minmax(30px, 1fr) 54px; gap: 6px; }
   .rec-bar .rec-lbl { display: none; }
   .rec-bars { gap: 3px; }
   .cm-card { padding: 8px; gap: 6px; }
 }
+
+/* v0.29.1 staff number: on the People row and the person sheet header (an ID card chip). Not .sc-staff (taken by the staffing strip). */
+.sc-staffno { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.02em; color: var(--text-2); flex-shrink: 0; }
+.ps-staff {
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; height: 22px; padding: 0 7px; border-radius: 6px;
+  font-family: var(--font-mono); font-size: 12px; font-weight: 600; letter-spacing: 0.03em;
+  color: var(--text-2); background: rgba(var(--line-rgb), 0.08); border: 1px solid rgba(var(--line-rgb), 0.22);
+}
+.ps-staff svg { width: 14px; height: 14px; color: var(--text-3); }
+@media (max-height: 499.98px) { .ps-staff { height: 18px; padding: 0 5px; font-size: 10.5px; } .ps-staff svg { width: 12px; height: 12px; } }

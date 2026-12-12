@@ -4,7 +4,7 @@
 // month's totals and the person's essentials. Lazy chunk (Modals.tsx).
 
 import '../../styles/acmi/v018person.css';
-import { BedDouble, ChevronLeft, ChevronRight, GraduationCap, Lock, UserPlus, Users } from 'lucide-react';
+import { BedDouble, ChevronLeft, ChevronRight, GraduationCap, IdCard, Lock, UserPlus, Users } from 'lucide-react';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { flag } from '../../data/countries';
 import type { RatingFamily } from '../../data/acmiTypes';
@@ -24,6 +24,7 @@ import { Gauge } from '../components/Gauge';
 import { LockNote, lockedProps } from '../components/Locked';
 import { RankMark } from '../components/RankMark';
 import { RecordCard } from '../components/RecordCard';
+import { fmtStaffNo } from '../../engine/crew/staffNo';
 import { CareerLine } from './CareersModal';
 import { ExitTable, PayStepChart } from '../components/ExitsPay';
 
@@ -113,6 +114,8 @@ function DayInner({ cell }: { cell: DayCell }) {
       <Glyph icon={cell.icon} />
       {cell.code && <span className="ps-code">{cell.code}</span>}
       {cell.sub && <span className="ps-lt num" aria-label={`deadhead ${cell.sub}`}>{cell.sub}</span>}
+      {/* v0.29.1 the layover bar is a real element (a pseudo-element bar drew out of place in Safari's screenshots). */}
+      {cell.layover && <span className="ps-lay" aria-hidden />}
     </>
   );
 }
@@ -146,6 +149,8 @@ function Calendar({ grid, sel, onSel, mk, setMk, bounds, todayWd }: { grid: Mont
               const on = it.cells.some((c) => c.k === sel);
               return (
                 <div key={`${it.owner}-${it.col}`} className={`ps-span k-${it.kind} ${it.contL ? 'cl' : ''} ${it.contR ? 'cr' : ''} ${on ? 'on' : ''} ${it.cells.every((c) => !c.inMonth) ? 'out' : ''}`} style={{ gridColumn: `${it.col + 1} / span ${it.len}` }}>
+                  {/* v0.29.1 the span's outline as a border on its own layer (no box-shadow: drawn out of place in Safari). */}
+                  <i className="ps-span-ring" aria-hidden />
                   {it.cells.map((c) => (
                     <button key={c.k} data-k={c.k} role="gridcell" aria-label={`${c.date}: ${DAY_KIND_LABEL[c.kind]}${c.code ? ` ${c.code}` : ''}`}
                       className={`ps-sd ${c.inMonth ? '' : 'out'} ${c.past ? 'past' : ''} ${c.today ? 'today' : ''} ${sel === c.k ? 'on' : ''} ${c.layover ? 'lay' : ''}`}>
@@ -456,7 +461,7 @@ function Sheet({ g, c, back }: { g: GameState; c: CrewMember; back?: ModalSpec }
       icon={back ? <button className="btn btn-ghost btn-icon ps-back" onClick={() => store.openModal(back)} aria-label="Back"><ChevronLeft /></button> : <span className="sc-flag ps-flag" aria-hidden>{flag(c.nationality)}</span>}
       title={
         <span className="ps-title">
-          <span className="row gap-8"><span className="ellipsis">{crewName(c)}</span><RankMark role={c.role} /><span className={`badge ${sv.tone === 'bad' ? 'bad' : sv.tone === 'warn' ? 'warn' : sv.tone === 'good' ? 'good' : ''}`}>{sv.label}</span></span>
+          <span className="row gap-8"><span className="ellipsis">{crewName(c)}</span><RankMark role={c.role} />{c.staffNo !== undefined && <span className="ps-staff" title="Staff number" aria-label={`Staff number ${fmtStaffNo(c.staffNo)}`}><IdCard aria-hidden />{fmtStaffNo(c.staffNo)}</span>}<span className={`badge ${sv.tone === 'bad' ? 'bad' : sv.tone === 'warn' ? 'warn' : sv.tone === 'good' ? 'good' : ''}`}>{sv.label}</span></span>
           <span className="ps-sub small muted ellipsis">{ROLE_LABEL[c.role]} · {ratingLine(c.ratings, homeOf(g, c.id), [...new Set(Object.values(g.fleet).map((a) => a.typeId))])} · base {c.base}</span>
         </span>
       }

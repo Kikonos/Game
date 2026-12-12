@@ -30,6 +30,7 @@ import { lockOf, noteHired } from '../scenario/rules';
 import { renewOnCourse } from './recurrent';
 import { crewTypeBlock } from '../leasing/aoc';
 import { noteSick } from './record';
+import { issueStaffNo } from './staffNo';
 import { minHoursFor, onUpgradeCheck, upgradeCheck } from './career';
 
 export interface HireRequest {
@@ -127,6 +128,8 @@ export function hireCrew(g: GameState, r: HireRequest): ActionResult<{ crewIds: 
     c.blockYearOf = yearOf(q.readyAt);
     c.blocks = [{ from: g.now, to: q.readyAt, why: 'joining' }];
     g.crew[c.id] = c;
+    // v0.29.1 the next staff number, from signing.
+    issueStaffNo(g, c);
     g.hires.push({ id: nextId(g, 'h'), role: r.role, family: r.family, base: r.base, crewId: c.id, ordered: g.now, ready: q.readyAt, cost: q.cost / n, ...(fams.length > 1 ? { families: [...fams] } : {}) });
     schedule(g, q.readyAt, 'crew.join', c.id);
     crewIds.push(c.id);

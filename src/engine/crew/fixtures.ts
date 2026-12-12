@@ -9,6 +9,7 @@ import { createGame } from '../newGame';
 import { makeCrewMember } from './generate';
 import { CAT_C } from '../../data/catC';
 import { planOffDays } from './dayPlan';
+import { issueStaffNo } from './staffNo';
 
 export const fixtureGame = (seed = 5): GameState => qualifyAll(createGame({ name: 'Atlântica Wings', code: 'AW', livery: { primary: '#0b1f4d', secondary: '#f5c451', tail: 'sweep' }, base: 'LIS', seed }));
 
@@ -90,6 +91,7 @@ export function addCrew(g: GameState, counts: Partial<Record<Role, number>>, fam
       const c = makeCrewMember(g, role, family, base);
       if (role === 'CPT') c.airports = Object.keys(CAT_C);
       g.crew[c.id] = c;
+      issueStaffNo(g, c);
       ids.push(c.id);
     }
   }

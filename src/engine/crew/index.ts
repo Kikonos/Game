@@ -31,6 +31,7 @@ import { post } from '../core/ledger';
 import { flownLegs, noteFlown, rebuildFlown } from './flown';
 import { dailyLeave, leaveLoad, leavePolicy } from './leave';
 import { closeRecordMonth, noteLegRecord, recordsOnLoad } from './record';
+import { staffNumbersOnLoad } from './staffNo';
 import { crewOfMonth } from './crewMonth';
 import { setExitHook } from './exits';
 import { dailyUnion, monthlyUnion, payScaleOnLoad } from './union';
@@ -884,6 +885,8 @@ export const crewModule: SimModule = {
     dayPlanInit(g);
     // Recurrent checks: staggered dates for the starting crew.
     seedAllChecks(g);
+    // v0.29.1 staff numbers for the starting crew, in order of hire date.
+    staffNumbersOnLoad(g);
     queueAlert(g);
   },
   load(g) {
@@ -923,6 +926,8 @@ export const crewModule: SimModule = {
     seedAirportQuals(g);
     // Records round: sick calls still on file go into the records once; warnings past their year come off.
     recordsOnLoad(g);
+    // v0.29.1 staff numbers: anyone without one gets the next, in order of hire date (ties by id).
+    staffNumbersOnLoad(g);
     // Recurrent checks: an older save's crew get staggered dates (nobody due at once).
     seedAllChecks(g);
     // Exits round: crew onto the pay scale's steps once (nobody's pay cut).

@@ -86,3 +86,6 @@
 @media (max-width: 699.98px), (max-height: 499.98px) {
   .xp-ex .xp-ex-th { font-size: 9.5px; letter-spacing: 0; }
 }
+/* v0.29.1 on the person sheet the column is narrow: more room for the name ('Redundancy' was cut), slimmer meters. */
+.ps-exits .xp-ex-row { grid-template-columns: minmax(100px, 1.8fr) repeat(4, minmax(40px, 1fr)) 64px; gap: 5px; }
+@media (max-height: 499.98px) { .ps-exits .xp-ex-row { grid-template-columns: minmax(92px, 1.8fr) repeat(4, minmax(36px, 1fr)) 56px; gap: 4px; } }
