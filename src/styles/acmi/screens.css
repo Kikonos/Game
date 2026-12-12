@@ -273,6 +273,8 @@
 @media (hover: hover) { .sc-duty-row:not(:disabled):hover, .sc-cand:hover { border-color: var(--accent); } }
 .sc-duty-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .sc-kchip { max-width: 260px; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+/* The title in its own box: an ellipsis needs a block, the chip's flex row cut it off bare. */
+.sc-kchip > .ellipsis { min-width: 0; }
 .sc-legal { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border-radius: 12px; background: rgba(var(--good-rgb), 0.06); border: 1px solid rgba(var(--good-rgb), 0.25); }
 .sc-legal.tight { background: rgba(var(--warn-rgb), 0.06); border-color: rgba(var(--warn-rgb), 0.35); }
 .sc-legal.illegal { background: rgba(var(--bad-rgb), 0.07); border-color: rgba(var(--bad-rgb), 0.45); }
