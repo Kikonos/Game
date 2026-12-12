@@ -45,11 +45,15 @@ export const PEAK = {
   spareDays: 14,
   /** A gap smaller than this share of one person is noise. */
   minShort: 0.25,
+  /** ... and so is a gap under this share of the need (the packing and the days off are estimates). */
+  minShare: 0.03,
   /** Days off a month at least (BAL.v09.roster.off.legalMonth) and free days a year (yearMin). */
   offMonth: 7,
   freeYear: 96,
   /** A night stop longer than this (days) sends the crew home and back. */
   layoverDays: 3,
+  /** Days a set's tour change-over takes on top of the rotation (out and home): a tour's only waste (tourFill). */
+  changeDays: 2,
 };
 
 export interface PeakGap {
@@ -161,24 +165,38 @@ function crewFor(g: GameState, ac: Aircraft, w: Work): RoleDays {
   return out;
 }
 
-/** Crew-days of signed work per family and role in [from, to) (no packing, no standby). Pure. */
-export function workDays(g: GameState, from: Minute, to: Minute): Map<RatingFamily, RoleDays> {
+/**
+ * Crew-days of signed work per family and role in [from, to) (no packing, no standby). `station`: filled with the part
+ * of it on crew stations (needDays: a station keeps no home standby). Pure.
+ */
+export function workDays(g: GameState, from: Minute, to: Minute, station?: Map<RatingFamily, RoleDays>): Map<RatingFamily, RoleDays> {
   const out = new Map<RatingFamily, RoleDays>();
   const famOf = (f: RatingFamily) => out.get(f) ?? out.set(f, zero()).get(f)!;
+  const stOf = (f: RatingFamily) => station?.get(f) ?? station?.set(f, zero()).get(f);
   const home = g.company.homeBase;
   for (const ac of Object.values(g.fleet)) {
     if (awayOnDryLease(g, ac) || ac.status === 'stored') continue;
     const fam = famOf(typeOf(ac.typeId).family);
+    const st = stOf(typeOf(ac.typeId).family);
     // Deployments: their crew are on station every day they run (their days off taken there).
     const deps = Object.values(g.deployments).filter((dp) => dp.aircraftId === ac.id && dp.end > from - 7 * DAY && dp.start < to + 7 * DAY);
     const onDep = (f: Flight) => deps.some((dp) => f.contractId === dp.contractId && f.std >= dp.start && f.std < dp.end);
     for (const dp of deps) {
-      const days = overlapDays(dp.start, dp.end, from, to);
+      // bmxkazb4aet70: each set only until it is stood down (dp.setEnd), as Planning counts the sets staying. All
+      // setsOnStation for the whole month asked for crew the base had already let go ("needs 29 more" beside
+      // "sets complete").
+      let days = 0;
+      for (let s = 0; s < dp.setsOnStation; s++) days += overlapDays(dp.start, Math.min(dp.end, dp.setEnd?.[s] ?? Infinity), from, to);
       if (!days) continue;
       const set = crewFor(g, ac, { start: dp.start, end: dp.end, from: dp.base, to: dp.base, legs: [{ contractId: dp.contractId, kind: 'revenue' } as Flight], augment: 0 });
       // On station every day, days off included: their share of work days (as the supply side counts them).
-      const share = workShare(daysInMonth(monthKey(from)));
-      for (const r of PEAK_ROLES) fam[r] += dp.setsOnStation * set[r] * days * share;
+      // bmxkazb4aet70: a tour is no home roster. Its crew are used every day they are there, so it loses only the
+      // change-over days, not the home roster's packing (every consumer divides by PEAK.packing: undone here).
+      const share = workShare(daysInMonth(monthKey(from))) * (PEAK.packing / tourFill(g));
+      for (const r of PEAK_ROLES) {
+        fam[r] += set[r] * days * share;
+        if (st) st[r] += set[r] * days * share;
+      }
     }
     const work = workOf(g, ac, from - 4 * DAY, to + 4 * DAY, onDep);
     // Trips: days of work from base back to base (a night stop longer than PEAK.layoverDays sends the crew home).
@@ -208,21 +226,54 @@ export function workDays(g: GameState, from: Minute, to: Minute): Map<RatingFami
   return out;
 }
 
+/**
+ * The share of a tour's days its crew are on station and of use (bmxkazb4aet70): a rotation of rotationWeeks with
+ * PEAK.changeDays more for the change-over (a day out, a day home). Pure.
+ */
+export function tourFill(g: GameState): number {
+  const R = (g.company.policies.rotationWeeks ?? 4) * 7;
+  return R / (R + PEAK.changeDays);
+}
+
 /** The share of a full month's days a crew member works (days off at least 7 and 96 a year pro rata). */
 function workShare(dim: number): number {
   return (dim - Math.max((PEAK.offMonth * dim) / 30.44, (PEAK.freeYear * dim) / 365)) / dim;
 }
 
+/**
+ * Crew-days each family and role needs in [from, to): the signed work, the home standby (one per role and family a
+ * day) and the packing; 0 for a role with no work. bmxkazb4aet70: the standby only for the share of the work flown
+ * from home (a crew station keeps its own spare set, Planning's one in five: a fleet all on stations was asked for a
+ * home standby on top). Pure.
+ */
+export function needDays(g: GameState, from: Minute, to: Minute): Map<RatingFamily, RoleDays> {
+  const station = new Map<RatingFamily, RoleDays>();
+  const work = workDays(g, from, to, station);
+  const sby = BAL.v073.standby.perFamily;
+  const days = (to - from) / DAY;
+  const out = new Map<RatingFamily, RoleDays>();
+  for (const [family, w] of work) {
+    const st = station.get(family) ?? zero();
+    const nd = zero();
+    for (const r of PEAK_ROLES) {
+      if (!(w[r] > 0)) continue;
+      const home = Math.max(0, w[r] - st[r]) / w[r];
+      nd[r] = (w[r] + (sby[r] ?? 0) * days * home) / PEAK.packing;
+    }
+    out.set(family, nd);
+  }
+  return out;
+}
+
 /** Need and supply per family and role for one day (crew-days; packing and standby as monthPlan). Pure. */
 export function dayLoad(g: GameState, day: Minute): Map<RatingFamily, { role: Role; need: number; have: number }[]> {
-  const need = workDays(g, day, day + DAY);
+  const need = needDays(g, day, day + DAY);
   const have = crewDays(g, day, day + DAY);
-  const sby = BAL.v073.standby.perFamily;
   const out = new Map<RatingFamily, { role: Role; need: number; have: number }[]>();
-  for (const [family, w] of need) {
+  for (const [family, nd] of need) {
     const h = have.get(family) ?? zero();
     const rows: { role: Role; need: number; have: number }[] = [];
-    for (const r of PEAK_ROLES) if (w[r] > 0) rows.push({ role: r, need: (w[r] + (sby[r] ?? 0)) / PEAK.packing, have: h[r] });
+    for (const r of PEAK_ROLES) if (nd[r] > 0) rows.push({ role: r, need: nd[r], have: h[r] });
     out.set(family, rows);
   }
   return out;
@@ -300,15 +351,12 @@ export function monthPlan(g: GameState, mk: MonthKey): PeakMonth[] {
   const to = monthStart(mk + 1);
   const dim = daysInMonth(mk);
   const full = dim * workShare(dim);
-  const need = workDays(g, from, to);
+  const need = needDays(g, from, to);
   const have = crewDays(g, from, to);
-  const sby = BAL.v073.standby.perFamily;
   const out: PeakMonth[] = [];
-  for (const [family, w] of [...need].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+  for (const [family, nd] of [...need].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const h = have.get(family) ?? zero();
     const roles: PeakMonth['roles'] = [];
-    const nd = zero();
-    for (const r of PEAK_ROLES) nd[r] = w[r] > 0 ? (w[r] + (sby[r] ?? 0) * dim) / PEAK.packing : 0;
     // Pursers fill cabin crew seats (never the other way round), as Planning's sets.
     const hd = { ...h };
     const spare = hd.PUR - nd.PUR;
@@ -334,7 +382,8 @@ function forecastNow(g: GameState): PeakForecast {
       const f = sets.get(m.family);
       for (const r of m.roles) {
         const short = Math.ceil(r.need - r.have - PEAK.minShort);
-        if (short < 1) continue;
+        // bmxkazb4aet70: a gap inside the forecast's own error is no gap (2 cabin crew of 108 is a rounding).
+        if (short < 1 || r.need - r.have < PEAK.minShare * r.need) continue;
         const lead = hireLeadDays(g, m.family, r.role);
         if (m.start - g.now > warnDays(g, m.family, r.role) * DAY) continue;
         // One full set of this role on the family's types (the type's own crew complement), not the family's average need

@@ -35,7 +35,7 @@ import { previewCopy } from './atomic';
 import { isolatePauses } from '../core/pause';
 import { ccqKeeps, classOf, classPhases, classStartFor, conversionClasses, conversionEarliest, conversionPlan, courseOf, dropChoices, ratingsLost, startConversion } from './conversion';
 import { rosterHorizon } from './dayPlan';
-import { crewDays, familyWord, PEAK, workDays } from './forecast';
+import { crewDays, familyWord, needDays, PEAK } from './forecast';
 import { crewName, crewPay } from './generate';
 import { staffing, staffingAssign } from './hr';
 import { fillAll, flightCrewStatus, emptyResult, recheckPairing, releaseCrew, rosterOf } from './roster';
@@ -269,17 +269,17 @@ interface Week { from: Minute; to: Minute; margin: Map<string, number> }
 
 /** Per week from `from`: the crew-days each family and rank has beyond the signed work (the forecast's need and supply). */
 function weekMargins(g: GameState, from: Minute, n: number): Week[] {
-  const sby = BAL.v073.standby.perFamily;
   const out: Week[] = [];
   for (let j = 0; j < n; j++) {
     const a = from + j * 7 * DAY;
     const b = a + 7 * DAY;
-    const need = workDays(g, a, b);
+    // (The forecast's need: work, home standby and packing, crew/forecast.ts needDays.)
+    const need = needDays(g, a, b);
     const have = crewDays(g, a, b);
     const margin = new Map<string, number>();
     for (const [f, h] of have) {
       const w = need.get(f);
-      for (const r of ROLE_ORDER) margin.set(`${f}:${r}`, h[r] - (w && w[r] > 0 ? (w[r] + (sby[r] ?? 0) * 7) / PEAK.packing : 0));
+      for (const r of ROLE_ORDER) margin.set(`${f}:${r}`, h[r] - (w?.[r] ?? 0));
     }
     out.push({ from: a, to: b, margin });
   }
