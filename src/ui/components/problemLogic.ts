@@ -241,6 +241,12 @@ export function tickTimes(t: Minute, airport: string, now?: Minute): [string, st
   return [`${short} UTC`, `${localDay ? `${fmtDayShort(toLocal(airport, t))} ` : ''}${fmtTime(t, airport)} ${airport}`];
 }
 
+/** A gauge's text split into the numbers and the 'before …' they lead up to ('' when there is none). Pure. */
+export function splitGaugeText(text: string): [string, string] {
+  const m = /^(.*\d) (before .+)$/.exec(text);
+  return m ? [m[1], m[2]] : [text, ''];
+}
+
 export type ActionTarget = { modal: ModalSpec } | { nav: { tab: Tab; view?: string; sel?: Ref } } | null;
 
 /** Where a card's action button goes: a modal spec of ours, or a tab. */
