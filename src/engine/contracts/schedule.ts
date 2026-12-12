@@ -460,6 +460,26 @@ function nudged(legs: Flight[], X: string, Y: string | null, earliest: Minute, l
   return out.every((l) => curfewOk(l.from, l.std) && curfewOk(l.to, l.sta)) ? out : null;
 }
 
+/**
+ * v0.29.1 the airports an empty move into X came from: the aircraft's empty legs (not cancelled) that land at X and the
+ * ones before them, each leaving within a ferry night of the one before landing, oldest first (X itself left out).
+ */
+function leadIn(g: GameState, aircraftId: string, X: string, std: Minute): string[] {
+  const legs = flightsOf(g, aircraftId);
+  const out: string[] = [];
+  let at = X;
+  let by = std;
+  for (let n = 0; n < 6; n++) {
+    let prev: Flight | undefined;
+    for (const f of legs) if (f.to === at && f.status !== 'cancelled' && f.sta <= by && by - f.sta <= FERRY_NIGHT_MAX && (!prev || f.sta > prev.sta)) prev = f;
+    if (!prev || (prev.kind !== 'positioning' && prev.kind !== 'ferry')) break;
+    out.unshift(prev.from);
+    at = prev.from;
+    by = prev.std;
+  }
+  return out;
+}
+
 /** The airports an empty move from → to calls at (fuel stops included), or null without a route. */
 function routePath(typeId: string, from: string, to: string, cap: number, day = Infinity): string[] | null {
   const r = route(typeId, from, to, cap, day);
@@ -475,7 +495,7 @@ const samePath = (a: string[], b: string[] | null) => !!b && a.length === b.leng
  * airport for nothing (LIS–MAN–LIS around a trip that went to another aircraft) or detours through a station no
  * commitment needs any more is an orphan: it is removed and the gap re-planned.
  */
-function chainSane(typeId: string, legs: Flight[], X: string, Y: string | null, home: string, allowHop: boolean, cap: number, day = Infinity): boolean {
+function chainSane(typeId: string, legs: Flight[], X: string, Y: string | null, home: string, allowHop: boolean, cap: number, day = Infinity, lead: string[] = []): boolean {
   const path = [legs[0].from, ...legs.map((f) => f.to)];
   // End of the schedule: only the way home is ever planned.
   if (Y === null) return X !== home && samePath(path, routePath(typeId, X, home, cap, day));
@@ -485,6 +505,18 @@ function chainSane(typeId: string, legs: Flight[], X: string, Y: string | null, 
   // (the fuel stops after the first may differ: GOM–NDJ then NDJ–DJE–MAN where GOM–MAN goes on over Tunis). Read as an
   // orphan, the leg on from the first stop was re-made on every settle once the first leg was too near to re-plan.
   if (direct && direct.length > 2 && path.length > 2 && path[1] === direct[1] && samePath(path.slice(1), routePath(typeId, path[1], Y, cap, day))) return true;
+  // v0.29.1 (player's CS-TEB, LHE–PNH–UPG–BNE–AKL) the rest of a move planned from an airport further back: its first
+  // legs became fixed an hour before departure, and the planner's route from the stop they reach can differ (PNH–DRW–
+  // BNE–AKL). Read as an orphan, the crewed rest of the move (a tour crew waiting at Makassar) was re-made crewless 8 h
+  // before it left, the tour crew stranded and the Auckland flights short for days.
+  if (X !== Y) {
+    for (let i = lead.length - 1; i >= 0; i--) {
+      const full = [...lead.slice(i), ...path];
+      const r = routePath(typeId, full[0], Y, cap, day);
+      if (samePath(full, r)) return true;
+      if (r && r.length > 2 && full[1] === r[1] && samePath(full.slice(1), routePath(typeId, full[1], Y, cap, day))) return true;
+    }
+  }
   if (!allowHop || X === home || Y === home) return false;
   const k = path.indexOf(home);
   return k > 0 && samePath(path.slice(0, k + 1), routePath(typeId, X, home, cap, day)) && samePath(path.slice(k), routePath(typeId, home, Y, cap, day));
@@ -790,7 +822,7 @@ export function relinkPositioning(g: GameState, aircraftId: string): Flight[] {
     // v0.12.1 kept only on time for Y, or when nothing on time can be planned (a late chain stays late, not re-made).
     // v0.14.1 (OPS-5) a move home before a check that waits AWAY_GAP or more at X is planned again (forward).
     const idleAway = (homeFirst || maintAway) && legs.length > 0 && legs[0].std - crewFree(g, aircraftId, X, earliest) >= AWAY_GAP && latest - earliest >= AWAY_GAP;
-    if (legs.length && chainOk(legs, X, Y, earliest) && chainSane(typeId, legs, X, Y, home, hopOk, cap, day) && (legs[legs.length - 1].sta <= latest || !onTimeMove(typeId, X, Y, ready, latest, home, allowHop, cap, day)) && !crewLate(legs) && !idleAway && !pull && (crewed(legs[0]) || !nobody(legs[0].std))) continue;
+    if (legs.length && chainOk(legs, X, Y, earliest) && chainSane(typeId, legs, X, Y, home, hopOk, cap, day, leadIn(g, aircraftId, X, legs[0].std)) && (legs[legs.length - 1].sta <= latest || !onTimeMove(typeId, X, Y, ready, latest, home, allowHop, cap, day)) && !crewLate(legs) && !idleAway && !pull && (crewed(legs[0]) || !nobody(legs[0].std))) continue;
     const nl = nudged(legs, X, Y, earliest, latest);
     replacing(legs);
     if (nl && chainSane(typeId, legs, X, Y, home, hopOk, cap, day)) {
