@@ -116,6 +116,11 @@
 }
 .ps-day.on { border-width: 2px; border-style: solid; border-color: var(--text); }
 .ps-sd.on { border-color: rgba(255, 255, 255, 0.9); background: rgba(255, 255, 255, 0.1); }
+/* A day with a ride chip under its code (a leave day's deadhead, 'BRU→LIS'): a smaller glyph so the stack clears the
+   date, and no layover bar under the chip. */
+.ps-day:has(> .ps-lt), .ps-sd:has(> .ps-lt) { padding-bottom: 5px; }
+.ps-day:has(> .ps-lt) .ps-ico, .ps-sd:has(> .ps-lt) .ps-ico { width: 18px; height: 18px; }
+.ps-lt ~ .ps-lay { display: none; }
 /* the layover night away from base: a short teal bar at the foot of the day (the layover band's colour) */
 .ps-lay { position: absolute; left: 30%; right: 30%; bottom: 2px; height: 3px; border-radius: 2px; background: #46b6a6; opacity: 0.85; pointer-events: none; }
 .ps-day:focus-visible, .ps-sd:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -183,6 +188,14 @@
   .ps-ico { width: 16px; height: 16px; }
   .ps-code { font-size: 9.5px; letter-spacing: 0; }
   .ps-day, .ps-sd { padding-bottom: 4px; gap: 1px; }
+  .ps-sd { border-width: 1.5px; }
+  /* v0.29.1 small tiles: the glyph sits top right, beside the date (it ran into the date and the today badge). */
+  .ps-ico { position: absolute; top: 3px; right: 3px; width: 14px; height: 14px; margin: 0; }
+  .ps-badge ~ .ps-ico { right: 19px; }
+  .ps-leg ~ .ps-ico { right: 13px; }
+  .ps-day:has(> .ps-lt) .ps-ico, .ps-sd:has(> .ps-lt) .ps-ico { width: 13px; height: 13px; }
+  .ps-day:has(> .ps-lt), .ps-sd:has(> .ps-lt) { padding-bottom: 3px; }
+  .ps-lay { bottom: 1px; height: 2px; }
   .ps-badge { top: 2px; right: 2px; min-width: 15px; height: 15px; font-size: 9px; padding: 0 3px; }
   .ps-leg { top: 5px; right: 5px; width: 6px; height: 6px; }
   .ps-sub { font-size: 12px; }

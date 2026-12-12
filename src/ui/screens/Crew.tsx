@@ -55,7 +55,7 @@ function CrewRow({ g, c, w, on, t, selecting, checked, onTap, bid }: { g: GameSt
         <span className="row gap-8"><span className={`rb-morale ${moraleTone(c.morale)}`} aria-label={`Morale ${Math.round(c.morale)}`} title={`Morale ${Math.round(c.morale)}`} /><span className={`sc-role r-${c.role}`}>{c.role}</span><b className="ellipsis">{c.last}, {c.first}</b><RankMark role={c.role} />{rec.rated ? <GradeMark grade={rec.grade} size="tiny" /> : null}{c.warn && <MessageSquareWarning className={`rec-row-warn ${c.warn.level === 3 ? 'bad' : 'warn'}`} aria-label={WARN_LABEL[c.warn.level]} />}</span>
         <span className="tiny muted row gap-4 ellipsis">
           {/* v0.29.1 the staff number. */}
-          {c.staffNo !== undefined && <span className="sc-staff num" title="Staff number">{fmtStaffNo(c.staffNo)}</span>}
+          {c.staffNo !== undefined && <span className="sc-staffno num" title="Staff number">{fmtStaffNo(c.staffNo)}</span>}
           {/* v0.28.4 asked to move to a type short of their rank. */}
           {bid && <span className="mv-bid" title={`Asked to move to the ${bid}`}><Hand /> {bid}</span>}
           {prob ? <Why refs={{ kind: 'crew', id: c.id }} tone={prob.severity === 'red' ? 'bad' : 'warn'} /> : null}

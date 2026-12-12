@@ -73,11 +73,11 @@
   .cm-card { padding: 8px; gap: 6px; }
 }
 
-/* v0.29.1 staff number: on the People row and the person sheet header (an ID card chip). */
-.sc-staff { font-family: var(--mono, ui-monospace, monospace); font-size: 11px; letter-spacing: 0.02em; color: var(--text-2); flex-shrink: 0; }
+/* v0.29.1 staff number: on the People row and the person sheet header (an ID card chip). Not .sc-staff (taken by the staffing strip). */
+.sc-staffno { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.02em; color: var(--text-2); flex-shrink: 0; }
 .ps-staff {
   display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; height: 22px; padding: 0 7px; border-radius: 6px;
-  font-family: var(--mono, ui-monospace, monospace); font-size: 12px; font-weight: 600; letter-spacing: 0.03em;
+  font-family: var(--font-mono); font-size: 12px; font-weight: 600; letter-spacing: 0.03em;
   color: var(--text-2); background: rgba(var(--line-rgb), 0.08); border: 1px solid rgba(var(--line-rgb), 0.22);
 }
 .ps-staff svg { width: 14px; height: 14px; color: var(--text-3); }
