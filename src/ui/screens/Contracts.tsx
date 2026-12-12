@@ -216,14 +216,6 @@ function ContractRow({ g, c, sel }: { g: GameState; c: Contract; sel: boolean })
           <span className="mono-regs">{facts}</span>
           {open && next && <span className="v25-next"> · Next <span className="mono">{next.no}</span> {fmtDateTime(next.std)}</span>}
         </button>
-        {prob && (card ? (
-          <ProblemCardView card={card} g={g} hideActions>
-            <button className="btn btn-primary btn-sm" onClick={() => store.openModal({ kind: 'crewControl', flightId: prob.id })}><Users /> Crew Control</button>
-            <button className="btn btn-sm" onClick={() => store.openModal({ kind: 'duty', id: prob.id })}>Adjust crew</button>
-          </ProblemCardView>
-        ) : (
-          <button className="sc-prob small bad row gap-4" onClick={() => store.openModal({ kind: 'duty', id: prob.id })}><AlertTriangle className="sc-ico-s" />Crew problem on <span className="mono">{prob.no} {prob.from}→{prob.to}</span> {fmtDateTime(prob.std)}<span className="sc-prob-go"><Users className="sc-ico-s" /> Fix crew</span></button>
-        ))}
       </div>
       {open && c.product.kind === 'wet' && p.mgh > 0 && (
         <div className="sc-mgh" data-tip="Billable block hours this month against the minimum guarantee (MGH)">
@@ -236,6 +228,19 @@ function ContractRow({ g, c, sel }: { g: GameState; c: Contract; sel: boolean })
         {/* v0.24 the whole contract, read back; v0.25 with the crew setting, sub-charter and cancel. */}
         <button className="btn" onClick={sheet} aria-label="View the contract" data-tip="The contract"><FileText /></button>
       </div>
+      {/* The crew problem on its own row, the card's full width: beside the MGH bar it was squeezed to half (iPhone). */}
+      {prob && (
+        <div className="v25-contract-prob">
+          {card ? (
+            <ProblemCardView card={card} g={g} hideActions>
+              <button className="btn btn-primary btn-sm" onClick={() => store.openModal({ kind: 'crewControl', flightId: prob.id })}><Users /> Crew Control</button>
+              <button className="btn btn-sm" onClick={() => store.openModal({ kind: 'duty', id: prob.id })}>Adjust crew</button>
+            </ProblemCardView>
+          ) : (
+            <button className="sc-prob small bad row gap-4" onClick={() => store.openModal({ kind: 'duty', id: prob.id })}><AlertTriangle className="sc-ico-s" />Crew problem on <span className="mono">{prob.no} {prob.from}→{prob.to}</span> {fmtDateTime(prob.std)}<span className="sc-prob-go"><Users className="sc-ico-s" /> Fix crew</span></button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
