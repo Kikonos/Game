@@ -4,15 +4,17 @@
 import { fmtDateTime } from '../../engine/core/time';
 import type { TimelineSpec } from '../../engine/problems/types';
 import { timelineLayout } from './problemLogic';
+import { useFitLabels } from './ReachBar';
 
 export function Timeline({ spec }: { spec: TimelineSpec }) {
   const lay = timelineLayout(spec);
+  const fit = { above: useFitLabels(), below: useFitLabels() };
   // A span's label is hidden when a later (drawn on top) span sits over its middle; the line under the bar lists it.
   const covered = (i: number) => { const c = (lay.spans[i].x0 + lay.spans[i].x1) / 2; return lay.spans.some((o, j) => j > i && o.x0 < c + 7 && o.x1 > c - 7); };
   const side = (s: 'above' | 'below') => (
-    <div className={`rb-labels ${s} tl`}>
+    <div ref={fit[s]} className={`rb-labels ${s} tl`}>
       {lay.ticks.filter((t) => t.side === s).map((t) => (
-        <div key={t.key} className={`rb-lab ${(t.lx ?? t.x) < 8 ? 'left' : (t.lx ?? t.x) > 92 ? 'right' : ''} ${t.tone ?? ''}`} style={{ left: `${t.lx ?? t.x}%` }}>
+        <div key={t.key} className={`rb-lab ${(t.lx ?? t.x) < 8 ? 'left' : (t.lx ?? t.x) > 92 ? 'right' : ''} ${t.tone ?? ''}`} style={{ left: `${t.lx ?? t.x}%` }} data-x={t.x}>
           <b>{t.label}</b>
           <span className="num dim">{fmtDateTime(t.t)}</span>
         </div>
