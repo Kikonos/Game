@@ -95,7 +95,8 @@
   .touch .menu-btn, .menu-btn { min-height: 56px; padding: 8px 16px; }
   .title-menu .row.mt-8 { margin-top: 0; }
   .title-right { display: none; }
-  .title-foot { padding: 0 calc(20px + var(--safe-r)) calc(6px + var(--safe-b)) calc(20px + var(--safe-l)); }
+  /* Its left end keeps clear of the bug button (a phone with no side inset: 'Online' sat on the bug). */
+  .title-foot { padding: 0 calc(20px + var(--safe-r)) calc(6px + var(--safe-b)) max(calc(20px + var(--safe-l)), var(--bug-inset)); }
 
   /* Full-height screens (roster board): the rail already says where we are, so the title line goes; toolbars in
      one row that scrolls sideways; the board takes the rest. */

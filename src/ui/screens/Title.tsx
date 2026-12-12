@@ -115,7 +115,7 @@ export function Title() {
               <FolderOpen />
               <div>
                 <div className="mb-t">Load Game</div>
-                <div className="mb-s">Saves are stored on this device — or import a file</div>
+                <div className="mb-s">Saves stay on this device, or import a file</div>
               </div>
             </button>
             <div className="row gap-8 mt-8">
@@ -154,7 +154,7 @@ export function Title() {
         ) : (
           <span className="chip active">
             <WifiOff size={14} />
-            {offline.ready ? 'Offline ready — plays without internet' : 'Offline mode'}
+            {offline.ready ? 'Offline ready: plays without internet' : 'Offline mode'}
           </span>
         )}
         <span className="dim small">{CURRENT.version} {CURRENT.name} · {AIRPORTS.length} airports · {ACMI_TYPES_LIST.filter((x) => x.available).length} aircraft types</span>
