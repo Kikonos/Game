@@ -86,6 +86,7 @@ describe('cadet academy', () => {
       const res = enrolCadets(g, { family: 'A320', count: 2 });
       const ids = idsOf(res);
       const k0 = g.cadets![0];
+      const lastNo = g.stats.staffNo ?? 0;
       let paid = CADET.stages[0].cost * 2;
       for (let i = 0; i < 3; i++) {
         stepTo(g, k0.ends[i] - DAY);
@@ -117,6 +118,8 @@ describe('cadet academy', () => {
         expect(c.salary).toBeLessThan(payFor(g, 'FO', 'A320'));
         expect(c.bondUntil! - g.now).toBeGreaterThan(5 * 365 * DAY - 2 * DAY);
         expect(c.cadet!.cost).toBe(cadetCost());
+        // v0.29.1 a staff number from the day they join, after everyone signed before.
+        expect(c.staffNo).toBeGreaterThan(lastNo);
         // Bonded: resignations are rarer.
         const free = { ...c, bondUntil: undefined };
         expect(resignChance(g, c)).toBeLessThan(resignChance(g, free));

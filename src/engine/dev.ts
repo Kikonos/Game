@@ -34,6 +34,7 @@ import { delayFlight } from './ops/flights';
 import { monthPlan, peakForecast, type PeakGap } from './crew/forecast';
 import { removeCrew } from './crew/roster';
 import { monthKey } from './core/time';
+import { issueStaffNo } from './crew/staffNo';
 
 /** Out-and-back legs from each aircraft's position, starting in 30 min, for `days` days (ferries by default: no client). */
 export function demoFlights(g: GameState, dests = ['FAO', 'FNC', 'PMI', 'TFS', 'OPO', 'AGP'], days = 3, kind: 'ferry' | 'revenue' = 'ferry'): number {
@@ -119,6 +120,7 @@ export function devRestSeats(g: GameState): string {
   for (const [role, n] of [['CPT', 3], ['FO', 4], ['PUR', 3], ['CC', 24]] as const) for (let i = 0; i < n; i++) {
     const c = makeCrewMember(g, role, t.family, home);
     g.crew[c.id] = c;
+    issueStaffNo(g, c);
   }
   const dest = home === 'GRU' ? 'LIS' : 'GRU';
   const std = Math.ceil((g.now + 2 * DAY) / 60) * 60;
@@ -196,6 +198,7 @@ function devWide(g: GameState, typeId: string, rest: AcRest | null, suffix: stri
   for (const [role, n] of [['CPT', 4], ['FO', 5], ['PUR', 3], ['CC', 24]] as const) for (let i = 0; i < n; i++) {
     const c = makeCrewMember(g, role, t.family, home);
     g.crew[c.id] = c;
+    issueStaffNo(g, c);
   }
   return ac;
 }
@@ -363,6 +366,7 @@ export function devRoster(g: GameState): string {
     for (let i = have; i < n; i++) {
       const c = makeCrewMember(g, role, 'A320', g.company.homeBase);
       g.crew[c.id] = c;
+      issueStaffNo(g, c);
     }
   }
   const ids = free().slice(0, 4);

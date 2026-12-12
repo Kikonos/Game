@@ -1190,6 +1190,8 @@ export interface CrewMember {
   /** Gross monthly salary (USD). */
   salary: number;
   hired: Minute;
+  /** v0.29.1 staff number, in order of joining (crew/staffNo.ts); absent on an older save until it loads. */
+  staffNo?: number;
   /** Commander's discretion uses this month. */
   discretion: number;
   /** Total flying hours (seniority; command upgrades). */
@@ -2111,6 +2113,8 @@ export interface Stats {
   recOnLoad?: boolean;
   /** Exits round: crew moved onto the pay scale's steps once on load (crew/payScale.ts), nobody's pay cut. */
   payScaleOnLoad?: boolean;
+  /** v0.29.1 the last staff number issued (crew/staffNo.ts): numbers are never reused. */
+  staffNo?: number;
   /** Exits round: crew let go by each way out (crew/exits.ts). */
   exits?: Partial<Record<'probation' | 'dismissal' | 'redundancy' | 'package', number>>;
   /** v0.22.1 the one-off refund for the crew-planning error (crew/planRefund.ts): the amount given back (0: nothing to refund); absent on an older save until it loads. */

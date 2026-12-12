@@ -19,6 +19,7 @@ import { money } from '../format';
 import { BAL } from '../../engine/core/balance';
 import { CAT_C_QUAL } from '../../data/catC';
 import { catCCity, catCOfPattern, catCWhy, qualifiedCaptains } from '../../engine/crew/airportQual';
+import { matchStaffNo } from '../../engine/crew/staffNo';
 import type { ModalSpec, Tab } from '../store';
 
 export const ARCH_LABEL: Record<Archetype, string> = {
@@ -252,7 +253,7 @@ export const NO_FILTER: CrewFilter = { group: 'all', role: 'all', status: 'all',
 
 const ROLE_RANK: Record<Role, number> = { CPT: 0, FO: 1, PUR: 3, CC: 4 };
 
-/** Filters and sorts crew: role, then surname. */
+/** Filters and sorts crew: role, then surname. The search reads names, places, nationality and the staff number. */
 export function filterCrew(list: CrewMember[], f: CrewFilter): CrewMember[] {
   const q = f.q.trim().toLowerCase();
   return list
@@ -262,7 +263,8 @@ export function filterCrew(list: CrewMember[], f: CrewFilter): CrewMember[] {
       if (f.role !== 'all' && c.role !== f.role) return false;
       if (f.status === 'away' ? c.loc === c.base : f.status !== 'all' && c.status !== f.status) return false;
       if (f.rating !== 'all' && !c.ratings.includes(f.rating)) return false;
-      if (q && !`${c.first} ${c.last} ${c.loc} ${c.nationality}`.toLowerCase().includes(q)) return false;
+      // v0.29.1 a staff number finds its person ('42' or '00042').
+      if (q && !matchStaffNo(c, q) && !`${c.first} ${c.last} ${c.loc} ${c.nationality}`.toLowerCase().includes(q)) return false;
       return true;
     })
     .sort((a, b) => ROLE_RANK[a.role] - ROLE_RANK[b.role] || a.last.localeCompare(b.last) || a.first.localeCompare(b.first));

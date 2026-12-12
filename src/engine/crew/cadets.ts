@@ -23,6 +23,7 @@ import { usd } from '../ops/util';
 import { CADET_PAY_STEP, crewName, crewPay, makeCrewMember } from './generate';
 import { touchCrew } from './timeline';
 import { allCrewBases } from './crewBase';
+import { issueStaffNo } from './staffNo';
 
 export interface CadetStageDef {
   kind: CadetStage;
@@ -172,6 +173,8 @@ function joinCadet(g: GameState, k: Cadet): CrewMember {
   };
   c.salary = crewPay(g, c);
   g.crew[c.id] = c;
+  // v0.29.1 the next staff number, from the day they join.
+  issueStaffNo(g, c);
   return c;
 }
 
