@@ -16,6 +16,33 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.30',
+    name: 'Crew plans',
+    features: [
+      'Crew › Plans: every upgrade, course, class, base move, cadet intake and check day in one list. Cancel any of them and see the cost first.',
+      'A new Crew screen top: a tab for each view, a bigger Hire button and a More menu for the rest.',
+      'Staff numbers in order of joining. Search for them in Crew › People.',
+    ],
+    improvements: [
+      'Crew grades come only from what is on file. New crew show New until they have flown enough.',
+      'Pilots no longer get a Service score.',
+      'The crew warning on the Crew screen matches Planning, fits on one line, and has a ? that says why.',
+      'A crew alarm caused by a course now names the course and says what to do.',
+      'Labels no longer run into each other on Crew Control timelines.',
+      'Popovers no longer open slightly off the screen.',
+    ],
+    fixes: [
+      'Crew limits: a long rest value no longer covers its label.',
+      'The Checks box opens next to its button and stays on the screen.',
+      'An empty move with several stops keeps its crew once its first leg can no longer change.',
+      'No more false "crew out of hours" alarm while a delay is being worked out.',
+      'The person calendar draws cleanly in bug report pictures.',
+      'On iPad, leave requests no longer run under Decline.',
+      'On Mac and Windows the alert count sits beside the bell, not on it.',
+      'A long contract name ends in … in the duty box.',
+    ],
+  },
+  {
     version: 'v0.29',
     name: 'Crew careers',
     features: [
