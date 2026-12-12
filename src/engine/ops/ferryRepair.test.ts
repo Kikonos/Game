@@ -49,7 +49,11 @@ describe('9H-VZH stuck at Quito: the repair and the refund on load', () => {
     expect(g.now).toBe(NOW);
     // The refund: seven flights at $15K, on the ledger's refund line, one message.
     expect(g.stats.ferryRefund).toBe(105000);
-    expect(g.company.cash).toBe(1838522 + 105000);
+    // (v0.29.1 the crew settle on load may re-ticket a crew: the shortage ladder now reads the settled plan, and
+    // here captain c134 goes home to Malta between trips on one $600 ticket, not four nights waiting at Frankfurt.)
+    const tickets = (g.finance.current.lines.deadhead ?? 0) - (raw.finance.current.lines.deadhead ?? 0);
+    expect(tickets).toBeGreaterThanOrEqual(-600);
+    expect(g.company.cash).toBe(1838522 + 105000 + tickets);
     expect(g.finance.current.lines.refund).toBe(105000);
     expect(refunds(g)).toHaveLength(1);
     expect(refunds(g)[0].body).toMatch(/compensation \$105K for 7 flights/);

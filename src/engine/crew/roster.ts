@@ -2836,11 +2836,42 @@ export function setShortHook(f: (g: GameState) => void): void {
   shortHook = f;
 }
 
+/** v0.29.1 shortage warnings held while a change is worked through (holdShortWarnings): per game, the uncovered ids. */
+const warnHeld = new WeakMap<GameState, { ids: string[]; pending: boolean }>();
+
+/**
+ * v0.29.1 (player's KQ2020, Nairobi) runs `fn` (the roster's answer to a change: every aircraft's re-plan) with the
+ * shortage ladder held to its end. A delay ran a cabin crew's rest short before their next duty; the re-plan of the
+ * crew's other trip, run first, ended in an auto-roster whose ladder rang "KQ2020: crew out of hours" before KQ2020's own
+ * re-plan, a moment later, gave the duty to the set's fresh crew. The ladder runs once at the end, on the settled plan.
+ * Nested runs join the outer one.
+ */
+export function holdShortWarnings<T>(g: GameState, fn: () => T): T {
+  if (warnHeld.has(g)) return fn();
+  const held = { ids: [] as string[], pending: false };
+  warnHeld.set(g, held);
+  let ok = false;
+  try {
+    const r = fn();
+    ok = true;
+    return r;
+  } finally {
+    warnHeld.delete(g);
+    if (ok && held.pending) warnShort(g, [...new Set(held.ids)]);
+  }
+}
+
 /**
  * Uncovered flights departing within 48 h: the v0.7.1 ladder (escalateShortages) marks and messages them; without
  * it (tests of the roster alone) the old one message per batch and a crewShortage pause.
  */
 function warnShort(g: GameState, ids: string[]): void {
+  const held = warnHeld.get(g);
+  if (held) {
+    held.ids.push(...ids);
+    held.pending = true;
+    return;
+  }
   if (shortHook) return shortHook(g);
   const soon = ids.filter((id) => {
     const f = g.flights[id];
@@ -3107,6 +3138,10 @@ export function dutyStale(g: GameState, d: Duty | undefined): boolean {
 }
 
 export function onFlightsChanged(g: GameState, aircraftId: string, t: Minute): void {
+  holdShortWarnings(g, () => flightsChanged(g, aircraftId, t));
+}
+
+function flightsChanged(g: GameState, aircraftId: string, t: Minute): void {
   let reroster = false;
   let changed = false;
   const later: [Pairing, Set<string>][] = [];

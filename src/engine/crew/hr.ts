@@ -220,7 +220,10 @@ export function trainCrew(g: GameState, crewId: string, kind: TrainingKind, fami
   g.training.push(item);
   post(g, 'training', -cost);
   schedule(g, end, 'training.done', item.id);
-  removeCrew(g, crewId, start, end);
+  // v0.29.1 (player's KQ2000, Nairobi: a first officer sent on the command course in the middle of his tour, the trip
+  // 28 h later short) a trip left short by the course says so on its alarm, as a sick call or a check does.
+  const res = removeCrew(g, crewId, start, end);
+  for (const id of res.uncovered) if (g.flights[id]) g.flights[id].crewLost = { crewId, why: 'course', t: g.now };
   return { ok: true, msg: kind === 'airport' ? `${crewName(c)}: ${catCCity(airport!)} qualification on ${fmtDate(start)} (${usd(cost)})` : `${crewName(c)} in training until ${fmtDate(end)}` };
 }
 
