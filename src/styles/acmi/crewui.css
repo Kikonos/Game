@@ -1,0 +1,134 @@
+/* Crew planning round: the Crew head (title row with Morale and Hire, then the views as tabs with Checks, Select and a
+   More menu) and Crew › Plans (crew/plans.ts). */
+
+/* ---------- head ---------- */
+.sc-crew > .sc-head { margin-bottom: 6px; }
+.cw-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; min-width: 0; }
+.cw-bar > .seg { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.cw-bar > .seg::-webkit-scrollbar { display: none; }
+.cw-bar > .seg button { white-space: nowrap; display: inline-flex; align-items: center; flex-shrink: 0; }
+.cw-bar > .seg .sc-ico-s { margin-right: 5px; vertical-align: -2px; }
+.cw-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
+.cw-tools .btn { gap: 6px; }
+.cw-more-btn svg { width: 18px; height: 18px; }
+.cw-hire { flex-shrink: 0; }
+/* The head's tools stay in one row beside the title (Morale, Hire). */
+.sc-crew > .sc-head .sc-head-tools { flex-wrap: nowrap; }
+
+/* The More menu and the morale box (placed by PopBox, whole on the screen). */
+body > .term-pop.cw-menu { width: 240px; padding: 6px; gap: 2px; }
+.cw-item {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border: none; border-radius: 8px; background: transparent;
+  color: var(--text); font-size: 14px; text-align: left; cursor: pointer;
+}
+.cw-item:hover:not(:disabled) { background: rgba(var(--ink-rgb), 0.06); }
+.cw-item svg { width: 18px; height: 18px; color: var(--text-2); flex-shrink: 0; }
+.cw-item:disabled { opacity: 0.55; cursor: default; }
+body > .term-pop.cw-pop { width: 320px; padding: 14px; gap: 10px; }
+.cw-pop .btn { align-self: flex-start; }
+
+/* iPad and smaller: the tabs not open show their icon only (the open one its name). */
+@media (max-width: 1239.98px) {
+  .cw-bar > .seg button:not(.active) .seg-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .cw-bar > .seg button:not(.active) { padding: 0 12px; }
+  .cw-bar > .seg button:not(.active) .sc-ico-s { margin-right: 0; }
+}
+@media (min-width: 1000px) and (max-width: 1239.98px) {
+  /* iPad: wide enough for every name. */
+  .cw-bar > .seg button:not(.active) .seg-lbl { position: static; width: auto; height: auto; clip: auto; overflow: visible; }
+  .cw-bar > .seg button:not(.active) .sc-ico-s { margin-right: 4px; }
+}
+/* Phone on its side: the words go from More and Select, Morale shows its number. */
+@media (max-width: 699.98px), (max-height: 499.98px) {
+  .cw-more-l, .cw-sel-l, .cw-morale-l { display: none; }
+  .cw-bar { margin-bottom: 8px; gap: 6px; }
+  .cw-tools { gap: 6px; }
+  .shell.acmi .sc-crew > .sc-head > .sc-head-tools { display: flex; flex-wrap: nowrap; overflow: visible; }
+  .shell.acmi .sc-crew > .sc-head { flex-wrap: nowrap; }
+  .shell.acmi .sc-crew > .sc-head > .grow { flex: 1 1 auto; }
+}
+
+/* ---------- Crew › Plans ---------- */
+.pl-view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.pl-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pl-stats { display: flex; gap: 6px; }
+.pl-stat {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--panel-solid); color: var(--text-2); cursor: pointer;
+}
+.pl-stat svg { width: 16px; height: 16px; }
+.pl-stat b { font-size: 16px; color: var(--text); }
+.pl-stat.underway svg { color: var(--accent); }
+.pl-stat.booked svg { color: var(--good); }
+.pl-stat.planned svg { color: var(--warn); }
+.pl-stat.on { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.12); }
+.pl-stat:disabled { opacity: 0.5; cursor: default; }
+.pl-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 300px; min-width: 0; }
+.pl-kind { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.pl-kind svg { width: 14px; height: 14px; }
+.pl-kind .num { color: var(--text-3); font-weight: 700; }
+.pl-kind.on { border-color: var(--accent); color: var(--accent); background: rgba(var(--accent-rgb), 0.12); }
+.pl-empty { display: flex; align-items: center; gap: 10px; padding: 18px; }
+.pl-empty svg { width: 20px; height: 20px; color: var(--text-3); }
+.pl-empty-f { padding: 6px 2px; }
+
+.pl-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pl-group-h { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+.pl-group-h svg { width: 16px; height: 16px; color: var(--text-2); }
+.pl-strip { display: inline-flex; width: 72px; height: 6px; border-radius: 3px; overflow: hidden; background: rgba(var(--ink-rgb), 0.08); margin-left: 4px; }
+.pl-strip > span { height: 100%; }
+.pl-strip .underway { background: var(--accent); }
+.pl-strip .booked { background: var(--good); }
+.pl-strip .planned { background: var(--warn); }
+.pl-list { padding: 4px 0; display: flex; flex-direction: column; }
+.pl-more { align-self: flex-start; margin: 4px 10px; }
+
+.pl-row {
+  display: grid; grid-template-columns: 28px minmax(140px, 1.3fr) minmax(150px, 1fr) minmax(120px, 1fr) auto; align-items: center; gap: 10px;
+  padding: 6px 10px; border-bottom: 1px solid var(--border); min-height: 52px;
+}
+.pl-row:last-of-type { border-bottom: none; }
+.pl-row.attn { background: rgba(var(--warn-rgb), 0.06); }
+.pl-st { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: rgba(var(--ink-rgb), 0.06); }
+.pl-st svg { width: 15px; height: 15px; }
+.pl-st.underway { color: var(--accent); background: rgba(var(--accent-rgb), 0.14); }
+.pl-st.booked { color: var(--good); background: rgba(var(--good-rgb), 0.12); }
+.pl-st.planned { color: var(--warn); background: rgba(var(--warn-rgb), 0.12); }
+.pl-who { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; border: none; background: transparent; color: inherit; text-align: left; padding: 0; cursor: pointer; }
+.pl-who > span { max-width: 100%; }
+.pl-who-top { min-width: 0; }
+.pl-ft { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pl-chips { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.pl-chip { padding: 1px 7px; border-radius: 6px; font-size: 12px; font-weight: 650; background: rgba(var(--ink-rgb), 0.08); color: var(--text-2); white-space: nowrap; }
+.pl-chip.to { background: rgba(var(--accent-rgb), 0.14); color: var(--accent); }
+.pl-arrow { width: 14px; height: 14px; color: var(--text-3); flex-shrink: 0; }
+.pl-meter { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pl-bar { position: relative; height: 8px; border-radius: 4px; background: rgba(var(--ink-rgb), 0.09); overflow: hidden; }
+.pl-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--accent); }
+.pl-meter.booked .pl-fill { background: var(--good); }
+.pl-meter.planned .pl-fill { background: var(--warn); }
+.pl-tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--panel-solid); opacity: 0.9; }
+.pl-cancel { gap: 4px; color: var(--text-2); }
+.pl-cancel svg { width: 15px; height: 15px; }
+:where(.touch) .pl-cancel { min-height: 40px; }
+
+body > .term-pop.pl-pop { width: 320px; padding: 14px; gap: 10px; }
+.pl-cost { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 6px; }
+.pl-tile { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; border-radius: 8px; background: rgba(var(--ink-rgb), 0.05); }
+.pl-tile b { font-size: 15px; line-height: 1.15; }
+.pl-tile.good b { color: var(--good); } .pl-tile.bad b { color: var(--bad); } .pl-tile.off b { color: var(--text-3); }
+.pl-pop-act { justify-content: flex-end; }
+
+/* Narrower: who and the cancel on top, from → to and the meter under them. */
+@media (max-width: 1099.98px) {
+  .pl-row { grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: 'st who ft x' 'st meter meter x'; row-gap: 4px; }
+  .pl-st { grid-area: st; }
+  .pl-who { grid-area: who; }
+  .pl-ft { grid-area: ft; }
+  .pl-meter { grid-area: meter; }
+  .pl-cancel { grid-area: x; }
+}
+@media (max-width: 699.98px), (max-height: 499.98px) {
+  .pl-cancel-l { display: none; }
+  .pl-stat .tiny { display: none; }
+}

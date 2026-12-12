@@ -15,7 +15,7 @@ import { afterDiversion, alignDeployments, deletePairing, resizeDeployments, dut
 export { aboveMinimum, afterDiversion, legalMinimum } from './duties';
 import { dailyPay, dailySickness, onCrewJoin, onTrainingDone } from './hr';
 import { dailyCadets } from './cadets';
-import { billCrewBases } from './crewBase';
+import { billCrewBases, dailyBaseMoves } from './crewBase';
 import { setRedundantHook } from './utilisation';
 import { dailyMorale, monthlyMorale, moraleShock, noteService, onDutyMorale, settleService, repairDaysOffMorale, repairStandbyMorale, setCareerHook, setResignHooks } from './morale';
 import { careerPull } from './career';
@@ -699,6 +699,8 @@ function dailyCrew(g: GameState) {
   prune(g);
   // Cadet academy: stages move on, cadets who finished join as first officers (crew/cadets.ts).
   dailyCadets(g);
+  // Crew planning round: base moves travelled are done (crew/crewBase.ts).
+  dailyBaseMoves(g);
   dailyCrewCosts(g);
   // v0.12.1 B757/767 pay follows the fleet (widebody scale while a 767 is in it).
   dailyPay(g);
@@ -1022,6 +1024,7 @@ export const crewModule: SimModule = {
 // v0.8 mixed-crew contracts (UPDATE-0.8.md §7).
 export { clientCrewOf, clientCrewRows, mixedCrewFlavour, mixedCrewText } from './clientCrew';
 // v0.7.4 crew planning by type family (crew sets) and the round-up hire.
+export { cancelCourse, cancelPlan, courseRefundShare, crewPlans, planCancelQuote, plansAttention, type PlanCancel, type PlanKind, type PlanRow, type PlanStatus } from './plans';
 export { awayOnDryLease, completeSets, crewPlan, familyName, HOME_FLOOR, homeFloor, missingFor, roundTargets, roundUpQuote, roundUpRoles, SET_ROLES, SETS_DETACHED, SETS_WHY, setsForStation, setWords, type FamilyPlan, type RoundUpLine, type SetRole, type TypeSet } from './sets';
 
 export { lifoOrder, crewUtilisation, hireHold, makeRedundant, planGauge, planHoldLine, offerUnpaidLeave, redundancyQuote, REDUNDANCY, roleWords, severanceMonths, unpaidQuote, UNPAID, UTIL_TYPICAL, type PlanGauge, type RedundancyQuote, type UnpaidQuote, type UtilGroup, type UtilPerson, type UtilSurplus, type Utilisation } from './utilisation';

@@ -4,18 +4,20 @@
 import { GradeMark } from '../components/RecordCard';
 import { recordOf, WARN_LABEL } from '../../engine/crew/record';
 import { RankMark } from '../components/RankMark';
-import { ArrowRightLeft, CalendarRange, Check, Hand, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Medal, Palmtree, Banknote, Search, UserMinus, UserPlus, Users, X, Mountain, MessageSquareWarning, MapPin, School, SlidersHorizontal } from 'lucide-react';
+import { ArrowRightLeft, CalendarRange, CalendarClock, Check, Ellipsis, Hand, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Medal, Palmtree, Banknote, Search, UserMinus, UserPlus, Users, X, Mountain, MessageSquareWarning, MapPin, School, SlidersHorizontal } from 'lucide-react';
 import { CrewPlanView, DeploymentStrip, PeakHeadsUp } from './CrewPlan';
 import { CrewNeedStrip } from './CrewNeed';
 import { LeaveView } from './CrewLeave';
 import { UtilisationView } from './CrewUtil';
 import { PayView } from './CrewPay';
-import { useEffect, useMemo, useState } from 'react';
+import { PlansView } from './CrewPlans';
+import { PopBox, usePopover } from '../components/Term';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { flightsRev } from '../../engine/core/entities';
 import { DAY, HOUR, fmtDay } from '../../engine/core/time';
 import type { CrewMember, CrewStatus, GameState } from '../../engine/core/types';
 import {
-  cadetsTraining, classOf, conversionClasses, crewBases, crewBids, crewRev, crewStatusView, crewTravelNow, type CrewTravelNow, crewWindows, familyLabel, leavePolicy, LIMITS, moraleSummary, type CrewWindows,
+  cadetsTraining, classOf, conversionClasses, crewBases, crewBids, crewPlans, crewRev, crewStatusView, crewTravelNow, type CrewTravelNow, crewWindows, familyLabel, leavePolicy, LIMITS, moraleSummary, plansAttention, type CrewWindows,
 } from '../../engine/crew';
 import { problemAt } from '../../engine/problems';
 import { Why } from '../components/Why';
@@ -80,49 +82,88 @@ function MiniBar({ label, v, max }: { label: string; v: number; max: number }) {
 
 const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v))}`;
 
-/** v0.6 header chip: company morale and trend; tap for pilots / cabin, low and leaving counts, the top drivers. */
+/**
+ * v0.6 header chip: company morale and trend; tap for pilots / cabin, low and leaving counts, the top drivers.
+ * Crew planning round: the box is placed on the page (PopBox), whole on the screen on every device.
+ */
 function MoraleChip({ g }: { g: GameState }) {
-  const [open, setOpen] = useState(false);
-  const nav = store.nav;
-  useEffect(() => setOpen(false), [nav]);
+  const [open, toggle, close] = usePopover();
+  const ref = useRef<HTMLButtonElement>(null);
   const day = Math.floor(g.now / DAY);
   const n = Object.keys(g.crew).length;
   const s = useMemo(() => moraleSummary(g), [g, day, n, crewRev(g)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!n) return null;
   return (
-    <span className="sc-pop-wrap">
-      <button className={`btn sc-morale-chip ${moraleTone(s.avg)}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className={`rb-morale ${moraleTone(s.avg)}`} aria-hidden />Morale <b className="num">{s.avg}</b>
+    <>
+      <button ref={ref} className={`btn sc-morale-chip ${moraleTone(s.avg)}`} onClick={toggle} aria-expanded={open} aria-label={`Morale ${s.avg}`}>
+        <span className={`rb-morale ${moraleTone(s.avg)}`} aria-hidden /><span className="cw-morale-l">Morale </span><b className="num">{s.avg}</b>
         {Math.abs(s.trend) >= 1 && <span className={`num small ${s.trend > 0 ? 'good' : 'bad'}`}>{s.trend > 0 ? '▲' : '▼'}{Math.abs(s.trend)}</span>}
       </button>
-      {open && (
-        <>
-          <button className="sc-pop-shade" aria-label="Close" onClick={() => setOpen(false)} />
-          <div className="sc-pop card">
-            <div className="row between"><b>Crew morale {s.avg}</b><span className="small muted">target {s.target}</span></div>
-            <KV rows={[
-              ['Pilots', String(s.pilots)],
-              ['Cabin crew', String(s.cabin)],
-              ['14-day trend', signed(s.trend) || '0'],
-              ['Below 40', String(s.low)],
-              ['On notice', String(s.leaving)],
-            ]} />
-            {s.drivers.length > 0 && <div className="small muted">Main drivers: {s.drivers.map((d) => `${d.label} ${signed(d.value)}`).join(' · ')}</div>}
-            <div className="tiny dim">Low morale brings sick calls, weaker service and resignations. Per diem, hotels and tour length are in Company → Policies.</div>
-            <button className="btn btn-sm" onClick={() => { setOpen(false); store.navigate('company'); }}>Company policies</button>
-          </div>
-        </>
+      {open && ref.current && (
+        <PopBox anchor={ref.current} onClose={close} label="Crew morale" className="cw-pop">
+          <div className="row between"><b>Crew morale {s.avg}</b><span className="small muted">target {s.target}</span></div>
+          <KV rows={[
+            ['Pilots', String(s.pilots)],
+            ['Cabin crew', String(s.cabin)],
+            ['14-day trend', signed(s.trend) || '0'],
+            ['Below 40', String(s.low)],
+            ['On notice', String(s.leaving)],
+          ]} />
+          {s.drivers.length > 0 && <div className="small muted">Main drivers: {s.drivers.map((d) => `${d.label} ${signed(d.value)}`).join(' · ')}</div>}
+          <div className="tiny dim">Low morale brings sick calls, weaker service and resignations. Per diem, hotels and tour length are in Company → Policies.</div>
+          <button className="btn btn-sm" onClick={() => { close(); store.navigate('company'); }}>Company policies</button>
+        </PopBox>
       )}
-    </span>
+    </>
+  );
+}
+
+/**
+ * Crew planning round: the crew tools that are not views in one "More" menu (it used to be nine buttons beside the
+ * tabs, Hire wrapping onto a second row on the iPad): classes, careers, move crew, tuning, bases and cadets.
+ */
+function MoreMenu({ g, hireLock }: { g: GameState; hireLock: string | null }) {
+  const [open, toggle, close] = usePopover();
+  const ref = useRef<HTMLButtonElement>(null);
+  const classes = conversionClasses(g);
+  const running = classes.filter((k) => k.status === 'running').length;
+  const trainLock = lockOf(g, 'training');
+  const has = Object.keys(g.crew).length > 0;
+  const bases = crewBases(g).length;
+  const cadets = cadetsTraining(g).length;
+  const go = (f: () => void) => () => { close(); f(); };
+  const item = (key: string, icon: ReactNode, label: string, meta: string | null, on: () => void, lock?: string | null) => (
+    <button key={key} className={`cw-item ${lock ? 'locked' : ''}`} onClick={go(on)} disabled={!!lock} title={lock ?? undefined}>
+      {lock ? <Lock className="lock-ico" /> : icon}<span className="grow">{label}</span>{meta && <span className="tiny muted nowrap">{meta}</span>}
+    </button>
+  );
+  return (
+    <>
+      <button ref={ref} className="btn cw-more-btn" onClick={toggle} aria-expanded={open} aria-label="More crew tools">
+        <Ellipsis /><span className="cw-more-l">More</span>
+      </button>
+      {open && ref.current && (
+        <PopBox anchor={ref.current} onClose={close} label="Crew tools" className="cw-menu">
+          {classes.length > 0 && item('classes', <GraduationCap />, 'Classes', running ? `${running} running` : `${classes.length} booked`, () => store.openModal({ kind: 'classes' }))}
+          {has && item('careers', <Medal />, 'Careers', null, () => store.openModal({ kind: 'careers' }))}
+          {has && item('move', <ArrowRightLeft />, 'Move crew', null, () => store.openModal({ kind: 'moveCrew' }), trainLock)}
+          {item('tune', <SlidersHorizontal />, 'Tuning', null, () => store.openModal({ kind: 'crewTune' }))}
+          {has && item('bases', <MapPin />, 'Bases', bases ? `${bases + 1}` : null, () => store.openModal({ kind: 'crewBases' }))}
+          {item('cadets', <School />, 'Cadets', cadets ? `${cadets} training` : null, () => store.openModal({ kind: 'cadets' }), hireLock)}
+        </PopBox>
+      )}
+    </>
   );
 }
 
 const VIEW_KEY = 'bh.crewView';
-type CrewView = 'people' | 'board' | 'plan' | 'leave' | 'use' | 'pay';
+type CrewView = 'people' | 'board' | 'plan' | 'plans' | 'leave' | 'use' | 'pay';
+const VIEWS: CrewView[] = ['people', 'board', 'plan', 'plans', 'leave', 'use', 'pay'];
+const isView = (v: unknown): v is CrewView => VIEWS.includes(v as CrewView);
 function storedView(): CrewView {
   try {
     const v = localStorage.getItem(VIEW_KEY);
-    return v === 'board' || v === 'plan' || v === 'leave' || v === 'use' || v === 'pay' ? v : 'people';
+    return isView(v) ? v : 'people';
   } catch {
     return 'people';
   }
@@ -161,7 +202,7 @@ export function CrewScreen() {
   const rev = flightsRev(g);
   const hour = Math.floor(g.now / HOUR);
   const all = Object.values(g.crew);
-  const view: CrewView = store.nav.view === 'board' || store.nav.view === 'people' || store.nav.view === 'plan' || store.nav.view === 'leave' || store.nav.view === 'use' || store.nav.view === 'pay' ? store.nav.view : storedView();
+  const view: CrewView = isView(store.nav.view) ? store.nav.view : storedView();
   const leaveWaiting = (g.leaveRequests ?? []).filter((q) => q.status === 'pending').length;
   // Exits round: talks open, a ballot or a strike: a mark on the Pay tab.
   const unionHot = !!g.union && (!!g.union.open || g.union.ballot !== undefined || !!g.union.strike);
@@ -173,8 +214,6 @@ export function CrewScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const wins = useMemo(() => (board ? new Map<string, ReturnType<typeof crewWindows>>() : new Map(shown.map((c) => [c.id, crewWindows(g, c, g.now)]))), [g, shown, rev, hour, board]);
   const families = [...new Set(all.flatMap((c) => c.ratings))];
-  const classes = conversionClasses(g);
-  const running = classes.filter((k) => k.status === 'running').length;
   const selected = [...picked].filter((id) => g.crew[id]);
   const set = (p: Partial<CrewFilter>) => {
     setF({ ...f, ...p });
@@ -205,37 +244,38 @@ export function CrewScreen() {
   const allShown = list.length > 0 && list.every((c) => picked.has(c.id));
   // v0.15 a scenario's hiring allowance (none, a few, or open).
   const hireLock = lockOf(g, 'hiring');
+  // Crew planning round: Plans' badge, the rows that ask for a look (a grounding, a class plan to book).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const plansHot = useMemo(() => plansAttention(crewPlans(g)), [g, day, crewRev(g), g.training.length, (g.cadets ?? []).length]);
 
   return (
     <div className={`screen sc-crew ${view === 'board' ? 'sc-crew-board' : ''}`}>
+      {/* Crew planning round: a calm head. The title row keeps Morale and Hire; the second row is the views as tabs,
+          with Checks (People), Select and a More menu for the rest. */}
       <ScreenHead hint={view === 'board' ? 'crewBoard' : view === 'plan' ? 'crewPlan' : 'crewPeople'} title="Crew" sub={`${all.length} people · ${all.filter((c) => c.status === 'onDuty').length} on duty now`}>
-        <Seg<CrewView> value={view} onChange={setView} options={[{ value: 'people', label: <><List className="sc-ico-s" /> <span className="seg-lbl">People</span></> }, { value: 'board', label: <><LayoutGrid className="sc-ico-s" /> <span className="seg-lbl">Roster board</span></> }, { value: 'plan', label: <><Layers className="sc-ico-s" /> <span className="seg-lbl">Planning</span></> }, { value: 'leave', label: <><Palmtree className="sc-ico-s" /> <span className="seg-lbl">Leave</span>{leaveWaiting > 0 && !leavePolicy(g).auto ? <span className="lv-count">{leaveWaiting}</span> : null}</> }, { value: 'use', label: <><Gauge className="sc-ico-s" /> <span className="seg-lbl">Utilisation</span></> }, { value: 'pay', label: <><Banknote className="sc-ico-s" /> <span className="seg-lbl">Pay</span>{unionHot ? <span className="lv-count">!</span> : null}</> }]} />
         <MoraleChip g={g} />
-        {view === 'people' && <ChecksChip g={g} />}
-        {classes.length > 0 && (
-          <button className="btn" onClick={() => store.openModal({ kind: 'classes' })}>
-            <GraduationCap /> {running ? `${running} class${running === 1 ? '' : 'es'} running` : `${classes.length} class${classes.length === 1 ? '' : 'es'} booked`}
-          </button>
-        )}
-        {/* v0.28.4 move crew to another type in one step. */}
-        {/* Careers round: the seniority list and upgrades. */}
-        {all.length > 0 && view === 'people' && (
-          <button className="btn" onClick={() => store.openModal({ kind: 'careers' })} aria-label="Careers and seniority"><Medal /> <span className="sc-sel-long">Careers</span></button>
-        )}
-        {all.length > 0 && view === 'people' && (
-          <button className={`btn ${lockOf(g, 'training') ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'moveCrew' })} disabled={!!lockOf(g, 'training')} aria-label="Move crew to another type"><ArrowRightLeft /> <span className="sc-sel-long">Move crew</span></button>
-        )}
-        {all.length > 0 && (
-          <button className={`btn ${selecting ? 'btn-on' : ''}`} onClick={() => setSelecting(!selecting)} aria-pressed={selecting}><CheckSquare /> Select</button>
-        )}
-        {/* Crew tuning panel, crew bases and the cadet academy (modals/CrewTuneModal, CrewBaseModal, CadetModal). */}
-        {view === 'people' && <button className="btn" onClick={() => store.openModal({ kind: 'crewTune' })} aria-label="Crew tuning"><SlidersHorizontal /> <span className="sc-sel-long">Tuning</span></button>}
-        {all.length > 0 && view === 'people' && <button className="btn" onClick={() => store.openModal({ kind: 'crewBases' })} aria-label="Crew bases"><MapPin /> <span className="sc-sel-long">Bases{crewBases(g).length ? ` ${crewBases(g).length + 1}` : ''}</span></button>}
-        <button className={`btn ${hireLock ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'cadets' })} aria-label="Cadets" {...lockedProps(hireLock)}><School /> <span className="sc-sel-long">Cadets{cadetsTraining(g).length ? ` ${cadetsTraining(g).length}` : ''}</span></button>
-        <button className={`btn btn-primary ${hireLock ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'hire' })} {...lockedProps(hireLock)}>{hireLock ? <Lock className="lock-ico" /> : <UserPlus />} Hire{hiresLeft(g) ? ` (${hiresLeft(g)} left)` : ''}</button>
+        <button className={`btn btn-primary cw-hire ${hireLock ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'hire' })} {...lockedProps(hireLock)}>{hireLock ? <Lock className="lock-ico" /> : <UserPlus />} Hire{hiresLeft(g) ? ` (${hiresLeft(g)} left)` : ''}</button>
       </ScreenHead>
+      <div className="cw-bar">
+        <Seg<CrewView> value={view} onChange={setView} options={[
+          { value: 'people', label: <><List className="sc-ico-s" /> <span className="seg-lbl">People</span></> },
+          { value: 'board', label: <><LayoutGrid className="sc-ico-s" /> <span className="seg-lbl">Roster</span></> },
+          { value: 'plan', label: <><Layers className="sc-ico-s" /> <span className="seg-lbl">Planning</span></> },
+          { value: 'plans', label: <><CalendarClock className="sc-ico-s" /> <span className="seg-lbl">Plans</span>{plansHot > 0 ? <span className="lv-count">{plansHot}</span> : null}</> },
+          { value: 'leave', label: <><Palmtree className="sc-ico-s" /> <span className="seg-lbl">Leave</span>{leaveWaiting > 0 && !leavePolicy(g).auto ? <span className="lv-count">{leaveWaiting}</span> : null}</> },
+          { value: 'use', label: <><Gauge className="sc-ico-s" /> <span className="seg-lbl">Utilisation</span></> },
+          { value: 'pay', label: <><Banknote className="sc-ico-s" /> <span className="seg-lbl">Pay</span>{unionHot ? <span className="lv-count">!</span> : null}</> },
+        ]} />
+        <div className="cw-tools">
+          {view === 'people' && <ChecksChip g={g} />}
+          {all.length > 0 && (view === 'people' || view === 'board') && (
+            <button className={`btn ${selecting ? 'btn-on' : ''}`} onClick={() => setSelecting(!selecting)} aria-pressed={selecting} aria-label="Select"><CheckSquare /> <span className="cw-sel-l">Select</span></button>
+          )}
+          <MoreMenu g={g} hireLock={hireLock} />
+        </div>
+      </div>
       {hireLock && view === 'people' && <LockNote why={hireLock} className="mb-8" />}
-      {view !== 'leave' && view !== 'use' && view !== 'pay' && <ScreenHint id={view === 'board' ? 'crewBoard' : view === 'plan' ? 'crewPlan' : 'crewPeople'} />}
+      {view !== 'leave' && view !== 'use' && view !== 'pay' && view !== 'plans' && <ScreenHint id={view === 'board' ? 'crewBoard' : view === 'plan' ? 'crewPlan' : 'crewPeople'} />}
       {/* v0.7.4 one calm line per type family (sets complete of needed); the detail lives in Planning. */}
       {/* v0.28.4 crew needed per type: a meter per rank, a tap moves crew (was one line per family, PlanStrip). */}
       {view === 'people' && <CrewNeedStrip g={g} onPlan={() => setView('plan')} />}
@@ -243,6 +283,8 @@ export function CrewScreen() {
       {view === 'people' && <DeploymentStrip g={g} />}
       {view === 'plan' ? (
         <CrewPlanView g={g} />
+      ) : view === 'plans' ? (
+        <PlansView g={g} />
       ) : view === 'leave' ? (
         <LeaveView g={g} />
       ) : view === 'use' ? (

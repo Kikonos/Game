@@ -19,7 +19,7 @@ import { post } from '../core/ledger';
 import { pushMessage } from '../core/messages';
 import { isPilot } from '../core/perf';
 import { DAY, fmtDay, monthKey, monthStart } from '../core/time';
-import type { CheckKind, CrewChecks, CrewMember, GameState, Minute } from '../core/types';
+import type { ActionResult, CheckKind, CrewChecks, CrewMember, GameState, Minute } from '../core/types';
 import { hashUnit } from '../core/util';
 import { dayIndex, isOff, midnight } from './dayPlan';
 import { crewName } from './generate';
@@ -305,6 +305,43 @@ export function dailyChecks(g: GameState): number {
     });
   }
   return booked;
+}
+
+/**
+ * Crew planning round: the next free day for c's booked check after the one booked (Crew › Plans: a check is the law,
+ * so calling the day off books the next free one). Null when there is none before it expires, or nothing to move (a
+ * retake grounds them until it is done). Pure.
+ */
+export function nextCheckDay(g: GameState, c: CrewMember): Minute | null {
+  const bk = c.chk?.bk;
+  const exp = bk ? c.chk?.[bk.k] : undefined;
+  if (!bk || bk.retake || bk.from <= g.now || exp === undefined) return null;
+  const k0 = dayIndex(c.base, bk.from + 12 * H) + 1;
+  const k1 = dayIndex(c.base, exp - 1) - 1;
+  // (Its own day blocks the search: looked at without it.)
+  const mine = (b: { rc?: true; to: Minute }) => b.rc && b.to === bk.to;
+  const blocks = c.blocks;
+  c.blocks = blocks?.filter((b) => !mine(b));
+  try {
+    return checkDay(g, c, k0, k1, false) ?? checkDay(g, c, k0, k1, true);
+  } finally {
+    c.blocks = blocks;
+  }
+}
+
+/** Moves c's booked check to the next free day (nextCheckDay). No cost: a check is paid when it is done. */
+export function moveCheckDay(g: GameState, crewId: string): ActionResult<{ day: Minute }> {
+  const c = g.crew[crewId];
+  const bk = c?.chk?.bk;
+  if (!c || !bk) return { ok: false, error: 'No check booked' };
+  if (bk.retake) return { ok: false, error: 'Grounded until it is done' };
+  const day = nextCheckDay(g, c);
+  if (day === null) return { ok: false, error: 'No other free day before it expires' };
+  c.blocks = (c.blocks ?? []).filter((b) => !(b.rc && b.to === bk.to));
+  if (!c.blocks.length) delete c.blocks;
+  delete c.chk!.bk;
+  book(g, c, day, false);
+  return { ok: true, msg: `${crewName(c)}: ${CHECK_LABEL[bk.k].toLowerCase()} moved to ${fmtDay(day + 12 * H)}`, data: { day } };
 }
 
 // ---------- views (pure) ----------

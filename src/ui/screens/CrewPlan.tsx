@@ -2,20 +2,20 @@
 // the joiners, a clean per-role table and one verdict line; Round up opens the hire flow pre-filled with exactly the
 // crew that complete the sets. The People view keeps a one-line summary per family that links here.
 
-import { AlertTriangle, CalendarClock, Check, ChevronDown, ChevronUp, GraduationCap, CirclePause, HelpCircle, UserPlus, Mountain } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Check, ChevronDown, ChevronUp, GraduationCap, CirclePause, UserPlus, Mountain } from 'lucide-react';
 import { useState } from 'react';
 import type { RatingFamily } from '../../data/acmiTypes';
 import type { GameState } from '../../engine/core/types';
 import { awayOnDryLease, conversionClasses, crewPeakCard, crewPlan, crewUtilisation, deploymentSets, planHoldLine, familyName, peakForecast, peakGroups, peakId, roundTargets, setWords, UTIL_TYPICAL, type FamilyPlan } from '../../engine/crew';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { fmtDay } from '../../engine/core/time';
-import { ProblemCardView, runAction } from '../components/ProblemCard';
+import { runAction } from '../components/ProblemCard';
 import { typeOf } from '../../engine/core/perf';
 import { Term } from '../components/Term';
 import { Help } from '../components/Help';
 import { store } from '../store';
 import { baseDay, isPilotRole } from './screenLogic';
-import { PEAK_LINES, peakShown, perAircraftText, planSentence, setsWhyLines } from './crewPlanLogic';
+import { PEAK_LINES, PEAK_WHY, peakShown, perAircraftText, planSentence, setsWhyLines } from './crewPlanLogic';
 import { lockOf } from '../../engine/scenario';
 import { LockNote } from '../components/Locked';
 import { useClassPlanWarmup } from '../modals/ClassPlanModal';
@@ -171,10 +171,9 @@ function backupWho(b: { cabin: number; pilots: number }): string {
 }
 
 /**
- * Peak-staffing round: the busy months ahead short of crew (crew/forecast.ts), shown only when there is a gap.
- * Planning view (on top, `full`): a quiet line with a prefilled Hire button, or the four-line card when the gap is
- * serious (a whole set, any pilot, or too late to hire in time). People view (under the sets strip): bmxi1b1w24vte
- * ("these yellow warnings are too big") one short line each, the card behind its "?", two lines and "+N more".
+ * Peak-staffing round: the busy months ahead short of crew (crew/forecast.ts), shown only when there is a gap. One
+ * short line each (bmxi1b1w24vte People, bmxkazb4aet70 Planning too: the four-line card took the screen), the card
+ * behind "Details" in its "?". Planning (`full`) lists every one; People the serious first, two and "+N more".
  */
 export function PeakHeadsUp({ g, full }: { g: GameState; full?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -183,18 +182,20 @@ export function PeakHeadsUp({ g, full }: { g: GameState; full?: boolean }) {
   const rows = groups.map((xs) => ({ xs, id: peakId(xs[0].month, xs[0].family), serious: xs.some((x) => x.serious) }));
   const { shown, more } = peakShown(rows, !!full, open);
   return (
-    <div className={`cp-peak${full ? '' : ' cp-peak-s'}`} aria-label="Busy months ahead">
+    <div className="cp-peak cp-peak-s" aria-label="Busy months ahead">
       {shown.map(({ xs, id, serious }) => {
         const card = crewPeakCard(g, id);
         if (!card) return null;
-        if (full && serious) return <ProblemCardView key={id} g={g} card={card} />;
         const hire = card.actions[0];
         const Ico = serious ? AlertTriangle : CalendarClock;
         return (
           <div key={id} className={`cp-peak-line${serious ? ' serious' : ''}`}>
             <Ico className="sc-ico-s cp-peak-ico" aria-hidden />
             <span className="small cp-peak-text">{card.what}<span className="muted cp-peak-by"> · hire by {fmtDay(Math.min(...xs.map((x) => x.hireBy)))}</span></span>
-            {!full && <button className="btn btn-ghost btn-sm cp-peak-q" aria-label="Why?" title="Why?" onClick={() => store.openModal({ kind: 'problem', subject: card.subject })}><HelpCircle /></button>}
+            <Help title="Busy month ahead">
+              <p>{PEAK_WHY}</p>
+              <button className="btn btn-sm" onClick={() => store.openModal({ kind: 'problem', subject: card.subject })}>Details</button>
+            </Help>
             {hire && <button className="btn btn-sm" onClick={() => runAction(g, hire)}><UserPlus /> {hire.label}</button>}
           </div>
         );

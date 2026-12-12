@@ -3,12 +3,13 @@
 
 import '../../styles/acmi/checks.css';
 import { ClipboardCheck } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { DAY, fmtDay } from '../../engine/core/time';
 import type { CheckKind, CrewMember, GameState } from '../../engine/core/types';
 import { CHECK_LABEL, checkFails, checkStrip, checksSummary, crewName, crewRev, type CheckRow, type StripMark } from '../../engine/crew';
 import { store } from '../store';
 import { Help } from './Help';
+import { PopBox, usePopover } from './Term';
 
 const MON = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const SHORT: Record<CheckKind, string> = { opc: 'Sim', line: 'Line', cc: 'Safety' };
@@ -54,52 +55,54 @@ function rowWhen(r: CheckRow): string {
   return r.kind === 'line' ? `next trip · to ${fmtDay(r.exp - 1)}` : `to ${fmtDay(r.exp - 1)}`;
 }
 
-/** Crew › People: "Checks: 3 due, 0 lapsed", tap for the list. */
+/**
+ * Crew › People: "Checks: 3 due, 0 lapsed", tap for the list. bmxkpujhafabz (the box opened off the left edge, cut at
+ * "ecks", over the page): placed on the page by PopBox, under the chip or above it, whole on the screen on every device.
+ */
 export function ChecksChip({ g }: { g: GameState }) {
-  const [open, setOpen] = useState(false);
-  const nav = store.nav;
-  useEffect(() => setOpen(false), [nav]);
+  const [open, toggle, close] = usePopover();
+  const ref = useRef<HTMLButtonElement>(null);
+  // (The words open inside the box: a second box would close this one.)
+  const [why, setWhy] = useState(false);
   const day = Math.floor(g.now / DAY);
   const s = useMemo(() => checksSummary(g), [g, day, crewRev(g)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!Object.keys(g.crew).length) return null;
   const tone = s.lapsed ? 'bad' : s.due ? 'warn' : 'good';
   return (
-    <span className="sc-pop-wrap">
-      <button className={`btn ck-chip ${tone}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Checks: ${s.due} due, ${s.lapsed} lapsed`}>
+    <>
+      <button ref={ref} className={`btn ck-chip ${tone}`} onClick={toggle} aria-expanded={open} aria-label={`Checks: ${s.due} due, ${s.lapsed} lapsed`}>
         <ClipboardCheck />
         <span className="ck-chip-l">Checks</span>
         <span className={`ck-n num ${s.due ? 'warn' : 'off'}`} title="Due this month">{s.due}</span>
         <span className={`ck-n num ${s.lapsed ? 'bad' : 'off'}`} title="Lapsed">{s.lapsed}</span>
       </button>
-      {open && (
-        <>
-          <button className="sc-pop-shade" aria-label="Close" onClick={() => setOpen(false)} />
-          <div className="sc-pop card ck-pop">
-            <div className="row between"><b>Checks</b><Help title="Recurrent checks">{CHECKS_HELP}</Help></div>
-            <div className="ck-sum">
-              <span className={`ck-tile ${s.due ? 'warn' : 'off'}`}><b className="num">{s.due}</b><span className="tiny">due</span></span>
-              <span className={`ck-tile ${s.booked ? 'warn' : 'off'}`}><b className="num">{s.booked}</b><span className="tiny">booked</span></span>
-              <span className={`ck-tile ${s.lapsed ? 'bad' : 'off'}`}><b className="num">{s.lapsed}</b><span className="tiny">lapsed</span></span>
-              <span className={`ck-tile ${s.fails ? 'bad' : 'off'}`}><b className="num">{s.fails}</b><span className="tiny">failed</span></span>
-            </div>
-            <div className="ck-list">
-              {s.rows.slice(0, 60).map(({ crewId, row }) => {
-                const c = g.crew[crewId];
-                return (
-                  <button key={`${crewId}:${row.kind}`} className="ck-item" onClick={() => { setOpen(false); store.openPerson(crewId); }}>
-                    <span className={`ck-dot ${ROW_TONE[row.state]}`} aria-hidden />
-                    <span className={`sc-role r-${c.role}`}>{c.role}</span>
-                    <span className="ellipsis grow small">{crewName(c)}</span>
-                    <span className="tiny muted nowrap">{SHORT[row.kind]} · {rowWhen(row)}</span>
-                  </button>
-                );
-              })}
-              {!s.rows.length && <div className="small muted">All current.</div>}
-              {s.rows.length > 60 && <div className="tiny dim">and {s.rows.length - 60} more</div>}
-            </div>
+      {open && ref.current && (
+        <PopBox anchor={ref.current} onClose={close} label="Checks" className="ck-pop">
+          <div className="row between"><b>Checks</b><button className={`help-q ${why ? 'on' : ''}`} aria-label="Recurrent checks: what it means" aria-expanded={why} onClick={() => setWhy(!why)}>?</button></div>
+          {why && <div className="small help-body ck-why">{CHECKS_HELP}</div>}
+          <div className="ck-sum">
+            <span className={`ck-tile ${s.due ? 'warn' : 'off'}`}><b className="num">{s.due}</b><span className="tiny">due</span></span>
+            <span className={`ck-tile ${s.booked ? 'warn' : 'off'}`}><b className="num">{s.booked}</b><span className="tiny">booked</span></span>
+            <span className={`ck-tile ${s.lapsed ? 'bad' : 'off'}`}><b className="num">{s.lapsed}</b><span className="tiny">lapsed</span></span>
+            <span className={`ck-tile ${s.fails ? 'bad' : 'off'}`}><b className="num">{s.fails}</b><span className="tiny">failed</span></span>
           </div>
-        </>
+          <div className="ck-list">
+            {s.rows.slice(0, 60).map(({ crewId, row }) => {
+              const c = g.crew[crewId];
+              return (
+                <button key={`${crewId}:${row.kind}`} className="ck-item" onClick={() => { close(); store.openPerson(crewId); }}>
+                  <span className={`ck-dot ${ROW_TONE[row.state]}`} aria-hidden />
+                  <span className={`sc-role r-${c.role}`}>{c.role}</span>
+                  <span className="ellipsis grow small">{crewName(c)}</span>
+                  <span className="tiny muted nowrap">{SHORT[row.kind]} · {rowWhen(row)}</span>
+                </button>
+              );
+            })}
+            {!s.rows.length && <div className="small muted">All current.</div>}
+            {s.rows.length > 60 && <div className="tiny dim">and {s.rows.length - 60} more</div>}
+          </div>
+        </PopBox>
       )}
-    </span>
+    </>
   );
 }

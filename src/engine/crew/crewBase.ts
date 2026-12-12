@@ -23,7 +23,9 @@ import { farBase } from './farBase';
 import { crewName } from './generate';
 import { moraleShock } from './morale';
 import { tzDeltaH } from './rules';
+import { dropTicketsTo, recheckNext } from './roster';
 import { dropStandby } from './standby';
+import { crewTravelNow } from './calendar';
 import { touchCrew } from './timeline';
 
 export const CREW_BASE = {
@@ -198,8 +200,12 @@ export function moveToBase(g: GameState, ids: string[], code: string): ActionRes
     const glad = volunteers(g, c, code);
     // Standby still to come was planned at the old base: given up (the roster plans it again).
     dropStandby(g, c, g.now, Infinity);
+    const morale = glad ? CREW_BASE.glad : CREW_BASE.forced;
+    // Crew planning round: kept until they are there, so the move can be called off (Crew › Plans).
+    if (c.loc === code) delete c.baseMove;
+    else c.baseMove = { from: c.base, at: g.now, cost: CREW_BASE.relocation, morale };
     c.base = code;
-    moraleShock(g, c, 'base', glad ? CREW_BASE.glad : CREW_BASE.forced);
+    moraleShock(g, c, 'base', morale);
   }
   post(g, 'hiring', -q.cost);
   touchCrew(g);
@@ -210,4 +216,55 @@ export function moveToBase(g: GameState, ids: string[], code: string): ActionRes
     ref: { kind: 'crew', id: list[0].id },
   });
   return { ok: true, msg: `${list.length} crew now based at ${city}` };
+}
+
+// ---------- a move called off (Crew › Plans) ----------
+
+/** A base move still to travel: under way until they are at the new base. Pure. */
+export function baseMoveOpen(c: CrewMember): boolean {
+  return !!c.baseMove && c.baseMove.from !== c.base && c.loc !== c.base;
+}
+
+/** Why a base move cannot be called off now, or null (they have not left the old base yet). Pure. */
+export function cancelMoveBlock(g: GameState, c: CrewMember): string | null {
+  const m = c.baseMove;
+  if (!m || !baseMoveOpen(c)) return 'No move under way';
+  if (c.notice) return 'Leaving the company';
+  if (c.status === 'onDuty') return 'On duty';
+  if (c.loc !== m.from || crewTravelNow(g, c)) return `Already on the way to ${AIRPORT_BY_CODE[c.base]?.city ?? c.base}`;
+  return null;
+}
+
+/**
+ * Calls a base move off before they leave: they stay based at the old base, the relocation allowance comes back
+ * through the ledger, the morale the move gave or took is undone, standby planned at the new base and a ticket there
+ * are dropped, and their next trip is checked again from where they are.
+ */
+export function cancelBaseMove(g: GameState, crewId: string): ActionResult<{ refund: number }> {
+  const c = g.crew[crewId];
+  if (!c) return { ok: false, error: 'Crew member not found' };
+  const why = cancelMoveBlock(g, c);
+  if (why) return { ok: false, error: why };
+  const m = c.baseMove!;
+  const to = c.base;
+  dropStandby(g, c, g.now, Infinity);
+  dropTicketsTo(g, c.id, to);
+  c.base = m.from;
+  delete c.baseMove;
+  delete c.homeWhy;
+  moraleShock(g, c, 'base', -m.morale);
+  if (m.cost) post(g, 'hiring', m.cost);
+  touchCrew(g);
+  recheckNext(g, [c.id]);
+  const city = AIRPORT_BY_CODE[m.from]?.city ?? m.from;
+  pushMessage(g, {
+    cue: null, tone: 'info', cat: 'crew', title: `${crewName(c)} stays at ${city}`,
+    body: `The move to ${AIRPORT_BY_CODE[to]?.city ?? to} is off. ${usd(m.cost)} relocation back.`, ref: { kind: 'crew', id: c.id },
+  });
+  return { ok: true, msg: `${crewName(c)} stays at ${city}`, data: { refund: m.cost } };
+}
+
+/** Daily: a base move is done once they are at the new base (or the base changed again). */
+export function dailyBaseMoves(g: GameState): void {
+  for (const c of Object.values(g.crew)) if (c.baseMove && !baseMoveOpen(c)) delete c.baseMove;
 }

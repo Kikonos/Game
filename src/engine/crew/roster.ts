@@ -278,6 +278,17 @@ function dropPlanned(g: GameState, crewId: string, ids: string[]): void {
   }
 }
 
+/**
+ * Crew planning round: a crew member's own tickets to `to` not yet flown that belong to no trip (the ticket to a new
+ * crew base, sendHome) are dropped, as when a base move is called off. Returns how many.
+ */
+export function dropTicketsTo(g: GameState, crewId: string, to: string): number {
+  const ix = crewIx(g);
+  const ids = (ix.tickets.get(crewId) ?? []).filter((f) => f.status === 'scheduled' && f.std > g.now && f.to === to && aboard(f, crewId) && !ix.ticketDuty.get(f.id)).map((f) => f.id);
+  dropPlanned(g, crewId, ids);
+  return ids.length;
+}
+
 /** Groups the planned tickets of newly assigned crew (one ticket per group travelling together). */
 export function buyTickets(g: GameState, p: Pairing, plans: Map<string, CrewPlan>, res: RosterResult): void {
   const duties = openDuties(g, p);

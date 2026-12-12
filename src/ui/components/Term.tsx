@@ -26,15 +26,23 @@ export function PopBox({ anchor, onClose, label, children, className }: { anchor
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const r = anchor.getBoundingClientRect();
-    const b = el.getBoundingClientRect();
-    // v0.22 the placement is popPlace.ts: under the anchor or above it, whole on the screen, inside the device's safe
-    // area (a phone on its side: the camera island's strip and the home bar) and clear of the bug button, by where the
-    // button really is (a phone on its side moves it in by the safe area).
-    const bug = document.querySelector('.bug-corner')?.getBoundingClientRect() ?? null;
-    const { left, top: y } = placePop(r, b, window.innerWidth, window.innerHeight, safeInsets(), bug);
-    // v0.12 rects are screen px; the popover is placed in the page's px (Settings › Size zooms the page).
-    setPos({ left: toCss(left), top: toCss(y) });
+    const place = () => {
+      const r = anchor.getBoundingClientRect();
+      const b = el.getBoundingClientRect();
+      // v0.22 the placement is popPlace.ts: under the anchor or above it, whole on the screen, inside the device's safe
+      // area (a phone on its side: the camera island's strip and the home bar) and clear of the bug button, by where the
+      // button really is (a phone on its side moves it in by the safe area).
+      const bug = document.querySelector('.bug-corner')?.getBoundingClientRect() ?? null;
+      const { left, top: y } = placePop(r, b, window.innerWidth, window.innerHeight, safeInsets(), bug);
+      // v0.12 rects are screen px; the popover is placed in the page's px (Settings › Size zooms the page).
+      setPos((p) => (p && p.left === toCss(left) && p.top === toCss(y) ? p : { left: toCss(left), top: toCss(y) }));
+    };
+    place();
+    // Crew planning round: a box that grows (its own '?' opened inside it) is placed again, still whole on the screen.
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [anchor]);
   useEffect(() => {
     const down = (e: Event) => {

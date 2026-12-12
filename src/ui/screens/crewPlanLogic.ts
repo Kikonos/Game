@@ -81,6 +81,9 @@ export function perAircraftText(setsNeeded: number, aircraft: number, fallback: 
 /** bmxi1b1w24vte the People view's busy-month lines before "+N more". */
 export const PEAK_LINES = 2;
 
+/** bmxkazb4aet70 the busy-month line's "?": what it means and what happens if it is left. */
+export const PEAK_WHY = 'Next month your signed flying needs more crew at work than you will have after days off and leave. Leave it and some flights wait for crew or go to another airline on the busiest days.';
+
 /**
  * bmxi1b1w24vte which busy-month lines show: Planning (`full`) every one in the forecast's order; People the serious
  * ones first, PEAK_LINES of them until opened, and how many more wait behind "+N more". Pure.

@@ -1279,6 +1279,12 @@ export interface CrewMember {
    * Absent: hired rated or a starting crew member.
    */
   cadet?: { cost: number; joined: Minute; stepUntil: Minute };
+  /**
+   * Crew planning round: a move to another crew base not yet travelled (crew/crewBase.ts moveToBase): the base they
+   * left, when, the relocation paid and the morale it moved. Cleared daily once they are there; absent on
+   * older saves (nothing to call off).
+   */
+  baseMove?: { from: string; at: Minute; cost: number; morale: number };
 }
 
 /** Cadet academy (crew/cadets.ts) stages: selection, ATPL theory, flight school (CPL, IR, multi-engine, MCC), type rating. */
@@ -1303,7 +1309,7 @@ export interface Cadet {
   /** Charged so far through the ledger ('training'). */
   paid: number;
   /** Left the course at the end of this stage. */
-  dropped?: { at: Minute; stage: number };
+  dropped?: { at: Minute; stage: number; /** Crew planning round: the airline stopped the sponsorship (Crew › Plans). */ byUs?: true };
   /** Joined as a first officer. */
   joined?: Minute;
 }

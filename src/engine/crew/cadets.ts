@@ -250,6 +250,27 @@ export function dailyCadets(g: GameState): void {
   }
 }
 
+/**
+ * Crew planning round: the airline stops sponsoring these cadets (Crew › Plans). The stage under way was paid when it
+ * began and is not refunded; nothing more is paid. They leave the course today and are listed as left. Returns how
+ * many stopped and what that saves.
+ */
+export function stopCadets(g: GameState, ids: string[]): ActionResult<{ stopped: number; saved: number }> {
+  const list = cadetsTraining(g).filter((k) => ids.includes(k.id));
+  if (!list.length) return { ok: false, error: 'No cadets in training' };
+  let saved = 0;
+  for (const k of list) {
+    saved += cadetCost() - k.paid;
+    k.dropped = { at: g.now, stage: Math.min(k.stage, CADET.stages.length - 1), byUs: true };
+  }
+  const n = list.length;
+  pushMessage(g, {
+    cue: null, tone: 'info', cat: 'crew', title: `${n} cadet${n === 1 ? '' : 's'} no longer sponsored`,
+    body: `${list.map((k) => `${k.first} ${k.last}`).join(', ')} left the course. ${usd(saved)} not paid for the stages still to come.`,
+  });
+  return { ok: true, msg: `${n} cadet${n === 1 ? '' : 's'} stopped · ${usd(saved)} saved`, data: { stopped: n, saved } };
+}
+
 // (The bond's repayment on a resignation, bondRepay and collectBond, lives in morale.ts with the resignation.)
 export { bondRepay } from './morale';
 
