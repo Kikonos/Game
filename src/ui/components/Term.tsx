@@ -27,7 +27,10 @@ export function PopBox({ anchor, onClose, label, children, className }: { anchor
     const el = box.current;
     if (!el) return;
     const r = anchor.getBoundingClientRect();
+    // Its full size: the opening animation starts it at 94 %, measured mid-grow the box was placed 9 px off the right edge.
+    el.style.animation = 'none';
     const b = el.getBoundingClientRect();
+    el.style.animation = '';
     // v0.22 the placement is popPlace.ts: under the anchor or above it, whole on the screen, inside the device's safe
     // area (a phone on its side: the camera island's strip and the home bar) and clear of the bug button, by where the
     // button really is (a phone on its side moves it in by the safe area).
