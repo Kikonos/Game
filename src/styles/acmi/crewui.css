@@ -132,3 +132,8 @@ body > .term-pop.pl-pop { width: 320px; padding: 14px; gap: 10px; }
   .pl-cancel-l { display: none; }
   .pl-stat .tiny { display: none; }
 }
+
+/* ---------- Crew › Leave ---------- */
+/* A request's dates and day count wrap inside their column (iPad: '8 days' ran under Decline). */
+.lv-when { min-width: 0; }
+.lv-when > .row { flex-wrap: wrap; row-gap: 0; min-width: 0; }
