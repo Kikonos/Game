@@ -84,8 +84,77 @@ describe('crew record and grade', () => {
     noteCheckFail(g, c.id);
     const after = recordOf(g, c.id);
     expect(after.checkFails).toBe(1);
-    expect(after.parts.checks).toBeCloseTo(1 - BAL.records.checkFail, 5);
+    expect(after.points.checks).toBe(-BAL.records.checks.fail);
+    expect(after.parts.checks).toBeLessThan(before.parts.checks);
     expect(after.score).toBeLessThan(before.score);
+  });
+
+  it('nothing on file moves nothing: a thin record is not graded (New, or Not enough data)', () => {
+    const g = fixtureGame(3);
+    const [a, b] = crew(g);
+    a.discretion = 0;
+    b.discretion = 0;
+    const r = recordOf(g, a.id);
+    expect(r.rated).toBe(false);
+    expect(r.points.onTime).toBe(0);
+    expect(r.points.service).toBe(0);
+    expect(r.points.discretion).toBe(0);
+    // Hired years ago: not enough data, not New.
+    a.hired = g.now - 400 * DAY;
+    expect(recordOf(g, a.id).status).toBe('thin');
+    b.hired = g.now - 10 * DAY;
+    expect(recordOf(g, b.id).status).toBe('new');
+    // Graded once 12 legs over 2 months are on file.
+    const mk = monthKey(g.now);
+    setMonth(a, mk, { l: 11, ot: 11 });
+    expect(recordOf(g, a.id).rated).toBe(false);
+    setMonth(a, mk - 1, { l: 1, ot: 1 });
+    expect(recordOf(g, a.id).status).toBe('rated');
+  });
+
+  it('pilots have no service mark; cabin crew do', () => {
+    const g = fixtureGame(3);
+    const pilot = crew(g).find((c) => c.role === 'CPT' || c.role === 'FO')!;
+    const cabin = crew(g).find((c) => c.role === 'CC' || c.role === 'PUR')!;
+    const mk = monthKey(g.now);
+    for (const c of [pilot, cabin]) setMonth(c, mk, { l: 20, ot: 18, sv: 20 * 60, sn: 20 });
+    const rp = recordOf(g, pilot.id);
+    const rc = recordOf(g, cabin.id);
+    expect(rp.pilot).toBe(true);
+    expect(rp.service).toBeNull();
+    expect(rp.serviceLegs).toBe(0);
+    expect(rp.points.service).toBe(0);
+    expect(rc.serviceLegs).toBe(20);
+    expect(rc.points.service).toBeGreaterThan(0);
+  });
+
+  it('a warning on file lowers the score, a final one most', () => {
+    const g = fixtureGame(3);
+    const c = crew(g)[0];
+    const s0 = recordOf(g, c.id).score;
+    giveWarning(g, c.id, 'Conduct');
+    const s1 = recordOf(g, c.id).score;
+    giveWarning(g, c.id, 'Conduct');
+    giveWarning(g, c.id, 'Conduct');
+    const s3 = recordOf(g, c.id).score;
+    expect(s1).toBe(s0 - BAL.records.warnPts[0]);
+    expect(s3).toBe(s0 - BAL.records.warnPts[2]);
+  });
+
+  it('records spread over the grades: an average year is a B, a punctual healthy one an A, a poor one C or D', () => {
+    const g = fixtureGame(3);
+    const [a, b, c] = crew(g).filter((x) => x.role === 'CC' || x.role === 'PUR');
+    const mk = monthKey(g.now);
+    for (const x of [a, b, c]) x.discretion = 0;
+    for (let i = 0; i < 12; i++) {
+      setMonth(a, mk - i, { l: 25, ot: 25, sv: 25 * 45, sn: 25 });
+      setMonth(b, mk - i, { l: 25, ot: 23, sv: 25 * 22, sn: 25 });
+      setMonth(c, mk - i, { l: 25, ot: 20, sv: 25 * 5, sn: 25 });
+    }
+    setMonth(c, mk - 3, { ...c.rec![mk - 3], ss: 2, sd: 6 });
+    expect(recordOf(g, a.id).grade).toBe('A');
+    expect(recordOf(g, b.id).grade).toBe('B');
+    expect(['C', 'D']).toContain(recordOf(g, c.id).grade);
   });
 
   it('a late change taken counts on the record', () => {

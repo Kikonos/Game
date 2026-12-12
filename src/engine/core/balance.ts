@@ -969,16 +969,28 @@ export const BAL = {
   },
   /**
    * Records round (crew/record.ts, crew/crewMonth.ts): the crew record's score, crew of the month and warnings.
-   * Score weights add to 100. On time: share of legs that left on time, 0 at `otFloor`, full at 100 %. Sickness: the
-   * Bradford factor (spells² × days over the window, as UK airlines use it), 0 at `bradfordMax`. Discretion: uses a
-   * year, 0 at `discYear`. Late changes taken: half marks with none, full at `lateYear` a year. Service: the mean leg
-   * score (crew/morale.ts legService scale) + 0.5. Checks: each failed check takes `checkFail` off. A thin record leans
-   * on `prior` legs at `priorOt` on time and service 0, so a new hire starts as an ordinary B.
+   * v0.29.1 (player report: everyone was a B): the score starts at `base`, an ordinary clean record (a B), and moves
+   * only on what is on file; nothing on file moves nothing. Each input gives points within its own range:
+   * - onTime: the share of legs that left on time, pulled toward `norm` by `k` legs (a thin record says little), then
+   *   ±`pts` at `norm` ± `span` (pilots weigh more: no service mark for them);
+   * - service (cabin crew only, passenger feedback): the mean leg score (crew/morale.ts legService scale), the same way;
+   * - sick: none at all over `cleanMonths` worked gives up to `clean`; each spell costs `perSpell` and the Bradford factor
+   *   (spells² × days, as UK airlines use it) up to `max` at `bradford`;
+   * - discretion: each use costs `each`, at most `max`; checks: a fail `fail`, a lapse `lapse`, all passed `clean`;
+   * - warnings on file: a talk, written, final; late roster changes taken: `each`, at most `max`.
+   * A record is graded once it holds `rated.legs` legs over `rated.months` months; before that the card says New (hired
+   * within `rated.newDays`) or Not enough data, and the engine reads the plain score (an ordinary B).
    */
   records: {
-    weights: { onTime: 25, sick: 25, discretion: 10, late: 10, service: 20, checks: 10 },
-    otFloor: 0.6, bradfordMax: 400, discYear: 12, lateYear: 12, checkFail: 0.5,
-    prior: 10, priorOt: 0.85,
+    base: 75,
+    rated: { legs: 12, months: 2, newDays: 90 },
+    onTime: { norm: 0.92, span: 0.06, k: 20, pts: { pilot: 14, cabin: 10 } },
+    service: { norm: 0.22, span: 0.12, k: 10, pts: 12 },
+    sick: { clean: 5, cleanMonths: 6, perSpell: 4, bradford: 400, max: 30 },
+    discretion: { each: 2, max: 10 },
+    checks: { fail: 12, lapse: 6, clean: { pilot: 3, cabin: 1 } },
+    warnPts: [5, 10, 18] as [number, number, number],
+    late: { each: 1, max: 5 },
     /** Grade cut-offs: A from 85, B from 70, C from 55, D below. */
     grades: { A: 85, B: 70, C: 55 },
     /** Crew of the month: the bonus (USD, salaries), morale for them and for colleagues of their fleet, days to pick,
