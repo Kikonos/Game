@@ -1000,8 +1000,9 @@ export interface Flight {
   /**
    * Crew-planning round: a late change emptied a seat on this leg (the crew member fell sick, or a delay or change left
    * them unable to fly it): the shortage notices say so, so a late change reads apart from a planning failure.
+   * v0.29.1 'course': the player sent them on a course (the command course, the purser course) from now.
    */
-  crewLost?: { crewId: string; why: 'sick' | 'change' | 'check'; t: Minute };
+  crewLost?: { crewId: string; why: 'sick' | 'change' | 'check' | 'course'; t: Minute };
   /** Crew-planning round: when a leg was added less than 2 days before it leaves (a recovery leg, a diversion's onward leg). */
   born?: Minute;
   /** v0.7.1 a chartered business jet carrying our crew (kind 'deadhead'). */
