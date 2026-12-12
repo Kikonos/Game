@@ -375,7 +375,7 @@ export function DutyModal({ id }: { id: string }) {
               {v.kind === 'tour' ? 'Deployment tour' : 'Trip'} of {open.length} dut{open.length === 1 ? 'y' : 'ies'} still to fly: a change applies to all of them.
             </span>
           </div>
-          {c && <span className="chip sc-chip sc-kchip ellipsis" style={{ ['--kc' as string]: contractColor(c.color) }}><span className="sc-kdot" />{c.title}</span>}
+          {c && <span className="chip sc-chip sc-kchip" style={{ ['--kc' as string]: contractColor(c.color) }} title={c.title}><span className="sc-kdot" /><span className="ellipsis">{c.title}</span></span>}
         </div>
         <div className="sc-legs" aria-label="Legs of this duty">
           {d.flightIds.map((id) => g.flights[id]).filter((f) => f && f.status !== 'cancelled').map((f) => (

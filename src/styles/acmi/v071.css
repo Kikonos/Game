@@ -61,9 +61,10 @@ button.pc-now { width: 100%; min-height: 48px; text-align: left; font: inherit; 
 
 /* ---------- gauges ---------- */
 .gauge { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.gauge-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
-.gauge-label { color: var(--text-2); min-width: 0; }
-.gauge-val { font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+/* The label wraps its words first; a value too long even then drops under it, right-aligned: never on top (bmxkpj5gvkaz4). */
+.gauge-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 8px; font-size: 13px; }
+.gauge-label { color: var(--text-2); flex: 1 1 0; }
+.gauge-val { font-weight: 600; margin-left: auto; min-width: 0; text-align: right; overflow-wrap: anywhere; }
 .gauge-track { position: relative; height: 10px; border-radius: 999px; background: rgba(var(--line-rgb), 0.14); overflow: visible; }
 .gauge-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--good); }
 .gauge.warn .gauge-fill { background: var(--warn); }
@@ -85,6 +86,7 @@ button.pc-now { width: 100%; min-height: 48px; text-align: left; font: inherit; 
 .rb-lab b { color: var(--text); font-weight: 600; }
 .rb-lab.bad b { color: var(--bad); }
 .rb-lab.good b { color: var(--good); }
+.rb-labels.tight .rb-lab { font-size: 10.5px; }
 .rb-track { position: relative; height: 10px; border-radius: 999px; background: rgba(var(--line-rgb), 0.14); }
 .rb-gap { position: absolute; top: 0; bottom: 0; background: rgba(var(--bad-rgb), 0.75); border-radius: 999px; }
 .rb-tick { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text-2); border-radius: 1px; }

@@ -434,7 +434,7 @@ export function GlobalModals() {
     case 'loi': return s.game ? <LoiModal offerId={m.offerId} /> : null;
     case 'aoc': return s.game ? <AocModal family={m.family} /> : null;
     case 'spot': return s.game ? <SpotModal family={m.family} /> : null;
-    case 'refit': return s.game ? <RefitModal aircraftId={m.aircraftId} layout={m.layout} offerId={m.offerId} rest={m.rest || m.section === 'rest'} restOption={m.restOption} after={m.after} /> : null;
+    case 'refit': return s.game ? <RefitModal key={m.aircraftId} aircraftId={m.aircraftId} layout={m.layout} offerId={m.offerId} rest={m.rest || m.section === 'rest'} restOption={m.restOption} after={m.after} /> : null;
     case 'lease': return s.game ? <LeaseModal aircraftId={m.aircraftId} tab={m.tab} /> : null;
     case 'sell': return s.game ? <SellModal aircraftId={m.aircraftId} /> : null;
     case 'rereg': return s.game ? <ReregModal aircraftId={m.aircraftId} /> : null;

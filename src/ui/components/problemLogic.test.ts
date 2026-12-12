@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newGame } from '../../engine/contracts/testkit';
 import { HOUR } from '../../engine/core/time';
 import type { ReachSpec, TimelineSpec } from '../../engine/problems/types';
-import { actionTarget, crewBanner, decisionBodyTail, moreReasons, reachLayout, reachLimited, reachTone, reachVerdict, restNow, termSegments, timelineLayout } from './problemLogic';
+import { actionTarget, crewBanner, decisionBodyTail, moreReasons, reachLayout, reachLimited, reachTone, reachVerdict, restNow, splitGaugeText, termSegments, timelineLayout } from './problemLogic';
 
 describe('glossary wrapping', () => {
   it('wraps whole words once, longest first, case-insensitively', () => {
@@ -147,5 +147,14 @@ describe('v0.7.1 fix round 1: plain-language helpers', () => {
     expect(glossaryTarget({ tab: 'crew', view: 'roster' })).toEqual({ tab: 'crew', view: 'board', label: 'Crew › Roster board' });
     expect(glossaryTarget({ tab: 'crew', view: 'policies' })).toEqual({ tab: 'company', view: undefined, label: 'Company › Policies' });
     expect(glossaryTarget({ tab: 'map' })).toEqual({ tab: 'map', view: undefined, label: 'Ops Map' });
+  });
+});
+
+describe('gauge text', () => {
+  it('keeps the numbers by the label and moves what they lead up to under the bar (bmxkpj5gvkaz4)', () => {
+    expect(splitGaugeText('17:25 of 29:15 before CVE353')).toEqual(['17:25 of 29:15', 'before CVE353']);
+    expect(splitGaugeText('6:10 of 10:00 before the next duty')).toEqual(['6:10 of 10:00', 'before the next duty']);
+    expect(splitGaugeText('10:50 · min 10:00')).toEqual(['10:50 · min 10:00', '']);
+    expect(splitGaugeText('7:30 of 10:00 by 06:00')).toEqual(['7:30 of 10:00 by 06:00', '']);
   });
 });
