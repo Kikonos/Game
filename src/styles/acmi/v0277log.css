@@ -26,6 +26,8 @@
 
 /* v0.27.9 the map runs under the log, which is see-through; the map's buttons keep clear of it (--edge-r). */
 .shell.acmi .main:has(.ops-map) { grid-column: 2 / -1; --edge-r: calc(var(--log-w) + var(--safe-r) + 16px); }
+/* The map's first-time hint keeps clear of the log strip too (its right end ran under it, cut mid-word). */
+.shell.acmi .main > .v9-hint.float { right: var(--edge-r, 16px); }
 .shell.acmi .main:has(.ops-map) ~ .oplog { background: rgba(var(--surface-rgb), 0.5); -webkit-backdrop-filter: blur(6px) saturate(1.2); backdrop-filter: blur(6px) saturate(1.2); }
 .shell.acmi .main:has(.ops-map) ~ .oplog.fold { background: rgba(var(--surface-rgb), 0.42); }
 
