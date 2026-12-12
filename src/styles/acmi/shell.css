@@ -36,4 +36,5 @@ html:not(.touch) .airline-pill .lvl,
 html:not(.touch) .clock .time,
 html:not(.touch) .kpi-label,
 html:not(.touch) .badge { font-size: 12px; }
-html:not(.touch) .bell .pip { font-size: 11px; min-width: 17px; height: 17px; }
+/* From the bell's middle outwards, as on touch: pinned to the button's corner a '33' covered the whole 16 px bell. */
+html:not(.touch) .bell .pip { font-size: 11px; min-width: 17px; height: 17px; top: 4px; right: auto; left: calc(50% + 1px); box-shadow: 0 0 0 2px var(--bg); }
