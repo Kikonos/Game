@@ -24,7 +24,7 @@ import { clamp, hashUnit } from '../core/util';
 import { crewName } from './generate';
 import { moraleShock } from './morale';
 import { yearsServed } from './payScale';
-import { recordOf, warningOf } from './record';
+import { gradeOf, recordOf, warningOf } from './record';
 import { touchCrew } from './timeline';
 import { bumpUnionRisk } from './union';
 import { crewUtilisation, lifoOrder, REDUNDANCY, redundancyQuote, roleWords, severanceMonths, type Utilisation } from './utilisation';
@@ -105,7 +105,9 @@ export function exitOptions(g: GameState, crewId: string, u: Utilisation = crewU
   {
     const D = E().dismissal;
     const why = leaving ?? joining ?? (warningOf(c, g.now).level < 3 ? 'Needs a final warning first' : null);
-    const grade = recordOf(g, c.id).grade;
+    // Colleagues judge the work on record, not the warnings on file (every dismissal follows a final warning).
+    const r = recordOf(g, c.id);
+    const grade = gradeOf(r.score - r.points.warning);
     const team = grade === 'C' || grade === 'D' ? D.moralePoor : D.moraleGood;
     out.push({ kind: 'dismissal', ok: !why, why, cost: Math.round(c.salary * D.severanceMonths), months: D.severanceMonths, noticeDays: D.noticeDays, leaves: g.now + D.noticeDays * DAY, team, union: D.unionRisk, meters: meters(D.severanceMonths, D.noticeDays, team, D.unionRisk) });
   }
