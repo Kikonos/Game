@@ -144,6 +144,12 @@ function localNights(tz: string, a: Minute, b: Minute): number {
 
 const tzDiffH = (a: string, b: string, t: Minute) => Math.abs(offsetAt(a, t) - offsetAt(b, t)) / 60;
 
+/** v0.30 minutes a leg was moved on purpose: a closure's wait the player chose (lateOk) and its round trip's timetable moves. */
+function chosenShift(g: GameState, f: GameState['flights'][string]): number {
+  const rot = f.sched ? g.network?.routes[f.sched.routeId]?.rotations.find((r) => r.id === f.sched!.rotId) : undefined;
+  return (f.lateOk ?? 0) + (rot?.moved ?? 0);
+}
+
 export function createChecker(opts: CheckerOpts = {}) {
   const errors: Issue[] = [];
   let depDay = -1;
@@ -164,7 +170,7 @@ export function createChecker(opts: CheckerOpts = {}) {
   /** v0.27 scheduled revenue legs of contracts, last seen (lost-leg). */
   const liveRev = new Map<string, { contractId: string; no: string; from: string; to: string; std: Minute }>();
   const crew = new Map<string, CrewHist>();
-  const lastStd = new Map<string, { std: Minute; n: number; first: Minute }>();
+  const lastStd = new Map<string, { std: Minute; n: number; first: Minute; ok0: number }>();
   /** v0.14 empty legs already seen, and per aircraft and route when each new one (a re-plan) was first seen, with its STD. */
   const emptySeen = new Set<string>();
   const replans = new Map<string, { t: Minute; std: Minute }[]>();
@@ -370,13 +376,16 @@ export function createChecker(opts: CheckerOpts = {}) {
         const due = byArr ? f.sta : f.std + (f.delay ?? 0);
         if (due < g.now - 6 * H && !f.closedBy) err('stuck', g.now, `${f.no} ${f.from}–${f.to} (${f.kind}) still scheduled ${Math.round((g.now - due) / 60)} h after its ${byArr ? 'STA' : f.delay ? 'held departure' : 'STD'} ${fmtDateTime(due)}`, `stuck|${f.id}`);
         // Hold loop: STD moved again and again inside the last two days before it.
+        // v0.30 a slip counts only what nobody chose: not a wait out a closure the player took (force majeure, lateOk) nor
+        // a timetable move of a route's round trip with its passengers rebooked (rotation.moved, MLA bot: BM351 3.75 days
+        // later for a signed charter; AWL206–210 BKO–MLA six days behind Mali's closed airspace).
         const l = lastStd.get(f.id);
-        if (!l) lastStd.set(f.id, { std: f.std, n: 0, first: f.std });
+        if (!l) lastStd.set(f.id, { std: f.std, n: 0, first: f.std, ok0: chosenShift(g, f) });
         else if (l.std !== f.std) {
           if (f.std - g.now < 2 * DAY) l.n++;
           l.std = f.std;
           if (l.n === 8) warn('hold-loop', g.now, `${f.no} ${f.from}–${f.to} retimed ${l.n} times near departure (first STD ${fmtDateTime(l.first)}, now ${fmtDateTime(f.std)})`, `hl|${f.id}`);
-          if (f.std - l.first > 2 * DAY && f.kind !== 'deadhead') warn('slip', g.now, `${f.no} ${f.from}–${f.to} slipped ${Math.round((f.std - l.first) / 60)} h (first seen STD ${fmtDateTime(l.first)})`, `slip|${f.id}`);
+          if (f.std - l.first - (chosenShift(g, f) - l.ok0) > 2 * DAY && f.kind !== 'deadhead') warn('slip', g.now, `${f.no} ${f.from}–${f.to} slipped ${Math.round((f.std - l.first) / 60)} h (first seen STD ${fmtDateTime(l.first)})`, `slip|${f.id}`);
         }
         if ((f.crewTries ?? 0) >= 6) warn('crew-tries', g.now, `${f.no} ${f.from}–${f.to} held for crew ${f.crewTries} times`, `ct|${f.id}`);
       }
