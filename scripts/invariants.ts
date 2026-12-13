@@ -513,17 +513,36 @@ export function createChecker(opts: CheckerOpts = {}) {
       for (const p of badNumbers(g)) err('nan', g.now, `non-finite ${p}`);
       // v0.12.1 round D: planned legs of one aircraft should not overlap either (the Schedule drew BLU1565 over an FNC
       // leg): a warning (a schedule recovery can leave one for a while; the gate sorts it out).
-      const live = new Map<string, { no: string; kind: string; from: string; to: string; s: Minute; e: Minute }[]>();
+      const live = new Map<string, { id: string; no: string; kind: string; from: string; to: string; s: Minute; e: Minute }[]>();
       for (const f of Object.values(g.flights)) {
         if (!f.aircraftId || f.operatedBy || (f.status !== 'scheduled' && f.status !== 'enroute')) continue;
         const s = f.status === 'enroute' ? f.atd ?? f.std : f.std + f.delay;
-        (live.get(f.aircraftId) ?? live.set(f.aircraftId, []).get(f.aircraftId)!).push({ no: f.no, kind: f.kind, from: f.from, to: f.to, s, e: f.status === 'enroute' ? f.eta ?? f.sta : f.sta + f.delay });
+        (live.get(f.aircraftId) ?? live.set(f.aircraftId, []).get(f.aircraftId)!).push({ id: f.id, no: f.no, kind: f.kind, from: f.from, to: f.to, s, e: f.status === 'enroute' ? f.eta ?? f.sta : f.sta + f.delay });
+      }
+      // v0.30 an open farStranded card (ops/world.ts): the late move home from a far outstation and the revenue legs it
+      // can't reach stand side by side until the card is answered; the answer takes those legs off the aircraft.
+      const handedOn = new Map<string, { move: Set<string>; until: Minute }>();
+      for (const d of g.decisions) {
+        if (d.kind !== 'farStranded') continue;
+        const mv = g.flights[String(d.data?.flightId ?? '')];
+        const ac = mv?.aircraftId ? g.fleet[mv.aircraftId] : undefined;
+        if (!mv || !ac || mv.status !== 'scheduled') continue;
+        const move = new Set([mv.id]);
+        let last = mv;
+        for (const x of Object.values(g.flights).filter((y) => y.aircraftId === ac.id && y.status === 'scheduled' && y.std > mv.std && (y.kind === 'positioning' || y.kind === 'ferry')).sort((a, b) => a.std - b.std)) {
+          if (x.from !== last.to || x.std < last.sta || x.std - last.sta > 30 * 60) break;
+          move.add(x.id);
+          last = x;
+        }
+        handedOn.set(ac.id, { move, until: Math.max(Number(d.data?.arrive ?? 0), last.sta) + typeOf(ac.typeId).turnMin });
       }
       for (const [acId, fl] of live) {
         fl.sort((a, b) => a.s - b.s);
         for (let i = 1; i < fl.length; i++) {
           const a = fl[i - 1];
           const b = fl[i];
+          const h = handedOn.get(acId);
+          if (h && ((h.move.has(a.id) && b.kind === 'revenue' && b.s < h.until) || (h.move.has(b.id) && a.kind === 'revenue' && a.s < h.until))) continue;
           if (b.s < a.e) warn('ac-plan-overlap', b.s, `${g.fleet[acId]?.reg ?? acId}: ${b.no} ${b.kind} ${b.from}–${b.to} ${fmtDateTime(b.s)} planned before ${a.no} ${a.kind} ${a.from}–${a.to} lands ${fmtDateTime(a.e)}`, `ac-plan-overlap|${acId}|${a.no}|${b.no}|${a.s}`);
         }
       }
