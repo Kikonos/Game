@@ -8,7 +8,7 @@ import { BAL } from '../core/balance';
 import { inCurfew } from '../core/curfew';
 import { addFlight, liveFlightsOf, nextId, removeFlights, retimeFlight, touchFlights } from '../core/entities';
 import { cashOnly, post } from '../core/ledger';
-import { maxSectorNm, typeOf } from '../core/perf';
+import { blockMinutes, maxSectorNm, typeOf } from '../core/perf';
 import { distanceNm } from '../core/geo';
 import { schedule } from '../core/queue';
 import { DAY, fmtDay, fmtTime } from '../core/time';
@@ -198,7 +198,22 @@ export function windowOn(g: GameState, route: Route, rot: Rotation, aircraftId?:
   const b = times[times.length - 1].sta + turn;
   const origin = marketOfRoute(route)?.from;
   if (!aircraftId || !origin || !g.fleet[aircraftId]) return { a: std - turn - POSITION_MIN, b };
-  return { a: std - turn - (whereBefore(g, aircraftId, std - turn, rot) === origin ? 0 : POSITION_MIN), b };
+  // v0.30 and after it, the move on to the aircraft's next job when that leaves from elsewhere (MLA bot: 9H-ANZ took
+  // Malta–Benghazi back to Malta at 09:35 before a Lisbon–São Tomé charter at 12:10; the empty Malta–Lisbon landed 13:35).
+  const next = whereAfter(g, aircraftId, times[times.length - 1].sta, rot);
+  const on = next && next !== origin ? Math.max(POSITION_MIN, blockMinutes(g.fleet[aircraftId].typeId, origin, next) + turn) : 0;
+  return { a: std - turn - (whereBefore(g, aircraftId, std - turn, rot) === origin ? 0 : POSITION_MIN), b: b + on };
+}
+
+/** v0.30 where the aircraft's next job after `t` leaves from by its plan (flight, check or job; this rotation's own left out). Pure. */
+function whereAfter(g: GameState, aircraftId: string, t: Minute, rot: Rotation): string | undefined {
+  const own = new Set(rot.sectors.map((x) => x.flightId).filter((x): x is string => !!x));
+  let next: { std: Minute; from: string } | undefined;
+  for (const x of anchorsOf(g, aircraftId)) {
+    if (x.kind === 'start' || (x.kind === 'flight' && own.has(x.id)) || x.std < t) continue;
+    if (!next || x.std < next.std) next = x;
+  }
+  return next?.from;
 }
 
 /** Where the aircraft is at `t` by its plan (the last flight, check or job ending by then; this rotation's own left out). Pure. */
