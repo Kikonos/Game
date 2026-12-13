@@ -28,7 +28,7 @@ import { calledNow } from '../crew/standby';
 import { type IssueCode } from '../crew/rules';
 import { dhBlock, OUT_CONNECT, outTicket, segsOf } from '../crew/timeline';
 import { distance, distanceNm } from '../core/geo';
-import { applyHold, cancelCost, cancelLegs, clientMoved, crewBlocked, delayChain, delayOf, liveDay, liveOver, moveFlight, noticeText, pickRival, planHold, planRecovery, rivalFactor, settleOverlaps, stationOf, subcharterCost, subcharterLateChip, subcharterLegs, subcharterTimes, subHit, underClosure, unitOf, windowLegs, type SubHit } from './flights';
+import { applyHold, cancelCost, cancelLegs, clientMoved, crewBlocked, delayChain, delayOf, liveDay, liveOver, moveFlight, noticeText, pickRival, planHold, planHoldRest, planRecovery, rivalFactor, settleOverlaps, stationOf, subcharterCost, subcharterLateChip, subcharterLegs, subcharterTimes, subHit, underClosure, unitOf, windowLegs, type SubHit } from './flights';
 import { excusedLate, latePenalty } from './latePolicy';
 import { setAogEnd } from './maintenance';
 import { ferryCost } from './delivery';
@@ -265,6 +265,13 @@ export function aogDecision(g: GameState, ac: Aircraft, f: Flight, m: Maintenanc
   const pen = cancelCost(g, win);
   const swap = findSwap(g, ac, win, m.at, fixC);
   const swapLegs = swap ? swap.moves.map((x) => x.f) : [];
+  // v0.30 the legs past the window (16 at most) that still fall inside the repair stay with the aircraft and wait for
+  // the part: the card counts what that costs. Left as they were, an empty move into them was planned to leave while
+  // the aircraft was still on them (seed 2: CS-TWQ AOG six days at Catania, the rival flew 16 legs, CTA–MAD planned
+  // before MAD–LGW landed).
+  const restS = planHoldRest(g, ac, m.at, fixC, swapLegs);
+  const restW = planHoldRest(g, ac, m.at, fixC, win);
+  const restLoss = cancelCost(g, restW.cancels) + subcharterCost(g, restW.cancels, 1);
   const kept = swap?.back ? ` ${ac.reg} flies the rest after the part, from ${city(swap.back.to)}.` : swap && swapLegs.length < win.length ? ` ${ac.reg} flies the rest after the part.` : '';
   // v0.25.1 (ops-aog-rescue) the spare's ferry to the AOG station: fuel and fees at today's price.
   const swapBlock = swap && swap.from !== m.at ? blockMinutes(swap.ac.typeId, swap.from, m.at) : 0;
@@ -275,10 +282,10 @@ export function aogDecision(g: GameState, ac: Aircraft, f: Flight, m: Maintenanc
     { id: 'courier', label: 'Wait for the part', desc: `A spare comes by courier. Legs wait; base legs held over ${BAL.holdMax / 60} h are cancelled.`, tone: 'warn', chips: [hrs(m.end), ...holdChips(g, holdC), ...longWaitChip(holdC)] },
     { id: 'team', label: 'Fly in an AOG team', desc: 'Engineers and the part on the next flight: faster, dearer.', tone: 'warn', chips: [hrs(teamEnd), `Team ${usd(-teamCost)}`, ...holdChips(g, holdT), ...longWaitChip(holdT)] },
     swap
-      ? { id: 'swap', label: `Swap in ${swap.ac.reg}`, desc: `${swap.from === m.at ? `${swap.ac.reg} is here and free: it takes over the legs.` : `${swap.ac.reg} ferries ${swap.from}–${m.at} and takes over the legs.`}${typeOf(swap.ac.typeId).family !== typeOf(ac.typeId).family ? ` A ${typeOf(swap.ac.typeId).short} with its own crew.` : ''}${kept}`, tone: 'good', chips: [swap.from === m.at ? 'No ferry' : `Ferry ${fmtDuration(swapBlock)}`, ...(swapCost ? [usd(-swapCost)] : []), `First leg ${fmtTime(swap.moves[0]?.std ?? swap.arrive)} UTC`, legsChip(swapLegs)] }
+      ? { id: 'swap', label: `Swap in ${swap.ac.reg}`, desc: `${swap.from === m.at ? `${swap.ac.reg} is here and free: it takes over the legs.` : `${swap.ac.reg} ferries ${swap.from}–${m.at} and takes over the legs.`}${typeOf(swap.ac.typeId).family !== typeOf(ac.typeId).family ? ` A ${typeOf(swap.ac.typeId).short} with its own crew.` : ''}${kept}`, tone: 'good', chips: [swap.from === m.at ? 'No ferry' : `Ferry ${fmtDuration(swapBlock)}`, ...(swapCost ? [usd(-swapCost)] : []), `First leg ${fmtTime(swap.moves[0]?.std ?? swap.arrive)} UTC`, legsChip(swapLegs), ...holdChips(g, restS)] }
       : { id: 'swap', label: 'Swap aircraft', desc: 'No other aircraft that suits these legs is free to take over now.', tone: 'bad', chips: ['Unavailable'] },
-    { id: 'subcharter', label: `Sub-charter to ${rivalName(g, rivalId)}`, desc: `A rival flies the legs; we still bill the client. Hurts: ${subHit(g, win.filter(isRevenue)).text || 'nothing'}.`, tone: 'warn', chips: [usd(-sub), ...subcharterLateChip(g, win, rivalId), `Hurts: ${subHit(g, win.filter(isRevenue)).text || 'nothing'}`, legsChip(win)] },
-    { id: 'cancel', label: 'Cancel the legs', desc: 'Compensation to the client and a reliability hit.', tone: 'bad', chips: [usd(-pen), 'Reliability −3', legsChip(win)] },
+    { id: 'subcharter', label: `Sub-charter to ${rivalName(g, rivalId)}`, desc: `A rival flies the legs; we still bill the client. Hurts: ${subHit(g, win.filter(isRevenue)).text || 'nothing'}.`, tone: 'warn', chips: [usd(-sub), ...subcharterLateChip(g, win, rivalId), `Hurts: ${subHit(g, win.filter(isRevenue)).text || 'nothing'}`, legsChip(win), ...holdChips(g, restW)] },
+    { id: 'cancel', label: 'Cancel the legs', desc: 'Compensation to the client and a reliability hit.', tone: 'bad', chips: [usd(-pen), 'Reliability −3', legsChip(win), ...holdChips(g, restW)] },
   ];
   // The default is the cheapest way out. v0.15.1 the AOG team when what it saves in compensation and fares beats its
   // fee (S0228: CS-TRF at Frankfurt, 64 h by courier and 6 legs dropped for $90K, while the team's $12K kept two of
@@ -291,7 +298,7 @@ export function aogDecision(g: GameState, ac: Aircraft, f: Flight, m: Maintenanc
   const wait = lossT < lossC ? 'team' : 'courier';
   const waitPen = Math.min(lossC, lossT);
   const waitDrops = revCount(wait === 'team' ? holdT.cancels : holdC.cancels) > 0;
-  let def = waitDrops && swap ? 'swap' : waitDrops && sub < waitPen ? 'subcharter' : wait;
+  let def = waitDrops && swap ? 'swap' : waitDrops && sub + restLoss < waitPen ? 'subcharter' : wait;
   // v0.25.1 (ops-aog-rescue) the better wait leaves a revenue leg more than a day late (the leg that brings a
   // charter's passengers home is never dropped, so it waited 69–86 h behind a tug's damage): a rescue is the
   // default, the cheapest of our spare's ferry, the rival flying only the waiting legs (the rest wait for the part)
@@ -319,7 +326,7 @@ export function aogDecision(g: GameState, ac: Aircraft, f: Flight, m: Maintenanc
         tone: 'good', chips: [usd(-flyCost), ...subcharterLateChip(g, longLegs, rivalId), `Hurts: ${subHit(g, longLegs).text || 'nothing'}`, ...holdChips(g, wait === 'team' ? holdT : holdC).filter((c) => !/delayed$/.test(c)), legsChip(longLegs)],
       });
     }
-    const pickR = [swapOk ? { id: 'swap', cost: swapCost } : null, flyOk ? { id: 'flyHome', cost: flyCost + waitPen - (wait === 'team' ? teamCost : 0) } : null, subOk ? { id: 'subcharter', cost: sub } : null]
+    const pickR = [swapOk ? { id: 'swap', cost: swapCost } : null, flyOk ? { id: 'flyHome', cost: flyCost + waitPen - (wait === 'team' ? teamCost : 0) } : null, subOk ? { id: 'subcharter', cost: sub + restLoss } : null]
       .filter((x): x is { id: string; cost: number } => !!x)
       .sort((a, b) => a.cost - b.cost)[0];
     if (pickR) def = rescue = pickR.id;
@@ -383,6 +390,8 @@ function resolveAog(g: GameState, d: Decision, opt: string): ActionResult {
       for (const { f } of sw.moves) f.delay = 0;
       const moved = sw.moves.map((x) => x.f);
       reassignFlights(g, moved.map((x) => x.id), sw.ac.id);
+      // v0.30 what it keeps inside the repair waits for the part (planHoldRest).
+      applyHold(g, planHold(g, ac, m.at, fix()), 'AOG: waiting for parts');
       // v0.27.2 a part swap: the repaired aircraft ferries to the legs it keeps.
       const back = sw.back && planPositioning(g, ac.id, sw.back.to, sw.back.by, 'ferry', null);
       const rest = moved.length < win.length ? `, ${ac.reg} flies the rest after the part${sw.back ? (back ? ` (ferry to ${city(sw.back.to)})` : `: plan its ferry to ${city(sw.back.to)}`) : ''}` : '';
@@ -394,6 +403,8 @@ function resolveAog(g: GameState, d: Decision, opt: string): ActionResult {
       const out: { hit?: SubHit } = {};
       const chip = subcharterLateChip(g, win, rival)[0];
       const n = subcharterLegs(g, win, rival, subcharterCost(g, win, num(d.data, 'factor') || 1.5), out);
+      // v0.30 the legs past the window wait for the part (planHoldRest).
+      applyHold(g, planHold(g, ac, m.at, fix()), 'AOG: waiting for parts');
       return { ok: true, msg: `${rivalName(g, rival)} flies ${plural(n, 'leg')} for us${chip ? ` (${chip.toLowerCase()})` : ''}.${noticeText(g, win.find(isRevenue), out.hit)}` };
     }
     case 'flyHome': {
@@ -414,6 +425,8 @@ function resolveAog(g: GameState, d: Decision, opt: string): ActionResult {
     case 'cancel': {
       const win = windowLegs(g, ac, m.at, fix());
       const pen = cancelLegs(g, win, 'AOG', 3);
+      // v0.30 the legs past the window wait for the part (planHoldRest).
+      applyHold(g, planHold(g, ac, m.at, fix()), 'AOG: waiting for parts');
       return { ok: true, msg: `${plural(revCount(win), 'leg')} cancelled, ${usd(pen)} compensation` };
     }
   }

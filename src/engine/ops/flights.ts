@@ -400,6 +400,16 @@ export const planRecoveryOf = (g: GameState, ac: Aircraft, legs: Flight[], at: s
 /** Waiting out a grounding until `readyAt` at `at` (AOG courier/team), from now. Pure. */
 export const planHold = (g: GameState, ac: Aircraft, at: string, readyAt: Minute): HoldPlan => planRecovery(g, ac, at, readyAt, 0);
 
+/**
+ * v0.30 the legs a grounded aircraft keeps once `taken` go to another aircraft, a rival or are cancelled (the AOG
+ * card's window, windowLegs, stops at 16 legs): they wait for the repair like the courier's legs. Pure.
+ */
+export function planHoldRest(g: GameState, ac: Aircraft, at: string, readyAt: Minute, taken: Flight[]): HoldPlan {
+  const gone = new Set(taken.map((f) => f.id));
+  const legs = flightsOf(g, ac.id).filter((x) => !gone.has(x.id) && x.status === 'scheduled');
+  return recover(g, ac, legs, at, readyAt, lastFlown(g, ac));
+}
+
 function shiftCheck(g: GameState, m: MaintenanceEvent, start: Minute): void {
   const dur = m.end - m.start;
   m.start = start;
