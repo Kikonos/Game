@@ -1188,6 +1188,12 @@ function cleanSig(c: CrewMember, segs: Seg[], now: Minute): string {
   // The timeline from `now` on: history only drops out (lower cumulative duty); what it leaves for the future is in
   // rest and recovery. Stored for the next day's check (its now).
   let s = `${c.lastRecovery}|${c.restUntil}|${c.loc}`;
+  // Save round (Dec 2026, the player's Bruno Silva): the work of the day before `now` stays in, by its times only (a
+  // duty logged as planned reads the same). Stored for the next day, that work was still to come, and left
+  // out it hid a delay: a far base's reserve held 6 h at Nairobi by his set's late report ended at 19:05, not 13:05,
+  // with nothing else in the signature changed (no recovery yet, rest unchanged). The 36 h before his next hotel
+  // standby fell to 33:55, the timeline read clean from memory, and the window stayed: 227 h without a recovery.
+  for (const x of segs) if (x.end > now - DAY && x.end <= now) s += `|${x.start}-${x.end}`;
   for (const x of segs) if (x.end > now) s += `|${x.kind}${x.start}-${x.end}${x.fresh ? 'f' : ''}`;
   return s;
 }
