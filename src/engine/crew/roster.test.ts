@@ -442,6 +442,48 @@ describe('v0.9.1: a stand-alone ticket home counts on the 168 h', () => {
     const work = segsOf(g, c).filter((x) => !(x.kind === 'sby' && x.start > g.now));
     expect(evalSegs(ctxOf(g, c), work).filter((i) => i.code === 'recovery' && i.level === 'illegal')).toEqual([]);
   });
+
+  it('save round: moved while the crew are still on duty, the ticket waits for the rest after it', async () => {
+    // The player's Francisco Almeida (v0.29 save): his ticket home was moved while he still flew SYD–AKL and left
+    // Auckland 7:11 after his release (c.restUntil was the rest before that duty), where 14 h were due.
+    const { rebookLooseTickets } = await import('./roster');
+    const { BAL } = await import('../core/balance');
+    const { touchTickets } = await import('../core/entities');
+    const { touchCrew } = await import('./timeline');
+    const g = fixtureGame();
+    const ac = Object.values(g.fleet)[0];
+    ac.at = 'FAO';
+    const std = Math.floor(g.now / DAY) * DAY + 2 * DAY + 9 * 60;
+    const a1 = addFlight(g, { no: 'AW1', aircraftId: ac.id, contractId: null, kind: 'revenue', from: 'FAO', to: 'FNC', std, sta: std + 110 });
+    addFlight(g, { no: 'AW2', aircraftId: ac.id, contractId: null, kind: 'revenue', from: 'FNC', to: 'FAO', std: std + 160, sta: std + 270 });
+    autoRoster(g);
+    const d = g.duties[a1.dutyId!];
+    const home = Object.values(g.flights).find((f) => f.kind === 'deadhead' && f.from === 'FAO' && f.to === 'LIS' && f.status === 'scheduled')!;
+    expect(home).toBeDefined();
+    const c = g.crew[home.crewIds[0]];
+    const R = d.release;
+    const H = 60;
+    c.lastRecovery = R - 144 * H;
+    c.log = [1, 2, 3].map((k) => ({ start: R - k * DAY - 14 * H, end: R - k * DAY - 6 * H, fdp: 8 * H, block: 6 * H, sectors: 2, augmented: false, disruptive: false }));
+    c.restUntil = R - DAY + 4 * H;
+    d.deadheadIds = d.deadheadIds.filter((x) => x !== home.id);
+    const ci = BAL.deadheadCheckIn;
+    const blk = home.sta - home.std;
+    home.std = R + 23 * H + ci;
+    home.sta = home.std + blk;
+    // Between the two legs: the duty is under way, its rest still to come.
+    g.now = std + 130;
+    touchTickets(g);
+    touchCrew(g);
+    const rest = segsOf(g, c).find((x) => x.dutyId === d.id && x.kind === 'duty')!.rest;
+    expect(rest).toBeGreaterThanOrEqual(10 * H);
+    rebookLooseTickets(g);
+    const mine = Object.values(g.flights).filter((f) => f.kind === 'deadhead' && f.status === 'scheduled' && f.crewIds.includes(c.id) && f.from === 'FAO');
+    expect(mine).toHaveLength(1);
+    expect(mine[0].std).toBeLessThan(home.std);
+    expect(mine[0].std - ci).toBeGreaterThanOrEqual(R + rest);
+    expect(evalSegs(ctxOf(g, c), segsOf(g, c)).filter((i) => i.code === 'rest' && i.level === 'illegal')).toEqual([]);
+  });
 });
 
 describe('performance', () => {

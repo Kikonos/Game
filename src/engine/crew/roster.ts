@@ -1259,7 +1259,12 @@ export function rebookLooseTickets(g: GameState, only?: Set<string>): void {
       const blk = f.sta - f.std;
       const fits = (std: Minute) => std + blk + RECOVERY_KEEP_POS <= recoveryAnchor(ctx, segs, std - ci) + LIMITS.recoveryEvery;
       if (fits(f.std)) continue;
-      let std = Math.ceil((Math.max(g.now + ci, c.restUntil) + 60) / 60) * 60;
+      // Save round (Dec 2026, the player's Francisco Almeida): rested means after the work before this ticket too, not
+      // only c.restUntil (the rest before a duty still under way). Moved at midnight while he flew SYD–AKL, his ticket
+      // home left Auckland at 10:00, 7:11 after his release where 14 h were due (11 h from Lisbon's clock).
+      let ready = Math.max(g.now + ci, c.restUntil);
+      for (const x of segs) if (x.kind !== 'log' && x.start < f.std - ci) ready = Math.max(ready, x.end + x.rest);
+      let std = Math.ceil((ready + 60) / 60) * 60;
       const afterRecovery = (from: Minute): Minute => {
         for (let t = from; t < from + 4 * DAY; t += 60) if (recoveryAnchor(ctx, segs, t - ci) >= t - ci) return t;
         return 0;
