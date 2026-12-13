@@ -40,6 +40,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'On iPad, leave requests no longer run under Decline.',
       'On Mac and Windows the alert count sits beside the bell, not on it.',
       'A long contract name ends in … in the duty box.',
+      'A long breakdown away from base: every flight in the repair now waits for the part, and the card shows what that costs.',
+      'Route round trips leave time to fly the aircraft empty to its next job.',
+      'A day that ends late now moves the next standby, so crew still get their weekly 36 h rest.',
+      'A ticket home moved while crew are still flying now waits for their rest.',
     ],
   },
   {

@@ -79,7 +79,7 @@ describe("v0.9 What's new catch-up (UPDATE-0.9.md §X)", () => {
     expect(WHATS_NEW[0]).toBe(CURRENT);
     const lines = [...WHATS_NEW[0].features, ...WHATS_NEW[0].improvements, ...(WHATS_NEW[0].fixes ?? [])];
     const txt = lines.join('\n');
-    for (const w of ['Crew › Plans', 'Cancel', 'Staff numbers', 'New', 'Service score', 'Checks box']) expect(txt).toContain(w);
+    for (const w of ['Crew › Plans', 'Cancel', 'Staff numbers', 'New', 'Service score', 'Checks box', 'weekly 36 h rest', 'waits for the part']) expect(txt).toContain(w);
     expect(txt).not.toMatch(/[—;]|BAL\.|§|v030|v30|ACMI-|\bTODO\b/);
     for (const l of lines) expect(l.length).toBeLessThanOrEqual(200);
   });
