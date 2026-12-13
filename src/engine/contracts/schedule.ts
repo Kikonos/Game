@@ -609,7 +609,10 @@ export function relinkPositioning(g: GameState, aircraftId: string): Flight[] {
     // orphan, removed and planned again on every settle (seed 2: CGN–DUS AWL263–273, a crew alarm each). A leg that
     // continues the one before it (a hop's way back out, a fuel stop) stays with that chain.
     if (gap.a.to !== f.from && !(prev && prev.f.to === f.from)) {
-      const own = gaps.filter((x) => x.a.to === f.from && x.a.sta <= f.std).pop();
+      // v0.30 not a gap that starts and ends there (no move to plan, only a hop home): read there, CS-TUA's late NAN–SYD
+      // (no crew at Nadi for days) was an orphan between SYD–NAN and NAN–SYD, removed and planned anew every hour,
+      // a new flight each time on top of SYD–UPG–SYD (the player's save, 3 Oct 2030).
+      const own = gaps.filter((x) => x.a.to === f.from && x.a.sta <= f.std && (x.b?.from !== x.a.to || f.to === home)).pop();
       if (own) gap = own;
     }
     const pg: Gap | undefined = prev?.gap;
