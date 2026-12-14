@@ -79,7 +79,7 @@ describe('Crew › Plans: calling things off', () => {
     expect(crewPlans(g).some((r) => r.id === id)).toBe(false);
   });
 
-  it('an airport course not begun: refunded by the class rule (half inside 14 days)', () => {
+  it('an airport course not begun: all of the fee back (courses round)', () => {
     const g = game();
     const [cpt] = addCrew(g, { CPT: 1 }, 'A320');
     delete g.crew[cpt].airports;
@@ -87,9 +87,9 @@ describe('Crew › Plans: calling things off', () => {
     const item = g.training.find((t) => t.crewId === cpt && t.kind === 'airport')!;
     const id = `course:${item.id}`;
     const before = training(g);
-    expect(planCancelQuote(g, id).refund).toBe(Math.round(item.cost * 0.5));
+    expect(planCancelQuote(g, id).refund).toBe(item.cost);
     expect(cancelPlan(g, id).ok).toBe(true);
-    expect(training(g) - before).toBe(Math.round(item.cost * 0.5));
+    expect(training(g) - before).toBe(item.cost);
   });
 
   it('a class called off goes through cancelConversion: the refund through the ledger, ratings unchanged', () => {

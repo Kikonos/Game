@@ -68,7 +68,7 @@ export function HireModal({ role: role0, family: fam0, base: base0, count: count
   const lines = staffing(g);
   const shown = pilot ? [family] : ticked;
   // v0.12.1 B757/767: widebody pay while a 767 is in the fleet.
-  // Exits round: a new hire starts on the scale's entry step.
+  // Exits round: a new hire starts on the scale's entry step (courses round: cabin crew on the flat rate).
   const salary = entryPay(g, role, req.family);
   const days = Math.max(1, Math.round((q.readyAt - g.now) / DAY));
   const tick = (f: RatingFamily) => {
@@ -174,7 +174,7 @@ export function HireModal({ role: role0, family: fam0, base: base0, count: count
         ) : (
           <div className="hm-quote">
             <b>{who} · {ticked.map(famShort).join(' + ')} · {money(q.cost)} · join {fmtDay(q.readyAt)} (about {days} day{days === 1 ? '' : 's'}) <Help title="When they join">{JOIN_NOTE} They join at {base}.</Help></b>
-            <div className="small muted">Salary {money(salary)} / month each</div>
+            <div className="small muted">Salary {money(salary)} / month each · flat rate</div>
           </div>
         )}
         {q.beyondPool > 0 && <div className="small warn">The market has few rated {req.family} {role} free: {q.beyondPool} of these come through an agency (+{money(q.fee)} fee) and take longer to join.</div>}

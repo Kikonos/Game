@@ -1,10 +1,11 @@
-// Exits round: pay scales. Every rank is paid by steps of years served (BAL.payScale), as Portuguese collective
+// Exits round: pay scales. Pilots are paid by steps of years served (BAL.payScale), as Portuguese collective
 // agreements set them, on top of the rank's scale for the type (BAL.salary: narrowbody and widebody pilots keep their
-// range). The union's agreements (crew/union.ts) put a factor on every scale. Salaries follow at the start of a month
-// (hr.ts dailyPay) as people pass a step. An older save's salary above its step is kept (CrewMember.payKeep): nobody's
+// range). Courses round: cabin crew and pursers are on one flat rate each (BAL.salary), no steps. The union's
+// agreements (crew/union.ts) put a factor on every scale and rate. Salaries follow at the start of a month (hr.ts
+// dailyPay) as pilots pass a step. An older save's salary above its step or rate is kept (CrewMember.payKeep): nobody's
 // pay is cut.
 //
-// API: yearsServed, stepIndex, stepFactor, scaleSteps (the chart), entryPay, payScaleTable (Crew › Pay), payScaleOnLoad.
+// API: yearsServed, stepIndex, stepFactor, flatPay, scaleSteps (the chart), entryPay, payScaleTable (Crew › Pay).
 
 import type { RatingFamily } from '../../data/acmiTypes';
 import { BAL } from '../core/balance';
@@ -26,9 +27,12 @@ export function stepIndex(years: number): number {
   return i;
 }
 
-/** The factor on the rank's scale for years served. */
+/** Cabin crew and pursers: one flat rate, no steps (courses round). */
+export const flatPay = (role: Role): boolean => !isPilot(role);
+
+/** The factor on the rank's scale for years served (1 for the cabin's flat rate). */
 export function stepFactor(role: Role, years: number): number {
-  return (isPilot(role) ? P().pilot : P().cabin)[stepIndex(years)];
+  return flatPay(role) ? 1 : P().pilot[stepIndex(years)];
 }
 
 /** The union agreements' factor on every scale (1 = none yet). */
@@ -53,8 +57,9 @@ export interface StepView {
   pay: number;
 }
 
-/** The steps of a scale (the person card's chart and the pay scale table). */
+/** The steps of a scale (the person card's chart and the pay scale table); one step for a flat rate. */
 export function scaleSteps(g: GameState, role: Role, base: number): StepView[] {
+  if (flatPay(role)) return [{ years: 0, pay: stepPay(g, role, base, 0) }];
   return P().years.map((y) => ({ years: y, pay: stepPay(g, role, base, y) }));
 }
 
@@ -67,6 +72,8 @@ export interface PayScaleRow {
   /** People on the books on this scale now, and how many sit on each step. */
   people: number;
   onStep: number[];
+  /** One flat rate (cabin crew, pursers): `steps` holds it alone. */
+  flat: boolean;
 }
 
 /** The company's pay scales (Crew › People › Pay): each rank's steps, and how many people sit on each. Pure. */
@@ -76,14 +83,15 @@ export function payScaleTable(g: GameState, baseOf: (c: CrewMember) => number): 
     const [n, w] = BAL.salary[role];
     const scales = n === w ? [{ label: 'All types', base: n }] : [{ label: 'Narrowbody', base: n }, { label: 'Widebody', base: w }];
     for (const s of scales) {
-      const onStep = P().years.map(() => 0);
+      const flat = flatPay(role);
+      const onStep = flat ? [0] : P().years.map(() => 0);
       let people = 0;
       for (const c of Object.values(g.crew)) {
         if (c.role !== role || baseOf(c) !== s.base) continue;
         people++;
-        onStep[stepIndex(yearsServed(g.now, c.hired))]++;
+        onStep[flat ? 0 : stepIndex(yearsServed(g.now, c.hired))]++;
       }
-      rows.push({ role, label: s.label, base: s.base, steps: scaleSteps(g, role, s.base), people, onStep });
+      rows.push({ role, label: s.label, base: s.base, steps: scaleSteps(g, role, s.base), people, onStep, flat });
     }
   }
   return rows;
@@ -99,5 +107,5 @@ export function dueFromBase(g: GameState, c: Pick<CrewMember, 'role'> & Partial<
   return k && k.role === c.role && k.base === base ? Math.max(pay, k.pay) : pay;
 }
 
-/** A family's scale label for a person sheet ('A320 scale'). */
-export const scaleWord = (role: Role, family: RatingFamily | undefined): string => (isPilot(role) ? `${family ?? ''} scale`.trim() : 'Cabin scale');
+/** A family's scale label for a person sheet ('A320 scale', 'Flat rate'). */
+export const scaleWord = (role: Role, family: RatingFamily | undefined): string => (isPilot(role) ? `${family ?? ''} scale`.trim() : 'Flat rate');

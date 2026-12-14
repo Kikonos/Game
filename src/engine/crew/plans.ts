@@ -4,8 +4,8 @@
 // it, after a quote of what that costs and what happens to the person:
 // - conversion classes (type conversions, Move crew, the class planner): cancelConversion, 100 / 50 / 0 % refunded;
 // - the next instalment of a class plan (not booked yet): the reminder goes;
-// - command and purser courses, Category C airport training: cancelCourse here (nothing back once begun, the person
-//   stays in their rank, an upgrade called off costs them some career morale);
+// - command and purser courses, Category C airport training: cancelCourse here (all of the fee back before the first
+//   day, nothing once begun; the person stays in their rank, an upgrade called off costs them some career morale);
 // - base moves not yet travelled: cancelBaseMove (crew/crewBase.ts), the relocation back;
 // - cadet intakes: stopCadets (crew/cadets.ts), the stage under way is not refunded;
 // - recurrent check days: moveCheckDay (crew/recurrent.ts), a check is the law so the next free day is booked.
@@ -20,6 +20,7 @@ import type { ActionResult, CrewMember, GameState, Minute, Role, TrainingItem } 
 import { usd } from '../ops/util';
 import type { RatingFamily } from '../../data/acmiTypes';
 import { catCCity } from './airportQual';
+import { afterPhase } from './courseStart';
 import { cadetCost, cadetsTraining, cadetStageNow, stopCadets } from './cadets';
 import { upgradePhases } from './career';
 import { cancelConversion, classPhases, conversionClasses, refundShare } from './conversion';
@@ -83,10 +84,12 @@ const pct = (g: GameState, a: Minute, b: Minute) => (b > a ? Math.max(0, Math.mi
 const RANK_TO: Partial<Record<TrainingItem['kind'], [Role, Role]>> = { command: ['FO', 'CPT'], sccm: ['CC', 'PUR'] };
 const famWord = (f: RatingFamily) => familyName(f).replace(' family', '');
 
-/** Refund share for a course not begun yet (as a class: all of it 14 days or more ahead, half later, none once begun). */
+/**
+ * Refund share for a command, purser or airport course: all of it while it has not begun (courses round: most wait for
+ * the person's trip to end, so the fee is not spent until the first day), none once begun.
+ */
 export function courseRefundShare(g: GameState, item: Pick<TrainingItem, 'start'>): number {
-  if (item.start <= g.now) return 0;
-  return item.start - g.now >= BAL.conv.refundFull * DAY ? 1 : 0.5;
+  return item.start <= g.now ? 0 : 1;
 }
 
 /** Command, purser and airport courses booked or under way (not class members). Pure. */
@@ -135,7 +138,7 @@ export function crewPlans(g: GameState): PlanRow[] {
       id: `course:${t.id}`, kind, status: begun ? 'underway' : 'booked', who: crewName(c), crewId: c.id, role: c.role, people: 1,
       what: kind === 'upgrade' ? 'Command course' : kind === 'purser' ? 'Purser course' : `Airport ${catCCity(t.airport ?? '')}`,
       from: rank?.[0], to: rank?.[1] ?? 'Cat C', start: t.start, end: t.end, progress: begun ? pct(g, t.start, t.end) : 0,
-      phase: begun ? ph.find((p) => g.now >= p.from && g.now < p.to)?.label : undefined, ticks: ph.slice(1).map((p) => (p.from - t.start) / span), family: t.family,
+      phase: begun ? ph.find((p) => g.now >= p.from && g.now < p.to)?.label : afterPhase(t.after), ticks: ph.slice(1).map((p) => (p.from - t.start) / span), family: t.family,
     });
   }
   // Base moves not travelled yet.

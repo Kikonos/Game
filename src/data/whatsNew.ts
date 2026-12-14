@@ -30,6 +30,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A crew alarm caused by a course now names the course and says what to do.',
       'Labels no longer run into each other on Crew Control timelines.',
       'Popovers no longer open slightly off the screen.',
+      'Courses start after the current trip. Duty comes first.',
+      'A course over booked leave is offered, and most crew move their leave to take it.',
+      'Cabin crew and pursers are on one flat rate each. Pilots keep their pay scales.',
     ],
     fixes: [
       'Crew limits: a long rest value no longer covers its label.',

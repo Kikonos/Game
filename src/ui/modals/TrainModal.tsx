@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { BAL } from '../../engine/core/balance';
 import { DAY, dayStart, fmtDate } from '../../engine/core/time';
 import type { TrainingKind } from '../../engine/core/types';
-import { classOf, crewName, minHoursFor, passChanceOf, trainCrew, upgradeCheck } from '../../engine/crew';
+import { classOf, courseLeaveLine, courseStartLine, courseWindow, crewName, minHoursFor, passChanceOf, trainCrew, upgradeCheck } from '../../engine/crew';
 import { Modal, Seg } from '../components/ui';
 import { Help } from '../components/Help';
 import { money } from '../format';
@@ -44,6 +44,8 @@ export function TrainModal({ crewId }: { crewId: string }) {
   // Careers round: a command upgrade or purser course goes through the Upgrade dialog (seniority, phases, pass chance).
   const upgrade = () => store.openModal({ kind: 'upgrade', group: kind === 'command' ? 'pilot' : 'cabin', family: c.ratings[0], picks: [c.id] });
   const up = kind === 'command' || kind === 'sccm' ? upgradeCheck(g, c) : null;
+  // Courses round: the dates it will really use (after the current trip, around annual leave).
+  const w = kind === 'command' || kind === 'sccm' || kind === 'airport' ? courseWindow(g, c, kind, q.days) : null;
   const train = () => {
     const res = store.act((gg) => trainCrew(gg, c.id, kind as TrainingKind, c.ratings[0] ?? 'A320', kind === 'airport' ? airport : undefined));
     if (res.ok) store.closeModal();
@@ -85,20 +87,24 @@ export function TrainModal({ crewId }: { crewId: string }) {
               <p>Qualified: {c.airports?.length ? c.airports.map(catCCity).join(', ') : 'none yet'}.</p>
             </Help></div>
             <KV rows={[
-              ['Simulator day', fmtDate(dayStart(g.now) + DAY)],
+              ['Simulator day', fmtDate(w?.start ?? dayStart(g.now) + DAY)],
               ['Cost', money(q.cost)],
             ]} />
+            {w?.after && <div className="small accent">{courseStartLine(g, w)}</div>}
             <div className="small dim">Rostered duties that day are re-crewed automatically.</div>
           </>
         ) : (
           <>
             <KV rows={[
               ['Course', `${q.days} days`],
-              ['Back on the line', fmtDate(dayStart(g.now) + q.days * DAY)],
+              ['Starts', w && w.start > g.now ? fmtDate(w.start) : 'Today'],
+              ['Back on the line', fmtDate(w?.end ?? dayStart(g.now) + q.days * DAY)],
               ['Cost', money(q.cost)],
               ...(kind === 'command' ? [['Pass chance', `${Math.round(passChanceOf(g, c.id) * 100)}%`] as [string, string]] : []),
             ]} />
             {up && !up.ok && <div className="small warn">{up.key === 'hours' ? `Needs ${minHoursFor(c.role).toLocaleString('en-US')} h` : up.why}</div>}
+            {w?.after && <div className="small accent">{courseStartLine(g, w)}</div>}
+            {w?.leave.map((b) => <div key={b.from} className="small warn">{courseLeaveLine(g, b)}</div>)}
             <div className="small dim">Rostered duties in the course window are re-crewed automatically.</div>
           </>
         )}

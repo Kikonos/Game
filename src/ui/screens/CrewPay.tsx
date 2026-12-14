@@ -1,4 +1,5 @@
-// Exits round: Crew › Pay. The pay scales by years served, the union and its talks, and the four ways out compared.
+// Exits round: Crew › Pay. The pay scales (pilots by years served, the cabin on one flat rate each since the courses
+// round), the union and its talks, and the four ways out compared.
 
 import { Banknote, DoorOpen } from 'lucide-react';
 import { BAL } from '../../engine/core/balance';
@@ -21,9 +22,9 @@ export function PayView({ g }: { g: GameState }) {
           <span className="sub small muted">USD a month · payroll {k(unionPayroll(g))}</span>
           <span className="grow" />
           <Help title="Pay scales">
-            <p>Pay rises with years served. Each step starts on the hire date's anniversary and is paid from the next month.</p>
-            <p>New hires start on the first step. Nobody's pay goes down: pay above the scale is kept until the scale passes it.</p>
-            <p>Union deals raise every step.</p>
+            <p>Pilots: pay rises with years served. Each step starts on the hire date's anniversary and is paid from the next month. New hires start on the first step.</p>
+            <p>Cabin crew and pursers: one flat rate each, as at most ACMI airlines. The only cabin pay difference is purser or not.</p>
+            <p>Union deals raise every step and rate. Nobody's pay goes down: pay above the scale is kept until the scale passes it.</p>
             <p>The bar under each step: how many people are on it.</p>
           </Help>
         </div>

@@ -18,8 +18,8 @@ import { dailyPay } from './hr';
 import { makeCrewMember } from './generate';
 import { restoreCcqRatings } from './conversion';
 
-/** Exits round: a new hire's pay, the scale's entry step (crew/payScale.ts). */
-const entry = (role: string, v: number) => Math.round((v * (role === 'CPT' || role === 'FO' ? BAL.payScale.pilot[0] : BAL.payScale.cabin[0])) / 10) * 10;
+/** Exits round: a new hire's pay, the scale's entry step (crew/payScale.ts). Courses round: the cabin's flat rate. */
+const entry = (role: string, v: number) => Math.round((v * (role === 'CPT' || role === 'FO' ? BAL.payScale.pilot[0] : 1)) / 10) * 10;
 
 const rich = (seed = 5): GameState => {
   const g = fixtureGame(seed);

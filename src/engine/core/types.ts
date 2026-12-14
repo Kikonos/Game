@@ -1639,6 +1639,8 @@ export interface TrainingItem {
   airport?: string;
   /** Careers round: a command course with phases and a final check that can be failed (absent on older items: they pass). */
   check?: true;
+  /** Courses round: booked to start after the person's current trip, tour or kept leave (crew/courseStart.ts). */
+  after?: 'trip' | 'tour' | 'leave';
 }
 
 /** v0.6: a conversion class (bulk type rating): up to BAL.conv.classMax crew of one group and course. */
@@ -2120,6 +2122,8 @@ export interface Stats {
   recOnLoad?: boolean;
   /** Exits round: crew moved onto the pay scale's steps once on load (crew/payScale.ts), nobody's pay cut. */
   payScaleOnLoad?: boolean;
+  /** Courses round: cabin crew and pursers moved onto one flat rate each once on load (crew/union.ts), nobody's pay cut. */
+  cabinFlatOnLoad?: boolean;
   /** v0.29.1 the last staff number issued (crew/staffNo.ts): numbers are never reused. */
   staffNo?: number;
   /** Exits round: crew let go by each way out (crew/exits.ts). */

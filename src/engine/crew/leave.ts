@@ -486,6 +486,75 @@ export function setLeavePolicy(g: GameState, p: Partial<LeavePolicy>): ActionRes
   return { ok: true };
 }
 
+// ---------- a course over leave ----------
+
+/**
+ * Courses round (the player: "it should be offered and highly encouraged to take it. That's how it is in real life."):
+ * approved annual leave b moved for a course that ends at `after`. Same days, approved again, from the first base-local
+ * day after the course that keeps the leave rules: no other block then, the year's allowance and what is earned by then
+ * (the old days given back first), no peak month and the share of the rank away. Failing those within 180 days, the
+ * first days that keep the allowance (operations moved it, as the player may approve over the soft rules). The days
+ * off, standby and leave tickets give way as on approval; the caller re-crews any work in the new dates. Returns the
+ * new block, or null (b stays as it is). Deterministic, no RNG.
+ */
+export function moveLeave(g: GameState, c: CrewMember, b: NonNullable<CrewMember['blocks']>[number], after: Minute): { from: Minute; to: Minute } | null {
+  const i = c.blocks?.indexOf(b) ?? -1;
+  if (i < 0 || !b.annual || b.from <= g.now) return null;
+  const k0 = dayIndex(c.base, b.from);
+  const days = Math.max(1, dayIndex(c.base, b.to - 1) - k0 + 1);
+  const yearsOf = (k: number) => [...new Set([yearOf(midnight(c.base, k) + 720), yearOf(midnight(c.base, k + days - 1) + 720)])];
+  const book = (k: number, sign: 1 | -1) => {
+    for (const y of yearsOf(k)) {
+      const r = leaveYearOf(g, c, y, true);
+      r.booked = Math.max(0, r.booked + sign * daysInYear(c, midnight(c.base, k), days, y));
+    }
+  };
+  // The old dates given back while the new ones are looked for.
+  c.blocks!.splice(i, 1);
+  book(k0, -1);
+  const pol = leavePolicy(g);
+  const allowed = (k: number) => {
+    for (let d = k; d < k + days; d++) if (blockedOn(c, d)) return false;
+    for (const y of yearsOf(k)) {
+      const n = daysInYear(c, midnight(c.base, k), days, y);
+      const bal = leaveBalance(g, c, y);
+      if (n > bal.left) return false;
+      if (n > leaveEarned(g, c, y, monthOfDay(Math.max(k, yearStartK(y)))) - bal.booked - bal.pending) return false;
+    }
+    return true;
+  };
+  const first = dayIndex(c.base, after - 1) + 1;
+  const x = groupLoad(g, first, first + 180 + days, c.id);
+  const rules = (k: number) => {
+    for (let d = k; d < k + days; d++) if (pol.blackout.includes(monthOfDay(d) % 12)) return false;
+    for (const key of groupsOf(c)) {
+      const cap = capOf(pol.maxShare, (x.size.get(key) ?? 0) + 1);
+      const arr = x.load.get(key);
+      for (let d = k; d < k + days; d++) if ((arr?.[d - first] ?? 0) + 1 > cap) return false;
+    }
+    return true;
+  };
+  let k = -1;
+  for (let d = first; d < first + 180 && k < 0; d++) if (allowed(d) && rules(d)) k = d;
+  for (let d = first; d < first + 366 && k < 0; d++) if (allowed(d)) k = d;
+  if (k < 0) {
+    c.blocks!.splice(i, 0, b);
+    book(k0, 1);
+    return null;
+  }
+  const from = midnight(c.base, k);
+  const to = midnight(c.base, k + days);
+  c.blocks!.push({ from, to, why: 'leave', annual: true });
+  book(k, 1);
+  removeOff(c, Array.from({ length: days }, (_, j) => k + j));
+  clearDays(g, c, k, k + days);
+  // The request on file shows the new dates.
+  const q = (g.leaveRequests ?? []).find((r) => r.crewId === c.id && r.status === 'approved' && r.from === b.from);
+  if (q) q.from = from;
+  touchCrewState(g);
+  return { from, to };
+}
+
 // ---------- older saves ----------
 
 /**

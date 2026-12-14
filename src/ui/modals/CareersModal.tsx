@@ -5,14 +5,14 @@
 // after, the command course phases and pass chance, the vacancy chain and the cost against hiring from outside.
 
 import '../../styles/acmi/careers.css';
-import { AlertTriangle, ArrowRight, ArrowUp, Check, ChevronsUp, Hourglass, Medal, UserPlus } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ArrowUp, CalendarClock, Check, ChevronsUp, Hourglass, Medal, UserPlus } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { RatingFamily } from '../../data/acmiTypes';
 import { BAL } from '../../engine/core/balance';
 import { DAY, fmtDate } from '../../engine/core/time';
 import type { CrewMember, GameState, Role } from '../../engine/core/types';
 import {
-  bookUpgrades, careerLadder, careerPull, careerWait, groupOf, inUpgradeCourse, seniorityOf, upgradeCheck, defaultUpgrade, familyLabel, minHoursFor, staffingAssign, UP_FROM, UP_TO, UPGRADE_MAX, upgradeFamilies, upgradePhases, upgradeProposal,
+  bookUpgrades, careerLadder, careerPull, careerWait, courseLeaveLine, courseStartLine, groupOf, inUpgradeCourse, seniorityOf, upgradeCheck, defaultUpgrade, familyLabel, minHoursFor, staffingAssign, UP_FROM, UP_TO, UPGRADE_MAX, upgradeFamilies, upgradePhases, upgradeProposal,
   type CareerGroup, type LadderRow, type UpgradeProposal,
 } from '../../engine/crew';
 import { lockOf } from '../../engine/scenario';
@@ -49,6 +49,7 @@ export function HoursBar({ hours, role }: { hours: number; role: Role }) {
 
 /** The person's tag on the ladder. */
 function Tag({ r }: { r: LadderRow }) {
+  if (r.course && r.course.start > store.exact) return <span className="cr-tag info"><CalendarClock /> Booked · {dm(r.course.start)}</span>;
   if (r.course) return <span className="cr-tag info"><ChevronsUp /> {r.course.phase ?? 'Course'} · {fmtDate(r.course.end - 1)}</span>;
   if (r.next) return <span className="cr-tag accent"><ArrowUp /> Next up</span>;
   if (r.wait && r.wait.beyond > 0) return <span className={`cr-tag ${r.wait.outside ? 'bad' : 'warn'}`}><Hourglass /> Waiting {Math.round(r.wait.months)} mo</span>;
@@ -342,7 +343,7 @@ export function UpgradeModal({ group: g0, family: f0, picks: p0 }: { group?: Car
                       <span className="cr-sen num">#{x.sen}</span>
                       <span className="col cv-person-txt">
                         <span className="row gap-4"><b className="ellipsis">{short(c)}</b><GradeMark grade={x.grade} size="tiny" />{sk && <span className="cr-tag warn">Skipped</span>}</span>
-                        <span className="tiny muted ellipsis">{hrs(x.hours)}{x.busy ? ` · ${x.why}` : ''}</span>
+                        <span className="tiny muted ellipsis">{hrs(x.hours)}{x.busy ? ` · ${x.why}` : ''}{on && p.windows[x.id]?.after ? <span className="accent"> · {courseStartLine(g, p.windows[x.id])}</span> : null}</span>
                       </span>
                       {pilot && <span className={`cr-pct num small ${passTone(x.pass)}`} title="Pass chance">{pct(x.pass)}</span>}
                     </button>
@@ -356,6 +357,14 @@ export function UpgradeModal({ group: g0, family: f0, picks: p0 }: { group?: Car
               {pilot ? <Phases p={p} /> : <div className="small muted">Safety, first aid and leading the cabin. Everyone passes.</div>}
               <div className="upper dim">Seat chain</div>
               <Chain p={p} />
+              {chosen.flatMap((id) => (p.windows[id]?.leave ?? []).map((b) => (
+                <div key={`${id}:${b.from}`} className="small row gap-8 cv-warn warn"><CalendarClock className="sc-ico-s" /><span>{short(g.crew[id])} {courseLeaveLine(g, b).replace(/^On/, 'on')}</span></div>
+              )))}
+              {chosen.some((id) => p.windows[id]?.leave.length) && <div className="tiny muted">Most move their leave to right after the course. <Help title="Courses over leave">
+                <p>Someone on approved leave in the course dates is offered the course and encouraged to take it.</p>
+                <p>Most say yes. Their leave moves to right after the course, same days.</p>
+                <p>A few keep their leave. The course then starts after it.</p>
+              </Help></div>}
               {p.skipped.length > 0 && <div className="small row gap-8 cv-warn warn"><AlertTriangle className="sc-ico-s" /><span>{p.skipped.length} more senior skipped. Their morale drops.</span></div>}
               {cash && <div className="small row gap-8 cv-warn bad"><AlertTriangle className="sc-ico-s" /><span>Not enough cash.</span></div>}
             </div>
@@ -380,7 +389,7 @@ export function CareerLine({ g, c }: { g: GameState; c: CrewMember }) {
   const pull = careerPull(g, c);
   const course = inUpgradeCourse(g, c.id);
   const tag = course
-    ? <span className="cr-tag info"><ChevronsUp /> In the course</span>
+    ? course.start > g.now ? <span className="cr-tag info"><CalendarClock /> Course from {dm(course.start)}</span> : <span className="cr-tag info"><ChevronsUp /> In the course</span>
     : !x ? null
     : w && w.beyond > 0 ? <span className={`cr-tag ${w.outside ? 'bad' : 'warn'}`}><Hourglass /> Waiting {Math.round(w.months)} mo</span>
     : x.ok ? <span className="cr-tag good"><Check /> Ready</span>

@@ -9,7 +9,7 @@
 // stream is untouched. The state is g.union (absent on older saves: made on the first day that reads it).
 //
 // API: ensureUnion, unionView, dailyUnion, monthlyUnion, resolveUnion (decision resolver), settleUnion,
-// bumpUnionRisk, payScaleOnLoad, unionPayroll.
+// bumpUnionRisk, payScaleOnLoad, cabinFlatOnLoad, unionPayroll.
 
 import { BAL } from '../core/balance';
 import { pushDecision, pushMessage } from '../core/messages';
@@ -120,7 +120,7 @@ function openTalks(g: GameState): void {
     body: `SPAC and SNPVAC want a new agreement for the next two years. Answer by ${fmtDate(expires)}.`,
     options: opts.map((o) => ({
       id: o.id, label: o.label,
-      desc: o.id === 'rise' ? 'On every pay scale from next month.' : o.id === 'trade' ? 'A smaller rise, more leave from next year.' : 'No deal. The unions may ballot for a strike.',
+      desc: o.id === 'rise' ? 'On every pay scale and cabin rate from next month.' : o.id === 'trade' ? 'A smaller rise, more leave from next year.' : 'No deal. The unions may ballot for a strike.',
       tone: o.id === 'refuse' ? 'bad' : o.id === 'rise' ? 'good' : undefined,
       chips: [o.cost ? `${k(o.cost)} a month` : '$0', `Morale ${sign(o.morale)}`, `Strike risk ${o.risk}%`],
     })),
@@ -156,7 +156,7 @@ export function resolveUnion(g: GameState, d: Decision, opt: string): ActionResu
   if (!o) return { ok: false, error: 'Unknown option' };
   if (o.id !== 'refuse') {
     agree(g, o);
-    pushMessage(g, { tone: 'good', cat: 'crew', title: 'Company agreement signed', body: o.leave ? `${o.pct}% on every pay scale from next month and ${o.leave} more days of leave a year from next year.` : `${o.pct}% on every pay scale from next month. Next talks in two years.` });
+    pushMessage(g, { tone: 'good', cat: 'crew', title: 'Company agreement signed', body: o.leave ? `${o.pct}% on every pay scale and cabin rate from next month and ${o.leave} more days of leave a year from next year.` : `${o.pct}% on every pay scale and cabin rate from next month. Next talks in two years.` });
     return { ok: true, msg: 'Agreement signed' };
   }
   u.risk = o.risk;
@@ -194,7 +194,7 @@ export function settleUnion(g: GameState): ActionResult {
     touchCrew(g);
     autoRosterFill(g, { from: g.now });
   }
-  pushMessage(g, { tone: 'good', cat: 'crew', title: s ? 'Strike called off' : 'Company agreement signed', body: `${v.settle.pct}% on every pay scale from next month.${s ? ' Crew are back on the roster.' : ''}` });
+  pushMessage(g, { tone: 'good', cat: 'crew', title: s ? 'Strike called off' : 'Company agreement signed', body: `${v.settle.pct}% on every pay scale and cabin rate from next month.${s ? ' Crew are back on the roster.' : ''}` });
   return { ok: true, msg: s ? 'Strike called off' : 'Agreement signed' };
 }
 
@@ -252,8 +252,9 @@ function callStrike(g: GameState): void {
 /** Daily: talks open on their date, a ballot is counted, a strike ends. */
 export function dailyUnion(g: GameState): void {
   const u = ensureUnion(g);
-  // A game played on under this build needs no load migration (its crews were paid by the steps).
+  // A game played on under this build needs no load migration (its crews were paid by the steps, the cabin flat).
   g.stats.payScaleOnLoad ??= true;
+  g.stats.cabinFlatOnLoad ??= true;
   if (u.open && !g.decisions.some((d) => d.id === u.open!.decisionId) && g.now > u.open.at) delete u.open;
   if (u.strike && g.now >= u.strike.to) {
     logIt(u, u.strike.from, 'strike');
@@ -294,6 +295,37 @@ export function payScaleOnLoad(g: GameState): number {
       up++;
     }
   }
-  if (up) pushMessage(g, { tone: 'info', cat: 'crew', title: 'Pay scales with steps', body: `Pay now rises with years served. ${up} crew moved up to their step. Nobody's pay went down.` });
+  if (up) pushMessage(g, { tone: 'info', cat: 'crew', title: 'Pay scales with steps', body: `Pilot pay now rises with years served. ${up} crew moved up to their step. Nobody's pay went down.` });
   return up;
+}
+
+/**
+ * Courses round, load once a save: cabin crew and pursers onto one flat rate each (no steps). Pay above the rate is
+ * kept (payKeep, the higher of what they earn and any pay kept before), so nobody's pay is cut; pay below it rises to
+ * the rate now. Returns how many keep pay above it.
+ */
+export function cabinFlatOnLoad(g: GameState): number {
+  if (g.stats.cabinFlatOnLoad) return 0;
+  g.stats.cabinFlatOnLoad = true;
+  let kept = 0;
+  let up = 0;
+  for (const c of Object.values(g.crew)) {
+    if (c.role !== 'CC' && c.role !== 'PUR') continue;
+    const due = crewPay(g, { ...c, payKeep: undefined });
+    const base = scaleBase(g, c);
+    const had = c.payKeep && c.payKeep.role === c.role && c.payKeep.base === base ? c.payKeep.pay : 0;
+    const pay = Math.max(c.salary, had);
+    if (pay > due) {
+      c.payKeep = { pay, role: c.role, base };
+      kept++;
+    } else {
+      delete c.payKeep;
+      if (c.salary < due) {
+        c.salary = due;
+        up++;
+      }
+    }
+  }
+  if (kept || up) pushMessage(g, { tone: 'info', cat: 'crew', title: 'Cabin crew on one flat rate', body: `Cabin crew and pursers now earn one rate each, raised by union deals. Pilots keep their scales. ${kept ? `${kept} keep their higher pay. ` : ''}Nobody's pay went down.` });
+  return kept;
 }

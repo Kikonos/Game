@@ -182,6 +182,7 @@ export function createGame(opts: NewGameOptions): GameState {
   initCore(g);
   // Exits round: crews made on the pay scale's steps need no load migration.
   g.stats.payScaleOnLoad = true;
+  g.stats.cabinFlatOnLoad = true;
   pushMessage(g, {
     tone: 'info',
     cat: 'company',
@@ -284,6 +285,7 @@ function createSetupGame(o: NewGameOptions, s: Pick<StartSetup, 'fleet' | 'sets'
   initCore(g);
   // Exits round: crews made on the pay scale's steps need no load migration.
   g.stats.payScaleOnLoad = true;
+  g.stats.cabinFlatOnLoad = true;
   if (o.quiet) return g;
   pushMessage(g, {
     tone: 'info',

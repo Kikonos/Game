@@ -21,7 +21,9 @@ import { farBase, patternSets, reserveCarrier, reserveRoles, setsStaying } from 
 import { crewSupply, familyNeeds } from './sets';
 import { sickMult } from './morale';
 import { crewName, crewPay, makeCrewMember, payFor, scaleBase, wideOfFamilyInFleet } from './generate';
-import { removeCrew, rosterOf, setReserveOkHook } from './roster';
+import { leaveTrips, removeCrew, rosterOf, setReserveOkHook } from './roster';
+import { ceilDay, courseStartLine, courseWindow, dayMonth, leaveIn, tripEnd } from './courseStart';
+import { moveLeave } from './leave';
 import { isOff } from './dayPlan';
 import { dropStandby } from './standby';
 import { block28, crewIx, crewRev, segsOf, touchCrew } from './timeline';
@@ -32,6 +34,8 @@ import { crewTypeBlock } from '../leasing/aoc';
 import { noteSick } from './record';
 import { issueStaffNo } from './staffNo';
 import { minHoursFor, onUpgradeCheck, upgradeCheck } from './career';
+
+type Block = NonNullable<CrewMember['blocks']>[number];
 
 export interface HireRequest {
   role: Role;
@@ -210,21 +214,103 @@ export function trainCrew(g: GameState, crewId: string, kind: TrainingKind, fami
   }
   const { days, cost } = kind === 'airport' ? CAT_C_QUAL : TRAINING[kind]();
   if (g.company.cash < cost) return { ok: false, error: 'Not enough cash' };
-  // (An airport qualification: the simulator day tomorrow, or the day the training department picked: v0.26 review.)
-  const start = kind === 'airport' ? Math.max(dayStart(g.now) + DAY, day !== undefined ? dayStart(day) : 0) : g.now;
-  const end = kind === 'airport' ? start + days * DAY : dayStart(g.now) + days * DAY;
+  // Courses round ("duty comes first, always"): after the current trip or tour, once home and rested (an airport day:
+  // tomorrow or the day the training department picked, v0.26 review, and never on annual leave).
+  const w = courseWindow(g, c, kind, days, day);
+  let { start, end } = w;
+  let after = w.after;
+  // Annual leave in the dates: offered the course, most move their leave (game RNG), a few keep it and the course
+  // waits for them. Leave already begun is kept.
+  const asked = new Map<Block, boolean>();
+  const kept: Block[] = [];
+  for (let i = 0; i < 8 && kind !== 'airport'; i++) {
+    const b = leaveIn(c, start, end).find((x) => asked.get(x) !== true);
+    if (!b) break;
+    const yes = b.from > g.now && (asked.get(b) ?? chance(g, BAL.career.leaveAccept));
+    asked.set(b, yes);
+    if (yes) continue;
+    kept.push(b);
+    start = ceilDay(Math.max(b.to, start));
+    end = start + days * DAY;
+    after = 'leave';
+  }
+  const moving = [...asked].filter(([b, yes]) => yes && b.to > start && b.from < end).map(([b]) => b);
   c.blocks = [...(c.blocks ?? []), { from: start, to: end, why: 'training' }];
   dropStandby(g, c, start, end);
-  if (c.status !== 'onDuty' && kind !== 'airport') c.status = 'training';
-  const item = { id: nextId(g, 't'), crewId, kind, family, start, end, cost, ...(kind === 'airport' ? { airport } : {}), ...(kind === 'command' ? { check: true as const } : {}) };
+  if (c.status !== 'onDuty' && kind !== 'airport' && start <= g.now) c.status = 'training';
+  const item = {
+    id: nextId(g, 't'), crewId, kind, family, start, end, cost, ...(kind === 'airport' ? { airport } : {}), ...(kind === 'command' ? { check: true as const } : {}),
+    ...(after ? { after } : {}),
+  };
   g.training.push(item);
   post(g, 'training', -cost);
   schedule(g, end, 'training.done', item.id);
   // v0.29.1 (player's KQ2000, Nairobi: a first officer sent on the command course in the middle of his tour, the trip
-  // 28 h later short) a trip left short by the course says so on its alarm, as a sick call or a check does.
+  // 28 h later short) a trip left short by the course says so on its alarm, as a sick call or a check does. Since the
+  // courses round a course waits for the trip under way, so only later trips are re-crewed.
   const res = removeCrew(g, crewId, start, end);
   for (const id of res.uncovered) if (g.flights[id]) g.flights[id].crewLost = { crewId, why: 'course', t: g.now };
-  return { ok: true, msg: kind === 'airport' ? `${crewName(c)}: ${catCCity(airport!)} qualification on ${fmtDate(start)} (${usd(cost)})` : `${crewName(c)} in training until ${fmtDate(end)}` };
+  const what = kind === 'command' ? 'command course' : kind === 'sccm' ? 'purser course' : 'course';
+  let last = end;
+  for (const b of moving) {
+    const to = moveLeave(g, c, b, last);
+    if (!to) continue;
+    last = Math.max(last, to.to);
+    removeCrew(g, crewId, to.from, to.to);
+    leaveTrips(g, [crewId]);
+    pushMessage(g, {
+      tone: 'good', cat: 'crew', title: `${crewName(c)} moves leave for the ${what}`,
+      body: `Leave now ${dayMonth(to.from + 720)} to ${dayMonth(to.to - 720)}, right after the course. Same days.`, ref: { kind: 'crew', id: c.id },
+    });
+  }
+  if (kept.length) {
+    pushMessage(g, {
+      tone: 'info', cat: 'crew', title: `${crewName(c)} keeps their leave`,
+      body: `The ${what} starts ${dayMonth(start)}, after it.`, ref: { kind: 'crew', id: c.id },
+    });
+  }
+  const line = courseStartLine(g, { start, after });
+  const when = start > g.now ? `, ${line.charAt(0).toLowerCase()}${line.slice(1)}` : '';
+  return { ok: true, msg: kind === 'airport' ? `${crewName(c)}: ${catCCity(airport!)} qualification on ${fmtDate(start)} (${usd(cost)})` : `${crewName(c)} in training until ${fmtDate(end)}${when}` };
+}
+
+/**
+ * Courses round: a course booked to start after a trip whose work now runs past its start (a delay, a tour that grew)
+ * moves to the midnight after that trip, once home and rested (and past annual leave then): its block, its dates and its
+ * end event. Hourly. Returns how many moved.
+ */
+export function slideCourses(g: GameState): number {
+  let n = 0;
+  for (const t of g.training) {
+    if (t.classId || t.start <= g.now || (t.kind !== 'command' && t.kind !== 'sccm' && t.kind !== 'airport')) continue;
+    const c = g.crew[t.crewId];
+    if (!c) continue;
+    const work = tripEnd(g, c, false);
+    if (!work || work.end <= t.start) continue;
+    const len = t.end - t.start;
+    let start = ceilDay(tripEnd(g, c)?.end ?? work.end);
+    for (let i = 0; i < 8; i++) {
+      const b = leaveIn(c, start, start + len)[0];
+      if (!b) break;
+      start = ceilDay(b.to);
+    }
+    const blk = c.blocks?.find((b) => b.why === 'training' && !b.rc && b.from === t.start && b.to === t.end);
+    if (blk) {
+      blk.from = start;
+      blk.to = start + len;
+    } else (c.blocks ??= []).push({ from: start, to: start + len, why: 'training' });
+    t.start = start;
+    t.end = start + len;
+    t.after ??= work.tour ? 'tour' : 'trip';
+    schedule(g, t.end, 'training.done', t.id);
+    dropStandby(g, c, t.start, t.end);
+    removeCrew(g, c.id, t.start, t.end);
+    n++;
+    const what = t.kind === 'command' ? 'command course' : t.kind === 'sccm' ? 'purser course' : `${catCCity(t.airport ?? '')} airport day`;
+    pushMessage(g, { cue: null, tone: 'info', cat: 'crew', title: `${crewName(c)}: ${what} moved to ${dayMonth(start)}`, body: 'Their trip runs later. The course waits for them.', ref: { kind: 'crew', id: c.id } });
+  }
+  if (n) touchCrew(g);
+  return n;
 }
 
 /**
@@ -682,7 +768,8 @@ export function onCrewJoin(g: GameState, ev: SimEvent): void {
 /** 'training.done': add the rating / role, status → available. */
 export function onTrainingDone(g: GameState, ev: SimEvent): void {
   const item = g.training.find((x) => x.id === ev.id);
-  if (!item) return;
+  // (Courses round: a course moved later by slideCourses waits for its new end event.)
+  if (!item || (!item.classId && item.end > g.now)) return;
   g.training = g.training.filter((x) => x.id !== ev.id);
   if (onClassItemDone(g, item)) return;
   const c = g.crew[item.crewId];

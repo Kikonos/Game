@@ -24,6 +24,7 @@ import { DAY, dayStart, fmtDate } from '../core/time';
 import type { ActionResult, CrewMember, GameState, Minute, Role, TrainingItem } from '../core/types';
 import { clamp } from '../core/util';
 import { classOf, familyLabel } from './conversion';
+import { courseWindow, type CourseWindow } from './courseStart';
 import { crewName, payFor } from './generate';
 import { hireQuote, staffingAssign, trainCrew, type StaffingLine } from './hr';
 import { moraleShock } from './morale';
@@ -219,6 +220,8 @@ export interface UpgradeProposal {
   outside: { n: number; cost: number; ready: Minute | null };
   /** Monthly pay rise per person moving up. */
   payRise: number;
+  /** Courses round: each chosen person's course dates (after their trip or tour; leave they would be asked to move). */
+  windows: Record<string, CourseWindow>;
 }
 
 /** Families with crew of the lower rank in the group, most crew first. Pure. */
@@ -279,9 +282,11 @@ export function upgradeProposal(g: GameState, req: UpgradeRequest): UpgradePropo
   const rq = refillN ? hireQuote(g, { role: from, family: req.family, base, count: refillN }) : null;
   const oq = k ? hireQuote(g, { role: to, family: req.family, base, count: k }) : null;
   const pass = k ? chosen.reduce((s, id) => s + (pilot ? passChanceOf(g, id) : 1), 0) / k : 0;
+  const windows: Record<string, CourseWindow> = {};
+  for (const id of chosen) windows[id] = courseWindow(g, g.crew[id], pilot ? 'command' : 'sccm', days);
   return {
     req: { ...req, n }, from, to, candidates, chosen, skipped, upper, lower,
-    days, costEach, cost: costEach * k, ready: dayStart(g.now) + days * DAY, pass,
+    days, costEach, cost: costEach * k, ready: Math.max(dayStart(g.now) + days * DAY, ...Object.values(windows).map((w) => w.end)), pass, windows,
     refill: { n: refillN, cost: rq?.cost ?? 0, ready: rq?.readyAt ?? null },
     outside: { n: k, cost: oq?.cost ?? 0, ready: oq?.readyAt ?? null },
     payRise: payFor(g, to, req.family) - payFor(g, from, req.family),
@@ -330,7 +335,9 @@ export function bookUpgrades(g: GameState, req: UpgradeRequest): ActionResult<{ 
     });
   }
   const what = req.group === 'pilot' ? 'command course' : 'purser course';
-  return { ok: true, msg: `${booked} on the ${what} · back ${fmtDate(p.ready)}`, data: { booked, skipped: p.skipped.length } };
+  const ends = p.chosen.map((id) => inUpgradeCourse(g, id)?.end ?? 0);
+  const later = p.chosen.filter((id) => (inUpgradeCourse(g, id)?.start ?? 0) > g.now).length;
+  return { ok: true, msg: `${booked} on the ${what}${later ? ` · ${later} start later` : ''} · back ${fmtDate(Math.max(p.ready, ...ends))}`, data: { booked, skipped: p.skipped.length } };
 }
 
 // ---------- career pressure ----------
@@ -386,8 +393,8 @@ export interface LadderRow {
   /** Next in line to move up (the most senior free and eligible, as many as the rank above lacks, at least one). */
   next: boolean;
   wait: CareerWait | null;
-  /** In a command or purser course now: its phase (command) and its end. */
-  course: { phase: string | null; end: Minute } | null;
+  /** In a command or purser course now (or booked): its phase (command), its start and its end. */
+  course: { phase: string | null; start: Minute; end: Minute } | null;
 }
 
 /** A family's ladder in a group: everyone of the rank shown, by seniority, with the facts the list shows. Pure. */
@@ -407,7 +414,7 @@ export function careerLadder(g: GameState, group: CareerGroup, family: RatingFam
       if (next) left--;
       return {
         id: c.id, sen: sen.get(c.id) ?? 0, role: c.role, hours: c.totalHours, grade: check.grade ?? gradeOf(check.score), check, next,
-        wait: careerWait(g, c), course: t ? { phase: phaseNow(g, t)?.label ?? null, end: t.end } : null,
+        wait: careerWait(g, c), course: t ? { phase: phaseNow(g, t)?.label ?? null, start: t.start, end: t.end } : null,
       };
     });
 }

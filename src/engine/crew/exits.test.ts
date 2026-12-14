@@ -143,21 +143,23 @@ describe('voluntary package', () => {
 });
 
 describe('pay scale steps', () => {
-  it('steps rise with years served; a new hire starts on the entry step', () => {
+  it('pilot steps rise with years served; a new hire starts on the entry step; cabin crew on one flat rate', () => {
     expect(stepIndex(0.5)).toBe(0);
     expect(stepIndex(1)).toBe(1);
     expect(stepIndex(4)).toBe(3);
     expect(stepIndex(30)).toBe(BAL.payScale.years.length - 1);
-    for (const r of ['CPT', 'CC'] as const) for (let y = 1; y < 15; y++) expect(stepFactor(r, y)).toBeGreaterThanOrEqual(stepFactor(r, y - 1));
+    for (let y = 1; y < 15; y++) expect(stepFactor('CPT', y)).toBeGreaterThanOrEqual(stepFactor('CPT', y - 1));
+    // Courses round: cabin crew and pursers have no steps.
+    for (let y = 0; y < 15; y++) for (const r of ['CC', 'PUR'] as const) expect(stepFactor(r, y)).toBe(1);
     const g = fixtureGame(2);
     const [cc] = addCrew(g, { CC: 1 });
-    expect(g.crew[cc].salary).toBe(Math.round((BAL.salary.CC[0] * BAL.payScale.cabin[0]) / 10) * 10);
+    expect(g.crew[cc].salary).toBe(BAL.salary.CC[0]);
   });
 
-  it('roughly cost-neutral for a crew spread over its first three years', () => {
+  it('roughly cost-neutral for a pilot crew spread over its first three years', () => {
     let s = 0;
     const n = 300;
-    for (let i = 0; i < n; i++) s += stepFactor('CC', (i / n) * 3.2 + 0.15);
+    for (let i = 0; i < n; i++) s += stepFactor('FO', (i / n) * 3.2 + 0.15);
     expect(Math.abs(s / n - 1)).toBeLessThan(0.02);
   });
 
@@ -191,7 +193,8 @@ describe('pay scale steps', () => {
     dailyPay(g);
     for (const id of ids) expect(g.crew[id].salary).toBeGreaterThanOrEqual(before[id]);
     // Someone in their second year passes two years: up a step at the next month start.
-    const c = Object.values(g.crew).find((x) => stepIndex(yearsServed(g.now, x.hired)) === 1 && !x.payKeep && x.status !== 'joining')!;
+    // (A pilot: cabin crew have one flat rate since the courses round.)
+    const c = Object.values(g.crew).find((x) => (x.role === 'CPT' || x.role === 'FO') && stepIndex(yearsServed(g.now, x.hired)) === 1 && !x.payKeep && x.status !== 'joining')!;
     const pay = c.salary;
     c.hired = g.now - 2 * YEAR - DAY;
     g.now = monthStart(k + 2) + 60;

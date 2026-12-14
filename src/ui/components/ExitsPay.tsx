@@ -1,5 +1,6 @@
 // Exits round UI pieces: the 5-square meter, a person's pay step chart, the four ways out compared (person card and
-// Crew › Pay), the pay scale table and the union card. Short labels; the why behind a '?'.
+// Crew › Pay), the pay scale table and the union card. Short labels; the why behind a '?'. Courses round: cabin crew
+// and pursers show one flat rate each (the two rates side by side), not a step chart.
 
 import '../../styles/acmi/exits.css';
 import { DoorOpen, Gavel, HandCoins, Handshake, Megaphone, Scissors } from 'lucide-react';
@@ -8,7 +9,7 @@ import { BAL } from '../../engine/core/balance';
 import { DAY, fmtDate, fmtDay } from '../../engine/core/time';
 import type { CrewMember, ExitKind, GameState, Role } from '../../engine/core/types';
 import {
-  costMeter, crewRev, crewUtilisation, EXIT_LABEL, EXIT_ORDER, exitOptions, letGo, noticeMeter, payScaleTable, scaleBase, scaleSteps, settleUnion, stepIndex, teamMeter, unionMeter, unionPayroll, unionView, yearsServed, type ExitOption, type UnionOption,
+  costMeter, crewRev, crewUtilisation, EXIT_LABEL, EXIT_ORDER, exitOptions, flatPay, letGo, noticeMeter, payScaleTable, scaleBase, scaleSteps, settleUnion, stepIndex, teamMeter, unionMeter, unionPayroll, unionView, yearsServed, type ExitOption, type UnionOption,
 } from '../../engine/crew';
 import { Help } from './Help';
 import { RankMark } from './RankMark';
@@ -34,8 +35,34 @@ const levelTone = (n: number): 'good' | 'warn' | 'bad' => (n <= 1 ? 'good' : n <
 
 const YEARS_WORD = (y: number) => (y === 0 ? 'Start' : `${y} yr`);
 
-/** A person's pay scale as small bars, their step lit; the next step's date. */
+/** The cabin's two flat rates as bars, the person's own lit (and pay they kept above it). */
+function FlatRateChart({ g, c }: { g: GameState; c: CrewMember }) {
+  const rate = (r: Role) => scaleSteps(g, r, scaleBase(g, { role: r, ratings: c.ratings }))[0].pay;
+  const rows = (['CC', 'PUR'] as Role[]).map((r) => ({ r, pay: rate(r) }));
+  const max = Math.max(c.salary, ...rows.map((x) => x.pay));
+  return (
+    <div className="xp-steps">
+      <div className="row between small">
+        <span className="muted">Pay</span>
+        <span className="num"><b>{usd(c.salary)}</b><span className="dim"> a month · flat rate</span></span>
+      </div>
+      <div className="xp-flat" role="img" aria-label={`Flat rate: cabin crew ${usd(rows[0].pay)}, purser ${usd(rows[1].pay)}`}>
+        {rows.map((x) => (
+          <span key={x.r} className={`xp-flat-row ${x.r === c.role ? 'on' : ''}`}>
+            <em>{x.r === 'CC' ? 'Cabin crew' : 'Purser'}</em>
+            <span className="xp-flat-track"><span style={{ width: `${(x.pay / max) * 100}%` }} /></span>
+            <b className="num">{usd(x.pay)}</b>
+          </span>
+        ))}
+      </div>
+      <div className="tiny muted">{c.payKeep ? `Kept above the rate: ${usd(c.salary)}. ` : ''}Same for everyone in the rank. Union deals raise it.</div>
+    </div>
+  );
+}
+
+/** A person's pay scale as small bars, their step lit; the next step's date (cabin crew: the flat rate). */
 export function PayStepChart({ g, c }: { g: GameState; c: CrewMember }) {
+  if (flatPay(c.role)) return <FlatRateChart g={g} c={c} />;
   const base = scaleBase(g, c);
   const steps = scaleSteps(g, c.role, base);
   const yrs = yearsServed(g.now, c.hired);
@@ -159,6 +186,16 @@ export function PayScaleTable({ g }: { g: GameState }) {
       </div>
       {rows.map((r) => {
         const most = Math.max(1, ...r.onStep);
+        // Courses round: one flat rate, the same from the first day.
+        if (r.flat) return (
+          <div key={`${r.role}:${r.base}`} className="xp-sc-row small" role="row">
+            <span className="xp-sc-who"><RankMark role={r.role} /><span className="xp-ex-name"><span className="ellipsis">{ROLE_WORD[r.role]}</span><span className="tiny dim">Flat rate</span></span></span>
+            <span className="xp-sc-flat" title={`${r.people} people`}>
+              <span className="xp-sc-band" />
+              <b className="num">{(r.steps[0].pay / 1000).toFixed(2)}K</b>
+            </span>
+          </div>
+        );
         return (
           <div key={`${r.role}:${r.base}`} className="xp-sc-row small" role="row">
             <span className="xp-sc-who"><RankMark role={r.role} /><span className="xp-ex-name"><span className="ellipsis">{ROLE_WORD[r.role]}</span>{r.label !== 'All types' && <span className="tiny dim">{r.label === 'Widebody' ? 'Widebody' : 'Narrowbody'}</span>}</span></span>
@@ -192,6 +229,9 @@ export function UnionMeters({ o, payroll }: { o: UnionOption; payroll: number })
   );
 }
 
+/** The cabin's flat rate for a rank now (agreements included). */
+const cabinRate = (g: GameState, r: Role) => scaleSteps(g, r, scaleBase(g, { role: r, ratings: ['A320'] }))[0].pay;
+
 const PHASE: Record<string, string> = { calm: 'Agreement in force', talks: 'Talks open', ballot: 'Strike ballot', strikeCalled: 'Strike called', strike: 'On strike' };
 
 /** The union card: the agreement, the next talks, the risk, settle when it is open. */
@@ -210,6 +250,7 @@ export function UnionCard({ g }: { g: GameState }) {
         <span className="grow" />
         <Help title="Union talks">
           <p>Pilots (SPAC) and cabin crew (SNPVAC) agree pay with the company every two years.</p>
+          <p>A deal raises the pilot scales and the cabin's two flat rates.</p>
           <p>A refusal can lead to a strike ballot. A strike is announced two weeks ahead and lasts a day. Half the cabin crew at base stay home.</p>
           <p>Redundancies and dismissals raise the risk. It eases each month.</p>
           <p>You can settle any time before a strike ends.</p>
@@ -219,6 +260,10 @@ export function UnionCard({ g }: { g: GameState }) {
         <div className="xp-u-tile"><span className="tiny upper dim">Strike risk</span><RiskSquares risk={u.risk} /><b className="num">{u.risk}%</b></div>
         <div className="xp-u-tile"><span className="tiny upper dim">Agreed so far</span><b className="num">{v.risePct ? `+${v.risePct}%` : 'None'}</b><span className="tiny muted">{u.leaveDays ? `+${u.leaveDays} leave days` : `${u.round} deal${u.round === 1 ? '' : 's'}`}</span></div>
         <div className="xp-u-tile"><span className="tiny upper dim">Next</span><b>{when}</b></div>
+      </div>
+      <div className="xp-u-rates tiny muted" aria-label="Cabin flat rates">
+        <span>Cabin flat rates</span>
+        {(['CC', 'PUR'] as Role[]).map((r) => <span key={r} className="xp-u-rate"><RankMark role={r} /><b className="num">{usd(cabinRate(g, r))}</b></span>)}
       </div>
       {talks && <button className="btn btn-primary" onClick={() => store.openModal({ kind: 'decision', decisionId: talks.id })}>Open the talks</button>}
       {v.settle && v.phase !== 'talks' && (

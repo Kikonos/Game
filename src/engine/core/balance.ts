@@ -1019,6 +1019,8 @@ export const BAL = {
     phases: [['ground', 'Ground school', 8], ['sim', 'Simulator', 12], ['line', 'Line training', 18], ['check', 'Final check', 4]] as [string, string, number][],
     pass: { atC: 0.7, atA: 0.95, min: 0.55, max: 0.97 },
     retryMonths: 6, failMorale: -4, skipShock: -3, purserMinHours: 1_500,
+    /** Courses round: a course over approved annual leave is offered; this share move their leave to take it (game RNG). */
+    leaveAccept: 0.9,
     wait: { graceMonths: 12, hoursPerYear: 800, base: -0.03, perMonth: -0.01, max: -0.1, outsideX: 1.5, outsideMonths: 12, resignPerMonth: 0.04, resignMax: 0.5 },
   },
   /**
@@ -1046,16 +1048,15 @@ export const BAL = {
     },
   },
   /**
-   * Pay scales (crew/payScale.ts): steps by years served for every rank, as Portuguese collective agreements set them
-   * (an "Acordo de Empresa" pays by "escalões" of years). BAL.salary is the scale at step 2 (1 to 2 years served), so a
-   * rank's range (narrowbody and widebody pilots) keeps its place; each step is a factor on it. Cabin crew and pursers
-   * gain more by years (their scale is flat in the market and seniority is most of their raise), pilots less (their
-   * range already rewards type and command). Cost-neutral for a crew spread over its first three years: the entry step
-   * is about 5 % under the scale and the third year about 3 % over. Rounded to $10.
+   * Pay scales (crew/payScale.ts): pilots by steps of years served, as Portuguese collective agreements set them (an
+   * "Acordo de Empresa" pays by "escalões" of years). BAL.salary is the scale at step 2 (1 to 2 years served), so a
+   * rank's range (narrowbody and widebody pilots) keeps its place; each step is a factor on it. Cost-neutral for a crew
+   * spread over its first three years. Rounded to $10.
+   * Courses round (the player: "In most airlines, it's fixed, especially ACMI. The only pay difference is between CC and
+   * purser."): cabin crew and pursers are on one flat rate each, BAL.salary's, with no steps. Union deals raise it.
    */
   payScale: {
     years: [0, 1, 2, 3, 5, 8, 12] as number[],
-    cabin: [0.95, 1, 1.03, 1.06, 1.1, 1.15, 1.2] as number[],
     pilot: [0.96, 1, 1.02, 1.04, 1.07, 1.1, 1.13] as number[],
     round: 10,
   },

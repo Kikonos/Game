@@ -18,14 +18,18 @@ import { touchCrew } from './timeline';
 
 const H = 60;
 
-/** A DUS–FNC trip a day out, crewed by the roster; every other pilot on leave (`other`: one of those first officers). */
-function trip(): { g: GameState; flightId: string; fo: string; other: string } {
+/**
+ * A DUS–FNC trip `out` days out, crewed by the roster; every other pilot on leave (`other`: one of those first
+ * officers). Courses round: a course now waits for a trip under way or reporting within a day, so the course here is
+ * booked before a trip two days out (the rare path that still re-crews a trip).
+ */
+function trip(out = 2): { g: GameState; flightId: string; fo: string; other: string } {
   const g = everyTypeOnAoc(fixtureGame(5));
   const ac = Object.values(g.fleet)[0];
   ac.at = 'DUS';
-  const std = Math.floor(g.now / DAY) * DAY + DAY + 17 * H;
+  const std = Math.floor(g.now / DAY) * DAY + out * DAY + 17 * H;
   const b = blockMinutes(ac.typeId, 'DUS', 'FNC');
-  const k = fixtureContract(g, { pattern: { kind: 'legs', legs: [] }, aircraftIds: [ac.id], start: std - DAY, end: std + 2 * DAY, product: { kind: 'charter', price: 120_000, depositPct: 0.3, balanceDaysBefore: 7, fuelEscalation: false }, penalties: { cancelScale: [], perDelay: 2_500, perCancelledLeg: 15_000 } });
+  const k = fixtureContract(g, { pattern: { kind: 'legs', legs: [] }, aircraftIds: [ac.id], start: std - out * DAY, end: std + 2 * DAY, product: { kind: 'charter', price: 120_000, depositPct: 0.3, balanceDaysBefore: 7, fuelEscalation: false }, penalties: { cancelScale: [], perDelay: 2_500, perCancelledLeg: 15_000 } });
   const f = addFlight(g, { no: 'AW816', aircraftId: ac.id, contractId: k.id, kind: 'revenue', from: 'DUS', to: 'FNC', std, sta: std + b, pax: 170 });
   addFlight(g, { no: 'AW817', aircraftId: ac.id, contractId: k.id, kind: 'revenue', from: 'FNC', to: 'DUS', std: std + b + 50, sta: std + 2 * b + 50, pax: 160 });
   buildDuties(g, ac.id, g.now, g.now + 8 * DAY);
