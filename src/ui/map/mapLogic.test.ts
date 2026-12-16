@@ -367,6 +367,8 @@ describe('v0.7 deliveries on the map', () => {
     expect(mapAirports(g).map((a) => a.code)).toContain('SCL');
 
     const first = g.flights[dl.ferryIds[0]];
+    // A delay (airport congestion) is drawn at departure: wait it out once it is known.
+    run(g, first.std + 30);
     run(g, first.std + first.delay + 30);
     expect(ac.flightId).toBe(first.id);
     expect(deliveryTag(ac)).toBe(true);

@@ -1012,8 +1012,11 @@ function ticketsFor(g: GameState, d: Duty, crewId: string, deps: unknown[]): { o
     const on = aboard(f, crewId);
     deps.push(f.status, on, f.sta, f.std);
     if (f.status === 'cancelled' || !on) continue;
-    if (f.sta <= d.report) out = f;
-    else if (f.std >= d.release) home = f;
+    // The latest ticket out and the earliest home: a duty can still list an older ticket already flown (MLA bot, Nov
+    // 2027: a done positioning listed after the tour-out ticket hid it, and a home standby was planned over it).
+    if (f.sta <= d.report) {
+      if (!out || f.sta > out.sta) out = f;
+    } else if (f.std >= d.release && (!home || f.std < home.std)) home = f;
   }
   return { out, home };
 }
