@@ -81,14 +81,14 @@ export function seriesRotations(g: GameState, route: Route, s: RouteSeries): Rot
   return out;
 }
 
-/** The planned times of a rotation's sectors (its flights' when they exist, else from the series). */
-export function rotationSchedule(g: GameState, route: Route, rot: Rotation): { std: Minute; sta: Minute }[] {
+/** The planned times of a rotation's sectors (its flights' when they exist, else from the series; `ours`: a sub-charter's at our own times). */
+export function rotationSchedule(g: GameState, route: Route, rot: Rotation, ours = false): { std: Minute; sta: Minute }[] {
   const m = marketOfRoute(route);
   const s = route.series.find((x) => x.id === rot.seriesId) ?? route.series[0];
   const base = m && s ? rotationTimes(m, s, rot.dep) : [];
   return rot.sectors.map((sec, i) => {
     const f = sec.flightId ? g.flights[sec.flightId] : undefined;
-    if (f && f.status !== 'cancelled') return { std: f.std, sta: f.sta };
+    if (f && f.status !== 'cancelled' && !(ours && f.operatedBy)) return { std: f.std, sta: f.sta };
     return base[i] ? { std: base[i].std, sta: base[i].sta } : { std: rot.dep, sta: rot.dep };
   });
 }
@@ -192,7 +192,9 @@ export const POSITION_MIN = 6 * 60;
  */
 export function windowOn(g: GameState, route: Route, rot: Rotation, aircraftId?: string): { a: Minute; b: Minute } {
   const s = route.series.find((x) => x.id === rot.seriesId) ?? route.series[0];
-  const times = rotationSchedule(g, route, rot);
+  // v0.30.1 (seed 2 MLA routes, 9H-IHN) at our own times, as flyRotation plans them: a sub-charter's rival flies its
+  // own slot (BM351 a day and a half later), and read so, Malta–Benghazi was taken back onto Ryanair's Dublin legs.
+  const times = rotationSchedule(g, route, rot, true);
   const turn = typeOf(s?.typeId ?? '')?.turnMin ?? 60;
   const std = times[0].std;
   const b = times[times.length - 1].sta + turn;

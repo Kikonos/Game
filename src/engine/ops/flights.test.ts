@@ -14,7 +14,7 @@ import { serialize } from '../save';
 import { advanceTo } from '../sim';
 import { aogChance, delayFlight, resolveDecision } from '.';
 import { cancelContract, cancelCost } from '../contracts';
-import { cancelLegs, delayChain, legCostEstimate, pickRival, planHold, pruneFlights, settleOverlaps, subcharterCost, subcharterLegs, unitOf } from './flights';
+import { cancelLegs, delayChain, holdFlight, legCostEstimate, pickRival, planHold, pruneFlights, settleOverlaps, subcharterCost, subcharterLegs, unitOf } from './flights';
 import { breathe } from '../../test/breathe';
 import { slowTimeout } from '../../test/perf';
 import { takeCues } from '../core/cues';
@@ -233,6 +233,33 @@ describe('v0.12.1 settleOverlaps by place (A5)', () => {
     const std0 = move.std;
     settleOverlaps(g, ac);
     expect(move.std).toBe(std0);
+  });
+});
+
+describe('v0.30.1 a hold at the gate pushes the legs it now overlaps (seed 2 CS-TIH, seed 3 CS-TBL)', () => {
+  it('the empty leg home after a sub-chartered return moves behind the held inbound; the held leg keeps its schedule', () => {
+    calm();
+    const g = newGame(3);
+    const ac = owned(g);
+    ac.at = 'BCN';
+    const t0 = Math.floor(g.now / DAY) * DAY + 2 * DAY;
+    const b = (x: string, y: string) => blockMinutes(ac.typeId, x, y);
+    const turn = typeOf(ac.typeId).turnMin;
+    const out = addFlight(g, { no: 'VY1120', aircraftId: ac.id, contractId: null, kind: 'revenue', from: 'BCN', to: 'FNC', std: t0 + 5 * 60, sta: t0 + 5 * 60 + b('BCN', 'FNC'), pax: 150 });
+    const home = addFlight(g, { no: 'AWL221', aircraftId: ac.id, contractId: null, kind: 'positioning', from: 'FNC', to: 'BCN', std: out.sta + turn, sta: out.sta + turn + b('FNC', 'BCN') });
+    const next = addFlight(g, { no: 'VY1002', aircraftId: ac.id, contractId: null, kind: 'revenue', from: 'BCN', to: 'DJE', std: home.sta + 3 * 60, sta: home.sta + 3 * 60 + b('BCN', 'DJE'), pax: 150 });
+    const nextStd = next.std;
+    g.now = out.std;
+    // Held for crew 30 min at a time: the hold stays a hold (std, sta kept), the empty leg follows its new arrival.
+    holdFlight(g, out, 30);
+    expect(out.std).toBe(t0 + 5 * 60);
+    expect(out.delay).toBe(30);
+    expect(home.std).toBe(out.sta + out.delay + turn);
+    holdFlight(g, out, 30);
+    expect(out.delay).toBe(60);
+    expect(home.std).toBe(out.sta + out.delay + turn);
+    // The leg after it still had room: untouched.
+    expect(next.std).toBe(nextStd);
   });
 });
 

@@ -513,11 +513,14 @@ export function createChecker(opts: CheckerOpts = {}) {
       for (const p of badNumbers(g)) err('nan', g.now, `non-finite ${p}`);
       // v0.12.1 round D: planned legs of one aircraft should not overlap either (the Schedule drew BLU1565 over an FNC
       // leg): a warning (a schedule recovery can leave one for a while; the gate sorts it out).
-      const live = new Map<string, { id: string; no: string; kind: string; from: string; to: string; s: Minute; e: Minute }[]>();
+      const live = new Map<string, { id: string; no: string; kind: string; from: string; to: string; s: Minute; e: Minute; div: boolean }[]>();
       for (const f of Object.values(g.flights)) {
         if (!f.aircraftId || f.operatedBy || (f.status !== 'scheduled' && f.status !== 'enroute')) continue;
         const s = f.status === 'enroute' ? f.atd ?? f.std : f.std + f.delay;
-        (live.get(f.aircraftId) ?? live.set(f.aircraftId, []).get(f.aircraftId)!).push({ id: f.id, no: f.no, kind: f.kind, from: f.from, to: f.to, s, e: f.status === 'enroute' ? f.eta ?? f.sta : f.sta + f.delay });
+        // v0.30.1 (seed 2 CS-TWQ, XY3000 fog at KHI) a leg turned for an alternate, its onward not decided yet
+        // (contracts/plan onwardPending): the next legs keep their times until it lands and the onward card retimes them.
+        const div = f.status === 'enroute' && !!f.div && !f.div.settled && !f.contOf;
+        (live.get(f.aircraftId) ?? live.set(f.aircraftId, []).get(f.aircraftId)!).push({ id: f.id, no: f.no, kind: f.kind, from: f.from, to: f.to, s, e: f.status === 'enroute' ? f.eta ?? f.sta : f.sta + f.delay, div });
       }
       // v0.30 an open farStranded card (ops/world.ts): the late move home from a far outstation and the revenue legs it
       // can't reach stand side by side until the card is answered; the answer takes those legs off the aircraft.
@@ -543,6 +546,7 @@ export function createChecker(opts: CheckerOpts = {}) {
           const b = fl[i];
           const h = handedOn.get(acId);
           if (h && ((h.move.has(a.id) && b.kind === 'revenue' && b.s < h.until) || (h.move.has(b.id) && a.kind === 'revenue' && a.s < h.until))) continue;
+          if (a.div) continue;
           if (b.s < a.e) warn('ac-plan-overlap', b.s, `${g.fleet[acId]?.reg ?? acId}: ${b.no} ${b.kind} ${b.from}–${b.to} ${fmtDateTime(b.s)} planned before ${a.no} ${a.kind} ${a.from}–${a.to} lands ${fmtDateTime(a.e)}`, `ac-plan-overlap|${acId}|${a.no}|${b.no}|${a.s}`);
         }
       }

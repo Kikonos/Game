@@ -41,3 +41,23 @@ describe('v0.30 the move on to the next job after a round trip', () => {
     expect(windowOn(g, fra, rot, TEG).b).toBe(end + turn);
   });
 });
+
+describe('v0.30.1 a sub-charter taken back is judged at our own times (seed 2 MLA routes, 9H-IHN)', () => {
+  it("the rival's slot (a day and a half later) never makes the aircraft look free for the times we would fly", () => {
+    const fra = g.network!.routes.rt4;
+    const rot = fra.rotations.find((x) => x.status === 'flights' && x.dep > g.now + TAIL_LOCK_MIN + 3 * 24 * 60 && x.aircraftId === TEG)!;
+    const w0 = windowOn(g, fra, rot, TEG);
+    // Sub-chartered: the rival flies its own slot 36 h later.
+    for (const s of rot.sectors) {
+      const f = g.flights[s.flightId!];
+      f.operatedBy = 'rv1';
+      f.aircraftId = null;
+      f.std += 36 * 60;
+      f.sta += 36 * 60;
+    }
+    expect(rotationSchedule(g, fra, rot)[0].std).toBe(g.flights[rot.sectors[0].flightId!].std);
+    const w1 = windowOn(g, fra, rot, TEG);
+    expect(w1.a).toBeLessThanOrEqual(rot.dep);
+    expect(w1.b).toBeLessThan(w0.b + 60);
+  });
+});
