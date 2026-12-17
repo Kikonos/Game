@@ -52,6 +52,24 @@ describe('a relief pilot left at the station (debug round, KQ2020 via Goa)', () 
     expect(standsBy(g, p, next, flying)).toBe(false);
   });
 
+  it('one of the duty\'s own pilots who took the seat after a leg left flies the rest (cur1212: QF7001 NAN–SYD, one pilot)', () => {
+    const { g, d, p, out, relief, flying } = setup();
+    // The first leg flown without the first officer of the day (they took the seat at the outstation afterwards).
+    out.status = 'done';
+    out.crewIds = out.crewIds.filter((id) => id !== flying && id !== relief);
+    d.restAt = 'KIX';
+    expect(standsBy(g, p, d, flying)).toBe(false);
+    // ... and the set's next duty from there, after a day ending away.
+    const home = d.flightIds[1];
+    d.flightIds = [d.flightIds[0]];
+    const next: Duty = { ...d, id: 'duY', flightIds: [home], report: d.report + DAY, release: d.release + DAY, restAt: 'MNL', augment: 0 };
+    delete (next as Partial<Duty>).done;
+    g.duties[next.id] = next;
+    p.dutyIds.push(next.id);
+    expect(standsBy(g, p, next, flying)).toBe(false);
+    expect(standsBy(g, p, next, relief)).toBe(true);
+  });
+
   it('a plain day from the station still keeps the relief pilots there (unchanged)', () => {
     const { g, d, p, relief, flying } = setup();
     expect(standsBy(g, p, d, relief)).toBe(true);
