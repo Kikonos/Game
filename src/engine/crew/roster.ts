@@ -1018,8 +1018,23 @@ function restingRiders(g: GameState, f: Flight): string[] {
 
 /** v0.12.1 at departure: riders beyond the seats left once the passengers are aboard stay behind and are re-planned. */
 export function seatRiders(g: GameState, f: Flight): void {
+  // Debug round (Dec 2026, the player's save cur.json): riders not at the departure miss it and are re-planned. Rui
+  // Martins rode CVE1380 BRU–LIS at 19:55 straight on after TB4023 DJE–BRU, which was still in the air (landed 20:06):
+  // he was aboard both at once and the duty's way home was never rebooked.
+  const missed = (f.riders ?? []).filter((id) => !g.crew[id] || elsewhere(g, id, f));
+  if (missed.length) {
+    f.riders = f.riders!.filter((id) => !missed.includes(id));
+    if (!f.riders.length) delete f.riders;
+    lostRide(g, f.id, missed.filter((id) => g.crew[id]));
+  }
   const off = overSeats(g, f);
   if (off.length) lostRide(g, f.id, off);
+}
+
+/** Crew member `id` is not at `f`'s departure now: on another flight in the air, or elsewhere. */
+function elsewhere(g: GameState, id: string, f: Flight): boolean {
+  for (const x of Object.values(g.flights)) if (x.id !== f.id && x.status === 'enroute' && (x.crewIds.includes(id) || !!x.riders?.includes(id))) return true;
+  return g.crew[id].loc !== f.from;
 }
 
 /** v0.12.1 the longest crew wait at an outstation for a trip from there, when the hotel beats two tickets. */
