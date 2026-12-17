@@ -169,7 +169,26 @@ export function holdFlight(g: GameState, f: Flight, min: number): void {
   if (f.sta <= g.now + min) return ripple(g, f, g.now + min);
   f.delay += min;
   schedule(g, g.now + min, 'flight.dep', f.id, f.ev);
+  pushBehindHold(g, f);
   touchFlights(g);
+}
+
+/**
+ * v0.30.1 (seed 2 CS-TIH, seed 3 CS-TBL) the aircraft's later legs that would now leave before the held leg lands
+ * and turns move behind it (only as far as the turn needs, nothing dropped) when the first of them is an empty leg.
+ * The held leg and its crew keep their schedule. Without it the empty leg home after a sub-chartered return stood
+ * planned before the held inbound landed (its crew's report with it).
+ */
+function pushBehindHold(g: GameState, f: Flight): void {
+  const ac = f.aircraftId ? g.fleet[f.aircraftId] : undefined;
+  if (!ac) return;
+  const all = flightsOf(g, ac.id).filter((x) => x.status === 'scheduled');
+  const later = all.slice(all.indexOf(f) + 1);
+  const ready = f.sta + f.delay + turnOf(ac);
+  // A passenger leg after it (most often the next leg of the same duty) is retimed when the held leg lands, as before:
+  // moved at every 30 min of a crew wait, its duty and the standby cover planned around it churned (seed 2, 5 Sep).
+  if (!later.length || later[0].std >= ready || isRevenue(later[0])) return;
+  applyHold(g, recover(g, ac, later, f.to, ready, f, false), 'Late inbound aircraft');
 }
 
 /** Re-queues a departure without touching the schedule (no revision bump, so nobody re-plans around it). */
@@ -178,6 +197,7 @@ function quietHold(g: GameState, f: Flight, min: number): void {
   if (f.sta <= g.now + min) return ripple(g, f, g.now + min);
   f.delay += min;
   schedule(g, g.now + min, 'flight.dep', f.id, f.ev);
+  pushBehindHold(g, f);
 }
 
 /** How long a departure has been held at the gate by ops (crew wait, decisions). */
