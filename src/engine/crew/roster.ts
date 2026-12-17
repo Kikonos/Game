@@ -225,14 +225,26 @@ function unboard(g: GameState, f: Flight, crewId: string): boolean {
   if (f.kind === 'deadhead') {
     f.crewIds = f.crewIds.filter((x) => x !== crewId);
     // An unused ticket is simply dropped (its cost is sunk): no cancelled tickets piling up in the save.
-    if (!f.crewIds.length) removeFlights(g, [f.id]);
-    else touchTickets(g);
+    if (!f.crewIds.length) {
+      removeFlights(g, [f.id]);
+      forgetTicket(g, f.id);
+    } else touchTickets(g);
     return !f.crewIds.length;
   }
   f.riders = (f.riders ?? []).filter((x) => x !== crewId);
   if (!f.riders.length) delete f.riders;
   touchTickets(g);
   return !f.riders;
+}
+
+/**
+ * Debug round (Dec 2026): a ticket dropped is gone from every duty that listed it. The crew index's ticket → duty map
+ * does not know a ticket bought earlier in the same roster run (fillAll keeps the index as it was), so a ticket home
+ * bought for one trip and dropped by the next (CrewPlan.drop) stayed on its duty (Hajj Airlift at its start: 'duty dugg
+ * lists missing ticket fny', eight duties).
+ */
+function forgetTicket(g: GameState, fid: string): void {
+  for (const d of Object.values(g.duties)) if (d.deadheadIds.includes(fid)) d.deadheadIds = d.deadheadIds.filter((x) => x !== fid);
 }
 
 /**
@@ -268,13 +280,10 @@ function joinBookings(g: GameState, d: Duty): void {
 
 /** Takes crew off tickets home their new trip makes unnecessary (CrewPlan.drop; a ticket left empty is cancelled). */
 function dropPlanned(g: GameState, crewId: string, ids: string[]): void {
-  const ix = crewIx(g);
   for (const fid of ids) {
     const f = g.flights[fid];
-    if (!f || f.status !== 'scheduled' || !aboard(f, crewId)) continue;
-    if (!unboard(g, f, crewId)) continue;
-    const d = g.duties[ix.ticketDuty.get(fid) ?? ''];
-    if (d) d.deadheadIds = d.deadheadIds.filter((x) => x !== fid);
+    // A ticket or ride left with none of our crew comes off every duty that listed it (forgetTicket).
+    if (f && f.status === 'scheduled' && aboard(f, crewId) && unboard(g, f, crewId)) forgetTicket(g, fid);
   }
 }
 
