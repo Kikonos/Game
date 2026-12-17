@@ -1248,7 +1248,8 @@ export function rebookLooseTickets(g: GameState, only?: Set<string>): void {
   const ci = BAL.deadheadCheckIn;
   const ix = crewIx(g);
   for (const f of [...deadheadFlights(g)]) {
-    if (f.status !== 'scheduled' || f.std - ci <= g.now || ix.ticketDuty.has(f.id)) continue;
+    // (A leave trip is no duty: travel on a leave day, off the 168 h.)
+    if (f.status !== 'scheduled' || f.std - ci <= g.now || ix.ticketDuty.has(f.id) || f.leaveTrip) continue;
     const moves = new Map<number, string[]>();
     for (const cid of f.crewIds) {
       const c = g.crew[cid];
@@ -1259,6 +1260,13 @@ export function rebookLooseTickets(g: GameState, only?: Set<string>): void {
       const blk = f.sta - f.std;
       const fits = (std: Minute) => std + blk + RECOVERY_KEEP_POS <= recoveryAnchor(ctx, segs, std - ci) + LIMITS.recoveryEvery;
       if (fits(f.std)) continue;
+      // Bot seed 8 (Aug 2027): positioning is duty (ORO.FTL.210), so the new seat keeps the 7, 14 and 28-day duty
+      // limits too, as sendHome's does. Was: a captain's ticket home before his leave, moved a day earlier for the
+      // 168 h after six days in Riyadh, made it 62:10 of duty in 7 days.
+      const cumOk = (std: Minute) =>
+        !evalSegs(ctx, [...segs.filter((x) => x.start < std - ci), posSeg({ from: f.from, to: f.to, std, sta: std + blk }, c, true)])
+          .some((i) => i.level === 'illegal' && (i.code === 'duty7d' || i.code === 'duty14d' || i.code === 'duty28d'));
+      const ok = (std: Minute) => fits(std) && cumOk(std);
       // Save round (Dec 2026, the player's Francisco Almeida): rested means after the work before this ticket too, not
       // only c.restUntil (the rest before a duty still under way). Moved at midnight while he flew SYD–AKL, his ticket
       // home left Auckland at 10:00, 7:11 after his release where 14 h were due (11 h from Lisbon's clock).
@@ -1266,17 +1274,18 @@ export function rebookLooseTickets(g: GameState, only?: Set<string>): void {
       for (const x of segs) if (x.kind !== 'log' && x.start < f.std - ci) ready = Math.max(ready, x.end + x.rest);
       let std = Math.ceil((ready + 60) / 60) * 60;
       const afterRecovery = (from: Minute): Minute => {
-        for (let t = from; t < from + 4 * DAY; t += 60) if (recoveryAnchor(ctx, segs, t - ci) >= t - ci) return t;
+        for (let t = from; t < from + 4 * DAY; t += 60) if (recoveryAnchor(ctx, segs, t - ci) >= t - ci && cumOk(t)) return t;
         return 0;
       };
-      if (std >= f.std || !fits(std)) std = afterRecovery(f.std);
+      if (std >= f.std || !ok(std)) std = afterRecovery(f.std);
       // v0.14 only a seat that exists (as sendHome), judged again on the 168 h when it is later than the hour checked.
       let seat = std ? slotAfter(g, f.from, f.to, std, blk) : null;
-      if (seat !== null && seat !== std && !fits(seat)) {
+      if (seat !== null && seat !== std && !ok(seat)) {
         const t = afterRecovery(seat);
         seat = t ? slotAfter(g, f.from, f.to, t, blk) : null;
       }
-      if (seat !== null) moves.set(seat, [...(moves.get(seat) ?? []), cid]);
+      // (The seat they hold already: nothing to move, no second fare.)
+      if (seat !== null && seat !== f.std) moves.set(seat, [...(moves.get(seat) ?? []), cid]);
     }
     for (const [std, ids] of moves) {
       const { from, to, contractId } = f;

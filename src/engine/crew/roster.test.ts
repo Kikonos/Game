@@ -486,6 +486,75 @@ describe('v0.9.1: a stand-alone ticket home counts on the 168 h', () => {
   });
 });
 
+describe('bot seed 8: a loose ticket moved for the 168 h keeps the duty limits', () => {
+  /** The v0.9.1 set-up: the trip's last duty done, its ticket home loose and landing past the 168 h. */
+  const setUp = async () => {
+    const { BAL } = await import('../core/balance');
+    const g = fixtureGame();
+    const ac = Object.values(g.fleet)[0];
+    ac.at = 'FAO';
+    const std = Math.floor(g.now / DAY) * DAY + 2 * DAY + 9 * 60;
+    const a1 = addFlight(g, { no: 'AW1', aircraftId: ac.id, contractId: null, kind: 'revenue', from: 'FAO', to: 'FNC', std, sta: std + 110 });
+    addFlight(g, { no: 'AW2', aircraftId: ac.id, contractId: null, kind: 'revenue', from: 'FNC', to: 'FAO', std: std + 160, sta: std + 270 });
+    autoRoster(g);
+    const d = g.duties[a1.dutyId!];
+    const home = Object.values(g.flights).find((f) => f.kind === 'deadhead' && f.from === 'FAO' && f.to === 'LIS' && f.status === 'scheduled')!;
+    const c = g.crew[home.crewIds[0]];
+    const R = d.release;
+    const H = 60;
+    c.lastRecovery = R - 144 * H;
+    // Four long days before the last one, and a short one before them: 59 h of duty in the 7 days to the release.
+    c.log = [1, 2, 3, 4].map((k) => ({ start: R - k * DAY - 14 * H, end: R - k * DAY - 3 * H, fdp: 11 * H, block: 6 * H, sectors: 2, augmented: false, disruptive: false }));
+    c.log.push({ start: d.report, end: R, fdp: R - d.report, block: 220, sectors: 2, augmented: false, disruptive: false });
+    c.restUntil = R + 10 * H;
+    d.done = true;
+    for (const id of d.flightIds) g.flights[id].status = 'done';
+    d.deadheadIds = d.deadheadIds.filter((x) => x !== home.id);
+    const blk = home.sta - home.std;
+    home.std = R + 23 * H + BAL.deadheadCheckIn;
+    home.sta = home.std + blk;
+    g.now = R + 10;
+    await touch(g);
+    const short = 59 * H - crewWindows(g, c, R).duty7d;
+    expect(short).toBeGreaterThan(60);
+    c.log.push({ start: R - 5 * DAY - 14 * H, end: R - 5 * DAY - 14 * H + short, fdp: short, block: 60, sectors: 1, augmented: false, disruptive: false });
+    c.log.sort((a, b) => a.start - b.start);
+    return { g, c, home, R };
+  };
+  async function touch(g: GameState) {
+    const { touchTickets } = await import('../core/entities');
+    const { touchCrew } = await import('./timeline');
+    touchTickets(g);
+    touchCrew(g);
+  }
+
+  it('the first seat after the rest would break the 7-day duty limit: the ticket goes after the recovery rest instead', async () => {
+    const { rebookLooseTickets } = await import('./roster');
+    const { g, c, R } = await setUp();
+    await touch(g);
+    expect(crewWindows(g, c, R).duty7d).toBeLessThanOrEqual(LIMITS.duty7d);
+    rebookLooseTickets(g);
+    const mine = Object.values(g.flights).filter((f) => f.kind === 'deadhead' && f.status === 'scheduled' && f.crewIds.includes(c.id) && f.from === 'FAO');
+    expect(mine).toHaveLength(1);
+    // Was: moved to the first seat after the rest, 60 h of duty in 7 days passed on the way home.
+    const work = segsOf(g, c).filter((x) => !(x.kind === 'sby' && x.start > g.now));
+    const bad = evalSegs(ctxOf(g, c), work).filter((i) => i.level === 'illegal' && (i.code === 'duty7d' || i.code === 'recovery'));
+    expect(bad).toEqual([]);
+    expect(crewWindows(g, c, mine[0].sta).duty7d).toBeLessThanOrEqual(LIMITS.duty7d);
+  });
+
+  it('a leave trip (no duty) is never moved for the 168 h', async () => {
+    const { rebookLooseTickets } = await import('./roster');
+    const { g, c, home } = await setUp();
+    home.leaveTrip = 'home';
+    await touch(g);
+    const before = { id: home.id, std: home.std };
+    rebookLooseTickets(g);
+    const mine = Object.values(g.flights).filter((f) => f.kind === 'deadhead' && f.status === 'scheduled' && f.crewIds.includes(c.id) && f.from === 'FAO');
+    expect(mine.map((f) => ({ id: f.id, std: f.std }))).toEqual([before]);
+  });
+});
+
 describe('performance', () => {
   const month = () => {
     const g = fixtureGame();
