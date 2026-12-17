@@ -10,7 +10,7 @@ import { accrue, cashOnly, invoice, post } from '../core/ledger';
 import { pushMessage } from '../core/messages';
 import { requestPause } from '../core/pause';
 import { schedule } from '../core/queue';
-import { DAY, fmtDay, fmtDayAt, monthKey, monthStart, fmtDayRange, joinDays } from '../core/time';
+import { DAY, fmtDateTime, fmtDay, fmtDayAt, fmtDuration, monthKey, monthStart, fmtDayRange, joinDays } from '../core/time';
 import { clamp } from '../core/util';
 import type { ActionResult, Contract, ContractOffer, CrewExtra, Flight, GameState, Minute, OfferStatus, Product, Receivable, SimEvent } from '../core/types';
 import { autoRoster, crewExtraFor, flightCrewStatus, onContractDoneMorale } from '../crew';
@@ -35,6 +35,8 @@ import { rollRepeat } from './missions';
 import { onContractDoneVisibility } from './prestige';
 import { cancelDry, recallDry, recallTerms, signDryLease } from '../ops/dryLease';
 import { notOursCancel } from '../ops/latePolicy';
+import { settleOverlaps } from '../ops/flights';
+import { isRevenue } from '../ops/util';
 import { lockOf, offerLock } from '../scenario/rules';
 import { depositEffect, depositSigned } from '../finance';
 import { SCEN_HOOKS } from '../scenario/module';
@@ -203,6 +205,13 @@ export function acceptOffer(g: GameState, offerId: string, aircraftIds: string[]
     else c.cabin!.from![id] = x.from;
   }
   generateFlights(g, c);
+  // v0.30.1 (summerSurge, EC-LRC) the plan as it can really fly: a leg due before the empty move in has landed and
+  // turned is shown behind it at signing (the roster then crews it there), not left for the gate to move.
+  // Feasibility reads the move in from the aircraft's landing; the plan also waits for a crew to fly it, so the card
+  // could read on time where the start slips. The signing line says so.
+  // Not behind a far move home with its card open (ops/world farStranded): the legs it can't reach wait for the answer.
+  for (const id of ids) if (!g.decisions.some((d) => d.kind === 'farStranded' && d.data?.aircraftId === id)) settleOverlaps(g, g.fleet[id]);
+  const slipped = Object.values(g.flights).filter((f) => f.contractId === c.id && f.status === 'scheduled' && isRevenue(f) && f.schedStd !== undefined && f.std > f.schedStd).sort((x, y) => x.std - y.std)[0];
   // v0.16 the deposit we asked (engine/finance): a counter's deposit holds as the client answered it; on a plain accept a
   // client asked for more than its norm may sign at the norm instead ("20 % is what we do").
   if (c.product.kind === 'charter') {
@@ -258,7 +267,7 @@ export function acceptOffer(g: GameState, offerId: string, aircraftIds: string[]
   for (const code of catCOfPattern(c.pattern)) qualifyCaptainsFor(g, code, typeOf(g.fleet[ids[0]].typeId).family, sets, Math.min(Number.isFinite(first) ? first : c.start, c.start));
   autoRoster(g, { aircraftIds: ids });
   const regs = ids.map((id) => g.fleet[id].reg).join(' + ');
-  pushMessage(g, { tone: 'good', cat: 'commercial', title: `Signed: ${c.title}`, body: `${g.clients[c.clientId]?.name ?? 'Client'} · ${regs} · ${jobDayRange(c)}.`, ref: { kind: 'contract', id: c.id }, cue: 'contractSigned' });
+  pushMessage(g, { tone: 'good', cat: 'commercial', title: `Signed: ${c.title}`, body: `${g.clients[c.clientId]?.name ?? 'Client'} · ${regs} · ${jobDayRange(c)}.${slipped ? ` Starts late: ${slipped.no} leaves ${fmtDateTime(slipped.std)} UTC, ${fmtDuration(slipped.std - slipped.schedStd!)} behind, when the aircraft is there.` : ''}`, ref: { kind: 'contract', id: c.id }, cue: 'contractSigned' });
   return { ok: true, msg: `Signed: ${c.title}`, data: { contractId: c.id } };
 }
 
