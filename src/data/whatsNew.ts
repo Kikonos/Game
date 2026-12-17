@@ -16,6 +16,29 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.30.1',
+    name: 'Crew checks',
+    features: [],
+    improvements: [
+      'A new job whose aircraft lands late shows its first leg at the time it can leave. The signing message says by how much.',
+      'An empty leg the aircraft still has to fly is no longer handed to another airline.',
+      'The ? help boxes stay fully on screen on wide Windows screens.',
+    ],
+    fixes: [
+      'A relief pilot who waited at the station stays there when the trip is diverted.',
+      "A flight's own pilots always fly it. No flight leaves with one pilot.",
+      'Crew are not booked on a flight while still in the air on another.',
+      'Tickets home keep the 7 day duty limit, also on a later seat and during a standby.',
+      'Cabin crew are not sent travelling on a training day.',
+      'Crew get their full rest before a ticket out, also when the ticket home moved later.',
+      'Work booked during a running standby counts as a call out.',
+      'Crew still resting come off a ride that slipped into their rest.',
+      'An empty leg after a held flight moves back behind it.',
+      'A route taken back onto an aircraft is checked at our own times.',
+      'Dropped tickets come off every duty that listed them.',
+    ],
+  },
+  {
     version: 'v0.30',
     name: 'Crew plans',
     features: [
