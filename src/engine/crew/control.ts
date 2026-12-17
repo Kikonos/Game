@@ -14,6 +14,7 @@ import { canFill, isPilot, reportMinutes, typeOf } from '../core/perf';
 import { DAY, fmtDateTime, fmtDay, fmtDuration, fmtTime } from '../core/time';
 import type { ActionResult, Aircraft, CrewFix, CrewMember, Duty, Flight, GameState, JetClass, Legality, Minute, Pairing, Ref, Role, StandbyKind } from '../core/types';
 import { hashUnit } from '../core/util';
+import { anchorsOf } from '../contracts/plan';
 import { relinkPositioning } from '../contracts/schedule';
 import { commercialItinerary, itinerary, itineraryText } from '../ops/commercial';
 import { crewReadyAt } from '../ops/events';
@@ -156,6 +157,20 @@ export const FIX_LABEL: Record<CrewFix, string> = {
 // BLU2032 round: discretion right after the auto-fix: when the commander may extend the day it is free and at once.
 /** v0.23.1 Crew Control's ranking weighs a later report time on the roster as this many dollars (its morale and risk). */
 const LOG_LATER_RANK = 60_000;
+/**
+ * Debug round (16 Dec 2026): an empty leg the aircraft still has to fly once the job it leads to is handed to a rival
+ * (the next commitment after that job, or home when there is none, is not where the leg leaves). The hand-over drops
+ * the leg with the job and the planner makes it anew at once, crewless, so the card came back and handed over the next
+ * job too: CS-TCP's MUC–MAN re-made 4 times in a day, two GetJet and two Avion Express hand-overs, still with no crew
+ * (seed 5); CS-TMH's CHQ–BCN the same over three Barcelona rotations (seed 4). Pure.
+ */
+export function emptyStillFlown(g: GameState, f: Flight, unitIds: readonly string[]): boolean {
+  if (isRevenue(f) || !f.aircraftId || !g.fleet[f.aircraftId]) return false;
+  const unit = new Set(unitIds);
+  const next = anchorsOf(g, f.aircraftId).find((a) => a.kind !== 'start' && a.std >= f.std && !(a.kind === 'flight' && (unit.has(a.id) || a.id === f.id)));
+  return next ? next.from !== f.from : f.from !== g.company.homeBase;
+}
+
 const FIX_ORDER: CrewFix[] = ['autoFix', 'discretion', 'deadhead', 'delay', 'jet', 'callIn', 'buyBack', 'swap', 'logLater', 'subcharter', 'cancel'];
 const FIX_DESC: Record<CrewFix, string> = {
   autoFix: 'Run the roster again for this flight and its trip.',
@@ -2691,6 +2706,7 @@ function solutionsFor(g: GameState, x: Ctx, previews: boolean, only?: readonly C
     // v0.15 a scenario where nobody else flies our work: shown, not available, with the reason.
     const lk = lockOf(g, 'subcharter');
     if (lk) out.push(no(s, lk));
+    else if (q && emptyStillFlown(g, f, rot)) out.push(no(s, `The aircraft still has to leave ${city(f.from)}: a hand-over would not crew this leg`));
     else if (!q) out.push(no(s, x.revLegs ? 'Too close to departure for a rival to position' : 'No revenue legs to hand over'));
     else {
       s.cost = q.cost;
