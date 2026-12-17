@@ -5,16 +5,18 @@
 // what happens to the person, then calls it off through the engine.
 
 import '../../styles/acmi/crewui.css';
-import { ArrowRight, CalendarCheck, CalendarClock, ChevronDown, ChevronsUp, ClipboardCheck, GraduationCap, ListChecks, MapPin, Mountain, PlayCircle, School, X, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ArrowRightLeft, Medal, Banknote, CalendarX, Users, CalendarCheck, CalendarClock, ChevronDown, ChevronsUp, ClipboardCheck, GraduationCap, ListChecks, MapPin, Mountain, PlayCircle, School, X, type LucideIcon } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { DAY, fmtDay } from '../../engine/core/time';
 import type { GameState } from '../../engine/core/types';
-import { cancelPlan, crewPlans, crewRev, planCancelQuote, type PlanRow, type PlanStatus } from '../../engine/crew';
+import { cadetsTraining, cancelPlan, conversionClasses, crewPlans, crewRev, planCancelQuote, type PlanRow, type PlanStatus } from '../../engine/crew';
 import { Help } from '../components/Help';
 import { PopBox, usePopover } from '../components/Term';
 import { money } from '../format';
+import { lockOf } from '../../engine/scenario';
 import { store } from '../store';
 import { groupOf, KIND_ORDER, type PlanGroup, planRowsShown, STATUS_WORD } from './crewPlansLogic';
+import { trainingDash } from './trainingDash';
 
 const GROUP: Record<PlanGroup, { label: string; icon: LucideIcon }> = {
   upgrade: { label: 'Upgrades', icon: ChevronsUp },
@@ -112,6 +114,52 @@ function PlanItem({ g, r }: { g: GameState; r: PlanRow }) {
   );
 }
 
+
+/** Crew › Training: the department's live numbers on top (people in training, starts, checks, spend, a 12-week load). */
+function TrainingBoard({ g, rows }: { g: GameState; rows: PlanRow[] }) {
+  const d = trainingDash(g, rows);
+  const top = Math.max(1, ...d.weeks);
+  const running = conversionClasses(g).filter((k) => k.status === 'running').length;
+  const cadets = cadetsTraining(g).length;
+  const trainLock = lockOf(g, 'training');
+  return (
+    <div className="card tr-dash">
+      <div className="tr-tiles">
+        <div className="tr-tile">
+          <span className="tr-ring" style={{ ['--p' as string]: `${Math.min(100, Math.round(d.share * 100))}` }}><Users /></span>
+          <span><b className="num tr-big">{d.inNow}</b><span className="tiny muted">in training now</span><span className="tiny muted">{d.pilotsIn} pilots · {d.cabinIn} cabin · {Math.round(d.share * 100)}% of crew</span></span>
+        </div>
+        <div className="tr-tile"><PlayCircle className="tr-ico good" /><span><b className="num tr-big">{d.starting}</b><span className="tiny muted">start in 30 d</span></span></div>
+        <div className="tr-tile"><GraduationCap className="tr-ico" /><span><b className="num tr-big">{d.finishing}</b><span className="tiny muted">finish in 30 d</span></span></div>
+        <div className={`tr-tile ${d.lapsed ? 'bad' : d.due > d.booked ? 'warn' : ''}`}>
+          <ClipboardCheck className="tr-ico" />
+          <span><b className="num tr-big">{d.due}</b><span className="tiny muted">checks due · {d.booked} booked</span>{d.lapsed > 0 && <span className="tiny bad"><CalendarX className="tr-mini" /> {d.lapsed} lapsed</span>}{d.fails > 0 && <span className="tiny warn"><AlertTriangle className="tr-mini" /> {d.fails} failed in 12 mo</span>}</span>
+        </div>
+        <div className="tr-tile"><Banknote className="tr-ico" /><span><b className="num tr-big">{money(d.spendMonth)}</b><span className="tiny muted">this month · {money(d.spendYear)} in 12 mo</span></span></div>
+      </div>
+      <div className="tr-tools">
+        <button className="btn btn-sm" onClick={() => store.openModal({ kind: 'classes' })}><GraduationCap /> Classes{running ? ` · ${running} running` : ''}</button>
+        <button className="btn btn-sm" onClick={() => store.openModal({ kind: 'careers' })}><Medal /> Upgrades</button>
+        <button className={`btn btn-sm ${trainLock ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'moveCrew' })} disabled={!!trainLock}><ArrowRightLeft /> Move crew</button>
+        <button className="btn btn-sm" onClick={() => store.openModal({ kind: 'cadets' })}><School /> Cadets{cadets ? ` · ${cadets}` : ''}</button>
+      </div>
+      <div className="tr-load" aria-label="People in training, next 12 weeks">
+        {d.weeks.map((n, i) => (
+          <span key={i} className="tr-bar" title={`Week ${i + 1}: ${n}`}>
+            <span className={`tr-fill ${i === 0 ? 'now' : ''}`} style={{ height: `${(n / top) * 100}%` }} />
+            <span className="tiny muted num">{n || ''}</span>
+          </span>
+        ))}
+        <span className="tiny muted tr-load-l">Next 12 weeks</span>
+        <Help title="Training">
+          <p>Your training department: courses, classes, upgrades, checks and cadets.</p>
+          <p>The bars show how many people are off the line each week.</p>
+        </Help>
+      </div>
+    </div>
+  );
+}
+
 export function PlansView({ g }: { g: GameState }) {
   const day = Math.floor(g.now / DAY);
   const hour = Math.floor(g.now / 60);
@@ -126,6 +174,7 @@ export function PlansView({ g }: { g: GameState }) {
   const by = (k: PlanGroup) => shown.filter((r) => groupOf(r.kind) === k);
   return (
     <div className="pl-view">
+      <TrainingBoard g={g} rows={rows} />
       <div className="pl-tools">
         <div className="pl-stats" role="group" aria-label="Status">
           {(['underway', 'booked', 'planned'] as PlanStatus[]).map((s) => {
@@ -144,13 +193,13 @@ export function PlansView({ g }: { g: GameState }) {
             const I = GROUP[k].icon;
             return <button key={k} className={`chip pl-kind ${kind === k ? 'on' : ''}`} onClick={() => setKind(kind === k ? 'all' : k)} aria-pressed={kind === k}><I /> {GROUP[k].label} <span className="num">{count(k, status)}</span></button>;
           })}
-          <Help title="Plans">
+          <Help title="Training">
             <p>Upgrades, type changes, base moves, cadets and checks, booked or under way.</p>
             <p>Cancel shows what you get back and what it does to the person first.</p>
           </Help>
         </div>
       </div>
-      {!rows.length && <div className="card pl-empty small muted"><CalendarClock /> Nothing booked for crew. Upgrades, classes, base moves and cadets show here.</div>}
+      {!rows.length && <div className="card pl-empty small muted"><CalendarClock /> Nothing booked. Upgrades, classes, checks, moves and cadets show here.</div>}
       {rows.length > 0 && !shown.length && <div className="small muted pl-empty-f">Nothing here with these filters.</div>}
       {groups.map((k) => {
         const list = by(k);

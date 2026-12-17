@@ -5,7 +5,7 @@ import { GradeMark } from '../components/RecordCard';
 import { recordOf, WARN_LABEL } from '../../engine/crew/record';
 import { fmtStaffNo } from '../../engine/crew/staffNo';
 import { RankMark } from '../components/RankMark';
-import { ArrowRightLeft, CalendarRange, CalendarClock, Check, Ellipsis, Hand, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Medal, Palmtree, Banknote, Search, UserMinus, UserPlus, Users, X, Mountain, MessageSquareWarning, MapPin, School, SlidersHorizontal } from 'lucide-react';
+import { ArrowRightLeft, CalendarRange, Check, Ellipsis, Hand, CheckSquare, Gauge, GraduationCap, Layers, LayoutGrid, List, Lock, Medal, Palmtree, Banknote, Search, UserMinus, UserPlus, Users, X, Mountain, MessageSquareWarning, MapPin, School, SlidersHorizontal } from 'lucide-react';
 import { CrewPlanView, DeploymentStrip, PeakHeadsUp } from './CrewPlan';
 import { CrewNeedStrip } from './CrewNeed';
 import { LeaveView } from './CrewLeave';
@@ -161,6 +161,7 @@ function MoreMenu({ g, hireLock }: { g: GameState; hireLock: string | null }) {
 
 const VIEW_KEY = 'bh.crewView';
 type CrewView = 'people' | 'board' | 'plan' | 'plans' | 'leave' | 'use' | 'pay';
+// Training round: the 'plans' view is shown as Training (the stored value kept, so links and saved tabs still work).
 const VIEWS: CrewView[] = ['people', 'board', 'plan', 'plans', 'leave', 'use', 'pay'];
 const isView = (v: unknown): v is CrewView => VIEWS.includes(v as CrewView);
 function storedView(): CrewView {
@@ -264,7 +265,7 @@ export function CrewScreen() {
           { value: 'people', label: <><List className="sc-ico-s" /> <span className="seg-lbl">People</span></> },
           { value: 'board', label: <><LayoutGrid className="sc-ico-s" /> <span className="seg-lbl">Roster</span></> },
           { value: 'plan', label: <><Layers className="sc-ico-s" /> <span className="seg-lbl">Planning</span></> },
-          { value: 'plans', label: <><CalendarClock className="sc-ico-s" /> <span className="seg-lbl">Plans</span>{plansHot > 0 ? <span className="lv-count">{plansHot}</span> : null}</> },
+          { value: 'plans', label: <><GraduationCap className="sc-ico-s" /> <span className="seg-lbl">Training</span>{plansHot > 0 ? <span className="lv-count">{plansHot}</span> : null}</> },
           { value: 'leave', label: <><Palmtree className="sc-ico-s" /> <span className="seg-lbl">Leave</span>{leaveWaiting > 0 && !leavePolicy(g).auto ? <span className="lv-count">{leaveWaiting}</span> : null}</> },
           { value: 'use', label: <><Gauge className="sc-ico-s" /> <span className="seg-lbl">Utilisation</span></> },
           { value: 'pay', label: <><Banknote className="sc-ico-s" /> <span className="seg-lbl">Pay</span>{unionHot ? <span className="lv-count">!</span> : null}</> },

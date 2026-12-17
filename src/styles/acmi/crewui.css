@@ -137,3 +137,37 @@ body > .term-pop.pl-pop { width: 320px; padding: 14px; gap: 10px; }
 /* A request's dates and day count wrap inside their column (iPad: '8 days' ran under Decline). */
 .lv-when { min-width: 0; }
 .lv-when > .row { flex-wrap: wrap; row-gap: 0; min-width: 0; }
+
+/* Crew › Training: the department board (CrewPlans.tsx TrainingBoard). */
+.tr-dash { display: flex; flex-direction: column; gap: 12px; padding: 12px; min-width: 0; }
+.tr-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.tr-tile { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+.tr-tile > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.tr-tile.warn { border-color: var(--warn); }
+.tr-tile.bad { border-color: var(--bad); }
+.tr-big { font-size: 20px; line-height: 1.1; color: var(--text); }
+.tr-ico { width: 22px; height: 22px; flex: none; color: var(--accent); }
+.tr-ico.good { color: var(--good); }
+.tr-mini { width: 11px; height: 11px; vertical-align: -1px; }
+.tr-ring {
+  --p: 0; flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--accent) calc(var(--p) * 1%), rgba(var(--accent-rgb), 0.15) 0);
+  -webkit-mask: radial-gradient(circle, transparent 13px, #000 14px); mask: radial-gradient(circle, transparent 13px, #000 14px);
+}
+.tr-ring svg { display: none; }
+.tr-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.tr-tools svg { width: 14px; height: 14px; }
+.tr-load { display: flex; align-items: flex-end; gap: 4px; height: 64px; min-width: 0; }
+.tr-bar { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; min-width: 0; }
+.tr-fill { width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; background: rgba(var(--accent-rgb), 0.45); transition: height 0.4s ease; }
+.tr-fill.now { background: var(--accent); }
+.tr-load-l { align-self: center; writing-mode: horizontal-tb; white-space: nowrap; margin-left: 4px; }
+@media (max-width: 699.98px), (max-height: 499.98px) {
+  .tr-dash { padding: 8px; gap: 8px; }
+  .tr-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .tr-tile { padding: 6px 8px; gap: 6px; }
+  .tr-tile .tr-ico, .tr-tile .tr-ring { display: none; }
+  .tr-big { font-size: 16px; }
+  .tr-load { height: 40px; }
+  .tr-load-l { display: none; }
+}
