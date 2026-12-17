@@ -1110,8 +1110,13 @@ function sendHome(g: GameState, c: CrewMember, p?: Pairing, force = false): void
   // Crew-planning round: positioning is duty (ORO.FTL.210): a ticket home that would run past the 7, 14 or 28-day duty
   // limit waits at the hotel until it fits. (Bot seed 5: an FO sent home before his leave after six long days in Riyadh;
   // the 01:00 flight home made it 65:31 of duty in 7 days.)
+  // Debug round (17 Dec 2026): a standby running now that the check-in falls inside is called for the ticket
+  // (crew/dayPlan.ts fitStandby): it counts until the check-in. Read with the ticket overlapping it, the window was
+  // dropped (only a duty is a call-out in standbyView): the player's Gustavo Castro at Réunion, booked RUN–LIS inside
+  // his hotel standby, 60:10 of duty in 7 days.
+  const before = (t: Minute) => segs.filter((x) => x.start < t - ci).map((x) => (x.kind === 'sby' && !x.fresh && x.start <= g.now && x.end > t - ci ? { ...x, end: t - ci, rest: 0 } : x));
   const cumOk = (t: Minute) =>
-    !evalSegs(ctx, [...segs.filter((x) => x.start < t - ci), posSeg({ from: c.loc, to: c.base, std: t, sta: t + blk }, c, true)])
+    !evalSegs(ctx, [...before(t), posSeg({ from: c.loc, to: c.base, std: t, sta: t + blk }, c, true)])
       .some((i) => i.level === 'illegal' && (i.code === 'duty7d' || i.code === 'duty14d' || i.code === 'duty28d'));
   if (!cumOk(std)) {
     for (let t = std + 60; t < std + 4 * DAY; t += 60) {
@@ -1150,6 +1155,15 @@ function sendHome(g: GameState, c: CrewMember, p?: Pairing, force = false): void
     seat = t === null ? null : slotAfter(g, c.loc, c.base, t, blk);
     if (seat === null) return;
   }
+  // Debug round (17 Dec 2026): ... and on the 7/14/28-day duty (Gustavo Castro: checked for the 01:00, whose check-in
+  // left out the hotel standby running from 00:00, and booked on the 03:00, which cuts into it). Past the limit, a later
+  // seat that keeps it, or none (the daily run tries again).
+  if (seat !== std && !cumOk(seat)) {
+    let t = seat + 60;
+    while (t < seat + 4 * DAY && !cumOk(t)) t += 60;
+    seat = slotAfter(g, c.loc, c.base, t, blk);
+    if (seat === null || !cumOk(seat) || !recOk(seat)) return;
+  }
   std = seat;
   // ... they go home only with a day there and time to fly back out and rest before it reports. Else they stay.
   if (fromHere && std + blk + DAY + ci + dhBlock(c.base, c.loc) + HOME_AND_BACK_REST > fromHere.start) return;
@@ -1162,7 +1176,7 @@ function sendHome(g: GameState, c: CrewMember, p?: Pairing, force = false): void
     const t = f.std;
     // (Never later than the ticket into a leave, a course or the last day.)
     if (f.sta > std + blk && c.blocks?.some((b) => b.from >= g.now && b.from < f.sta)) return false;
-    if (!evalSegs(ctx, [...segs.filter((x) => x.start < t - ci), posSeg({ from: c.loc, to: c.base, std: t, sta: f.sta }, c, true)]).every((i) => i.level !== 'illegal' || (i.code !== 'duty7d' && i.code !== 'duty14d' && i.code !== 'duty28d'))) return false;
+    if (!evalSegs(ctx, [...before(t), posSeg({ from: c.loc, to: c.base, std: t, sta: f.sta }, c, true)]).every((i) => i.level !== 'illegal' || (i.code !== 'duty7d' && i.code !== 'duty14d' && i.code !== 'duty28d'))) return false;
     return f.sta <= recoveryAnchor(ctx, rsegs, t - ci) + LIMITS.recoveryEvery;
   });
   if (ride) {
