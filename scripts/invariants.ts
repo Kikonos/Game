@@ -673,6 +673,9 @@ export function createChecker(opts: CheckerOpts = {}) {
           gap = w.from - a.end;
           what = `${w.kind} standby${w.calledAt !== undefined ? ' (called out)' : ''}`;
         }
+        // Crew alarm round (the player's CVE291) as the engine reads it (rules.ts posRestNeed): a ticket out on its own from
+        // home base leads to an FDP away, so the rest before it is the away minimum, max(duty, 10 h), not the 12 h at home.
+        if (!w && b.sectors === 0 && home && !a.aug) need -= Math.max(a.end - a.start, 12 * H) - Math.max(a.end - a.start, 10 * H);
         etc.restChecked++;
         // v0.23.1 a rest short only by the minutes a later logged report hides (at most the cap): counted apart.
         if (gap < need - 1 && b.logged && b.logged <= LOG_CAP && !w && gap + b.logged >= need - 1) {
