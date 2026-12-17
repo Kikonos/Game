@@ -21,7 +21,7 @@ import { setOffTourHook } from './leave';
 import { confirmAlarm } from './selfCheck';
 import { restMarked } from './restMarks';
 import { lateChange, moraleShock, nextReport } from './morale';
-import { cabinFdpCap, DISCRETION, evalSegs, levelOf, LIMITS, TICKET_CONNECT, minRest, mkSeg, recoveryAnchor, tzDeltaH, worst, type LegalityIssue, type Seg } from './rules';
+import { cabinFdpCap, DISCRETION, evalSegs, levelOf, LIMITS, TICKET_CONNECT, minRest, mkSeg, posRestNeed, recoveryAnchor, tzDeltaH, worst, type LegalityIssue, type Seg } from './rules';
 import { cabinOwnReport, emptyLegsOnly, planRest, restCabinN, restLegs, restOf, restPlan } from './restPlan';
 import { aboard, aboveEmpty, cabinEarly, block28, crewCount, crewIx, crewRev, requiredEmpty, ctxOf, dhBlock, droppableHome, dutySegs, extCutAt, freshReport, locAt, noteRiders, OUT_CONNECT, outExtra, outMerges, outStillFits, passengers, planHome, planOut, posSeg, revenueRide, rideCheckIn, rideHomeFrom, ridesHome, rideLegIds, rideRoom, rideSeats, segsOf, segsTagOf, standsBy, slotAfter, snapDeparture, ticketSlotOk, takeLostRides, takeSkippedFull, ticketPrice, touchCrew, touchCrewState, typeIdOf, withoutTickets } from './timeline';
 import { changeHome, deploymentOf, guestOn, homeOf, tourDay, tourHolding, tourHomePlan, tourSpan } from './tours';
@@ -674,7 +674,7 @@ function retick(g: GameState, p: Pairing, c: CrewMember): boolean {
   // 'At VNO, not BVC', flew out to Vilnius for nothing and home again, past their 168 h recovery rest).
   const d0 = openDuties(g, p)[0];
   const dep0 = d0 ? g.flights[d0.flightIds[0]]?.from ?? d0.restAt : undefined;
-  const heldOut = d0 ? d0.deadheadIds.map((id) => g.flights[id]).find((f) => !!f && f.kind === 'deadhead' && f.status === 'scheduled' && !f.charter && f.to === dep0 && f.std > g.now + BAL.deadheadCheckIn && f.sta <= d0.report && aboard(f, c.id) && outStillFits(g, p, d0, f.from, f.std, f.sta - f.std) && f.from === locAt(c, segsOf(g, c, p.id), f.std)) : undefined;
+  const heldOut = d0 ? d0.deadheadIds.map((id) => g.flights[id]).find((f) => !!f && f.kind === 'deadhead' && f.status === 'scheduled' && !f.charter && f.to === dep0 && f.std > g.now + BAL.deadheadCheckIn && f.sta <= d0.report && aboard(f, c.id) && outStillFits(g, p, d0, f.from, f.std, f.sta - f.std) && f.from === locAt(c, segsOf(g, c, p.id), f.std) && outRested(g, c, p, f)) : undefined;
   const movedOut = heldOut ? heldOut.id : plan.out && !plan.out.rideId && !(plan.out as Partial<Flight>).id ? moveHome(g, p, c, plan.out, true) : null;
   dropWhy = 'retick';
   dropTickets(g, p, c.id, movedHome ?? undefined, movedOut ?? undefined);
@@ -683,6 +683,20 @@ function retick(g: GameState, p: Pairing, c: CrewMember): boolean {
   touchCrew(g);
   fitStandby(g, [c.id]);
   return true;
+}
+
+/**
+ * Debug round (Dec 2026, bot seed 3): a ticket out kept as booked checks in after the rest owed for the work before it.
+ * A late release moved Raquel Díaz's ticket home JED–LIS to the next day's seat (landing 03:30) and her ticket on to
+ * Hamburg at 08:00 was kept: 3:30 rest after a 10:30 duty, where the trip's check read 'Rest 3:30 < 10:30'.
+ */
+function outRested(g: GameState, c: CrewMember, p: Pairing, f: Flight): boolean {
+  const start = f.std - BAL.deadheadCheckIn;
+  let pv: Seg | null = null;
+  for (const x of segsOf(g, c, p.id)) if (x.ticketId !== f.id && x.start < start && x.end <= start + 1 && (!pv || x.end > pv.end)) pv = x;
+  if (!pv) return start >= c.restUntil;
+  if (pv.kind === 'log') return start >= Math.max(pv.end + (pv.rest || 0), c.restUntil) - 1;
+  return start >= pv.end + posRestNeed(pv, pv.rest, c.base) - 1;
 }
 
 /**
@@ -972,6 +986,34 @@ export function settleRides(g: GameState): void {
     const off = overSeats(g, f);
     if (off.length) lostRide(g, fid, off);
   }
+  for (const fid of rideLegIds(g)) {
+    const f = g.flights[fid];
+    if (!f || f.status !== 'scheduled' || f.std <= g.now) continue;
+    const late = restingRiders(g, f);
+    if (!late.length) continue;
+    f.riders = f.riders!.filter((id) => !late.includes(id));
+    if (!f.riders.length) delete f.riders;
+    lostRide(g, fid, late);
+  }
+}
+
+/**
+ * Debug round (Dec 2026, bot seed 7 --policy=3,80,6): riders off duty whose rest is not over when our flight leaves. The
+ * ride straight on after a released duty is logged with it (its rest counts from the ride's landing), so it leaves inside
+ * that rest; one that slipped past STRAIGHT_ON is no longer part of that day. 6E5001 DOH–DEL, Catarina Sousa's ride home
+ * at 05:35, was held at the gate and moved to 19:25: she rode it 8:20 after the duty was logged off, 11:10 being due.
+ * They come off and are re-planned (a later trip's ride or ticket, else home) once rested.
+ */
+function restingRiders(g: GameState, f: Flight): string[] {
+  const out: string[] = [];
+  for (const id of f.riders ?? []) {
+    const c = g.crew[id];
+    if (!c || c.status === 'onDuty' || c.restUntil <= f.std) continue;
+    let straight = false;
+    for (const d of Object.values(g.duties)) if (d.done && d.deadheadIds.includes(f.id) && f.std - d.release <= STRAIGHT_ON && g.pairings[d.pairingId]?.slots.some((x) => x.crewId === id)) straight = true;
+    if (!straight) out.push(id);
+  }
+  return out;
 }
 
 /** v0.12.1 at departure: riders beyond the seats left once the passengers are aboard stay behind and are re-planned. */

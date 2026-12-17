@@ -294,6 +294,16 @@ export function minRest(i: RestInput): number {
  */
 export const TICKET_CONNECT = 75;
 
+/**
+ * The rest owed after `pv` before a ticket out on its own (positioning, no FDP): the away minimum (ORO.FTL.235(b)),
+ * max(preceding duty, 10 h), where `need` (pv's own rest) reads the 12 h at home base (the player's CVE291 round).
+ */
+export function posRestNeed(pv: Seg, need: number, base: string): number {
+  if (pv.kind === 'log' || pv.aug || pv.at !== base) return need;
+  const dm = pv.end - pv.start;
+  return need - (Math.max(dm, 12 * H) - Math.max(dm, 10 * H));
+}
+
 export const LIMITS = {
   duty7d: 60 * H,
   duty14d: 110 * H,
@@ -653,11 +663,7 @@ export function evalSegs(ctxIn: TimelineCtx, segsIn: Seg[]): LegalityIssue[] {
   // starts there. A ticket out on its own (positioning, no FDP) leads to an FDP away from base, so the rest before it is
   // the away minimum (b): max(preceding duty, 10 h). Léa Bernard came home on a ticket at 09:35 and rode out to Fuerteventura
   // at 20:00 for a duty the next day: "Rest 10:25 < 12:00", an alarm with every rest clearly fine.
-  const restBefore = (nx: Seg, pv: Seg, need: number): number => {
-    if (nx.kind !== 'pos' || pv.kind === 'log' || pv.aug || pv.at !== ctx.base) return need;
-    const dm = pv.end - pv.start;
-    return need - (Math.max(dm, 12 * H) - Math.max(dm, 10 * H));
-  };
+  const restBefore = (nx: Seg, pv: Seg, need: number): number => (nx.kind === 'pos' ? posRestNeed(pv, need, ctx.base) : need);
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i];
     if (s.ext && s.kind !== 'log') {

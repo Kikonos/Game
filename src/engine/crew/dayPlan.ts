@@ -14,7 +14,7 @@ import type { CrewMember, Duty, GameState, Minute, MonthKey, StandbyKind, StatsR
 import { hash } from '../core/util';
 import { moraleShock } from './morale';
 import { evalSegs, offsetAt, tzDeltaH, type LegalityIssue, type Seg } from './rules';
-import { noteRecovery, onStandby, pruneStandby } from './standby';
+import { dropStandby, noteRecovery, onStandby, pruneStandby, restAfterWindow } from './standby';
 import { crewIx, ctxOf, locAt, segsOf, standbySeg, touchCrewState, typeIdOf } from './timeline';
 import { guestOn } from './avail';
 
@@ -1403,6 +1403,18 @@ export function fitStandby(g: GameState, ids: Iterable<string>): void {
   for (const id of ids) {
     const c = g.crew[id];
     if (!c?.standby) continue;
+    // Debug round (Dec 2026, bot seed 6 --base=PRG): work now given inside a window already under way (a ticket home at
+    // 08:00 booked at midnight, as a hotel standby 00:00-12:00 began) is a call-out from it, as dropStandby reads work
+    // given now: the window was left uncalled, the ticket inside it.
+    const running = c.standby.find((w) => w.calledAt === undefined && w.kind !== 'reserve' && w.from <= g.now && g.now < w.to);
+    if (running) {
+      const x = segsOf(g, c).find((y) => (y.kind === 'pos' || y.kind === 'duty') && y.start >= g.now && y.start < running.to + restAfterWindow(c, running));
+      if (x) {
+        dropStandby(g, c, x.start, x.end);
+        changed = true;
+      }
+      if (!c.standby) continue;
+    }
     const future = c.standby.filter((w) => w.calledAt === undefined && w.from > g.now).sort((a, b) => a.from - b.from);
     if (!future.length) continue;
     const starts = new Set(future.map((w) => w.from));
