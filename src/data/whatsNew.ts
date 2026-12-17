@@ -16,6 +16,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.30.2',
+    name: 'Training department',
+    features: [
+      'Crew › Training: every upgrade, class, move, cadet course and check in one place, each with Cancel.',
+      'A live training board: who is in training now, who starts and finishes soon, checks due, training spend and a 12 week chart.',
+    ],
+    improvements: [],
+  },
+  {
     version: 'v0.30.1',
     name: 'Crew checks',
     features: [],
