@@ -709,6 +709,12 @@ export function rideHomeTogether(g: GameState): void {
 export function shiftOk(g: GameState, f: Flight, id: string, std: Minute, sta: Minute): boolean {
   const o = g.crew[id];
   if (!o) return true;
+  // Debug round (bot seed 5 --aug, 1 Feb 2028): a set's ticket out moved a night earlier for a later trip, into two cabin
+  // crew's recurrent check day at home (their sick, leave and training days are blocks, not segs, so the limits below
+  // never saw them): they rode it out while in training. A move into a block it was clear of is no legal move.
+  const hit = (a: Minute, z: Minute) => (o.blocks ?? []).filter((b) => b.why !== 'joining' && b.from < z && b.to > a);
+  const was0 = new Set(hit(f.std, f.sta));
+  if (hit(std, sta).some((b) => !was0.has(b))) return false;
   const segs = segsOf(g, o);
   const seg = segs.find((x) => x.ticketId === f.id && x.kind === 'pos');
   let moved: Seg[];
