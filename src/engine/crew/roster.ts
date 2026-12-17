@@ -971,6 +971,34 @@ export function settleRides(g: GameState): void {
     const off = overSeats(g, f);
     if (off.length) lostRide(g, fid, off);
   }
+  for (const fid of rideLegIds(g)) {
+    const f = g.flights[fid];
+    if (!f || f.status !== 'scheduled' || f.std <= g.now) continue;
+    const late = restingRiders(g, f);
+    if (!late.length) continue;
+    f.riders = f.riders!.filter((id) => !late.includes(id));
+    if (!f.riders.length) delete f.riders;
+    lostRide(g, fid, late);
+  }
+}
+
+/**
+ * Debug round (Dec 2026, bot seed 7 --policy=3,80,6): riders off duty whose rest is not over when our flight leaves. The
+ * ride straight on after a released duty is logged with it (its rest counts from the ride's landing), so it leaves inside
+ * that rest; one that slipped past STRAIGHT_ON is no longer part of that day. 6E5001 DOH–DEL, Catarina Sousa's ride home
+ * at 05:35, was held at the gate and moved to 19:25: she rode it 8:20 after the duty was logged off, 11:10 being due.
+ * They come off and are re-planned (a later trip's ride or ticket, else home) once rested.
+ */
+function restingRiders(g: GameState, f: Flight): string[] {
+  const out: string[] = [];
+  for (const id of f.riders ?? []) {
+    const c = g.crew[id];
+    if (!c || c.status === 'onDuty' || c.restUntil <= f.std) continue;
+    let straight = false;
+    for (const d of Object.values(g.duties)) if (d.done && d.deadheadIds.includes(f.id) && f.std - d.release <= STRAIGHT_ON && g.pairings[d.pairingId]?.slots.some((x) => x.crewId === id)) straight = true;
+    if (!straight) out.push(id);
+  }
+  return out;
 }
 
 /** v0.12.1 at departure: riders beyond the seats left once the passengers are aboard stay behind and are re-planned. */
