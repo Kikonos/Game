@@ -892,10 +892,16 @@ export function standsBy(g: GameState, p: Pairing, d: Duty, crewId: string): boo
   if (d.flightIds.some((fid) => { const f = g.flights[fid]; return !!f && f.status !== 'scheduled' && f.status !== 'cancelled' && (f.crewIds.includes(crewId) || aboard(f, crewId)); })) return false;
   if (seat.reserve) return true;
   if ((seat.role !== 'CPT' && seat.role !== 'FO') || !p.tour) return false;
+  // Debug round (Dec 2026): a relief pilot is where they stood by. A leg of this duty already left without them: they
+  // stay at the station for the rest of it; and the set away from the station after a duty they stood by for: they
+  // join it again only where it leaves the station (the player's save: KQ2020 NBO–BOM diverted to Goa, the duty now
+  // ended in Mumbai and the relief first officer, still at Nairobi, was put on GOI–BOM and BOM–NBO).
+  if (d.flightIds.some((fid) => { const f = g.flights[fid]; return !!f && (f.status === 'enroute' || f.status === 'done'); })) return true;
+  const st = reserveStation(g, p, d);
+  if ((g.flights[d.flightIds[0]]?.from ?? d.restAt) !== st && awayWithout(g, p, d, crewId, st)) return true;
   const pilots = p.slots.filter((s) => s.crewId && !s.reserve && (s.role === 'CPT' || s.role === 'FO'));
   const need = 2 + d.augment;
   if (pilots.length <= need) return false;
-  const st = reserveStation(g, p, d);
   if (d.restAt !== st || (g.flights[d.flightIds[0]]?.from ?? d.restAt) !== st) return false;
   const op = new Set<CrewSlot>();
   const cpt = pilots.find((s) => s.role === 'CPT');
@@ -907,6 +913,19 @@ export function standsBy(g: GameState, p: Pairing, d: Duty, crewId: string): boo
     op.add(s);
   }
   return !op.has(seat);
+}
+
+/**
+ * Debug round (Dec 2026): the set is away from station `st` at the start of duty d and crewId was left there: the
+ * trip's duty before d ended away from `st` and they stood by for it (standsBy). Pure.
+ */
+function awayWithout(g: GameState, p: Pairing, d: Duty, crewId: string, st: string): boolean {
+  let prev: Duty | undefined;
+  for (const id of p.dutyIds) {
+    const x = g.duties[id];
+    if (x && x !== d && x.report < d.report && (!prev || x.report > prev.report)) prev = x;
+  }
+  return !!prev && prev.restAt !== st && standsBy(g, p, prev, crewId);
 }
 
 /** Where a reserve stands by for duty d: the deployment's base, else the duty's departure. */
