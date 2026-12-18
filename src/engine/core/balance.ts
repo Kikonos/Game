@@ -276,7 +276,9 @@ export const BAL = {
   conv: {
     // v0.12.1 a pilot CCQ (cross crew qualification onto a common type) takes 10 days (was 14).
     pilotDays: 42, pilotCost: { narrow: 38_000, wide: 52_000 }, pilotCcqDays: 10, pilotCcqCost: 15_000,
-    cabinDays: 8, cabinCost: 1_800, cabinCcqDays: 3, cabinCcqCost: 600,
+    // v0.30.4 the player: cabin crew already flying for us take far fewer days on a new type. EASA ORO.CC.125 sets no
+    // length: airlines run 3 to 5 days for a new type (doors, slides, equipment), a day or two for a similar one.
+    cabinDays: 4, cabinCost: 1_800, cabinCcqDays: 2, cabinCcqCost: 600,
     classMax: 20, pilotStaggerDays: 14, cabinParallel: 2, leadDays: 2, maxAheadDays: 120,
     refundFull: 14, bondMonths: 24, bondFactor: 0.3,
     // v0.12.1 Airbus Mixed Fleet Flying: the A320 family and the A330/340 are common types too (CCQ, both ratings kept).

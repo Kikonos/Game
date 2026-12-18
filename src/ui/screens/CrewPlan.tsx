@@ -53,8 +53,9 @@ function idleTypes(g: GameState, plans: FamilyPlan[]): { family: RatingFamily; p
 /** v0.30.3 one converting line: '4 CPT to the 777 · from 9 Oct', '4 CPT from the 737 · fly it 19 Nov', '9 FO to CPT · by 16 Oct'. */
 function moveWords(g: GameState, m: FamilyMove): string {
   const day = baseDay(g, m.at);
+  if (m.dir === 'hire') return `${m.n} ${m.role} hired · ${m.n === 1 ? 'joins' : 'last joins'} ${day}`;
   if (m.dir === 'up') return `${m.n} ${m.role} → ${m.to} · ${m.at <= g.now ? 'done' : `by ${day}`}`;
-  if (m.dir === 'out') return `${m.n} ${m.role} → ${m.other ?? 'another type'} · ${m.at <= g.now ? 'gone' : `from ${day}`}`;
+  if (m.dir === 'out') return `${m.n} ${m.role} → ${m.other ?? 'another type'} · ${m.at <= g.now ? 'in class' : `from ${day}`}`;
   return `${m.n} ${m.role} from ${m.other ?? 'another type'} · flying ${day}`;
 }
 

@@ -559,6 +559,7 @@ export function crewSupply(g: GameState, fams: Map<RatingFamily, { need: Partial
     return need(f, r) - (out.get(`${f}:${r}`)?.have ?? 0) - spare;
   };
   const multi: { c: GameState['crew'][string]; fs: RatingFamily[] }[] = [];
+  const gainers: { c: GameState['crew'][string]; fs: RatingFamily[]; gain: RatingFamily }[] = [];
   for (const c of Object.values(g.crew).sort((a, b) => (a.id < b.id ? -1 : 1))) {
     if (c.notice) continue;
     for (const f of losing.get(c.id) ?? []) if (fams.has(f) && !stays.get(c.id)?.includes(f)) cell(f, c.role).out++;
@@ -575,6 +576,16 @@ export function crewSupply(g: GameState, fams: Map<RatingFamily, { need: Partial
     for (const f of stays.get(c.id) ?? []) add(f, c, [f]);
     const fs = [...c.ratings.filter((f) => fams.has(f) && !losing.get(c.id)?.includes(f)), ...(gaining.get(c.id) ?? [])];
     if (!fs.length) continue;
+    // v0.30.4 the player: "From the moment I book a class they should stop counting for the fleet they're leaving and
+    // start counting for the fleet they're joining." Was home first (only what their own fleet could spare counted on
+    // the new one), so pursers booked onto the A380 still showed it short.
+    const gain = gaining.get(c.id)?.[0];
+    if (gain) {
+      // Those giving the old type up count on the new one from booking. Those keeping it: decided once the rest are counted.
+      if (!fs.some((f) => f !== gain && c.ratings.includes(f))) add(gain, c, fs);
+      else gainers.push({ c, fs, gain });
+      continue;
+    }
     if (fs.length === 1) add(fs[0], c, fs);
     else multi.push({ c, fs });
   }
@@ -585,6 +596,17 @@ export function crewSupply(g: GameState, fams: Map<RatingFamily, { need: Partial
   for (const m of multi) {
     if (gap(m.fs[0], m.c.role) > 0) add(m.fs[0], m.c, m.fs);
     else spill.push(m);
+  }
+  // v0.30.4 crew in a class onto a new type who keep their old one (cabin crew, a pilot's CCQ) count on the new type
+  // from booking, unless the type they fly today would be short without them (they still fly it). Was: spare ones spilled to whichever fleet wanted most, so 4
+  // pursers booked onto the A380 showed it short by 1. Shown as going on the type they leave.
+  for (const { c, fs, gain } of gainers) {
+    const keep = fs.find((f) => f !== gain && c.ratings.includes(f))!;
+    if (gap(keep, c.role) > 0) add(keep, c, fs);
+    else {
+      add(gain, c, fs);
+      if (!losing.get(c.id)?.length) cell(keep, c.role).out++;
+    }
   }
   // v0.23 a spare senior also counts for the junior seats nobody fills yet (a purser in a cabin crew seat), at home
   // first: three pursers beyond the 737's need sat there as spare while the 757/767 they were also booked onto read
@@ -788,7 +810,8 @@ export const familyOf = (typeId: string): RatingFamily | null => ACMI_TYPES[type
 
 /** v0.30.3 one line of who is converting on a fleet: in from a class, out to one, or up a rank. */
 export interface FamilyMove {
-  dir: 'in' | 'out' | 'up';
+  /** v0.30.4 'hire': hired, not joined yet. */
+  dir: 'in' | 'out' | 'up' | 'hire';
   role: Role;
   /** The rank a course ends in ('up'). */
   to?: Role;
@@ -816,7 +839,9 @@ export function familyMoves(g: GameState): Map<RatingFamily, FamilyMove[]> {
       const c = g.crew[id];
       if (!c || c.notice) continue;
       const lost = ratingsLost(c, k);
-      for (const f of lost) put(f, { dir: 'out', role: c.role, n: 1, other: LABEL[k.family], at: k.group === 'pilot' ? k.start : k.end });
+      // v0.30.4 cabin crew who keep their types still leave the fleet they work on today (the first one held).
+      const leaves = lost.length ? lost : c.ratings.includes(k.family) ? [] : c.ratings.slice(0, 1);
+      for (const f of leaves) put(f, { dir: 'out', role: c.role, n: 1, other: LABEL[k.family], at: k.group === 'pilot' ? k.start : k.end });
       if (!c.ratings.includes(k.family)) {
         const from = lost[0] ?? c.ratings[0];
         put(k.family, { dir: 'in', role: c.role, n: 1, ...(from ? { other: LABEL[from] } : {}), at: k.end });
@@ -829,6 +854,13 @@ export function familyMoves(g: GameState): Map<RatingFamily, FamilyMove[]> {
     if (!c || c.notice || !c.ratings.includes(t.family)) continue;
     if (t.kind === 'command' ? c.role !== 'FO' : c.role !== 'CC') continue;
     put(t.family, { dir: 'up', role: c.role, to: t.kind === 'command' ? 'CPT' : 'PUR', n: 1, at: t.end });
+  }
+  // v0.30.4 the player's 777 read 'complete with joiners' while its hires joined after the Sydney base began: when they
+  // join, by rank (the last one's day).
+  for (const c of Object.values(g.crew)) {
+    if (c.status !== 'joining' || c.notice || !c.ratings[0]) continue;
+    const at = c.blocks?.find((b) => b.why === 'joining')?.to ?? g.now;
+    put(c.ratings[0], { dir: 'hire', role: c.role, n: 1, at });
   }
   return out;
 }

@@ -94,3 +94,10 @@
 .cp-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
 .cp-card:has(.cp-tight) .cp-actions .btn { min-height: 34px; }
 @media (max-width: 700px) { .cp-table.cp-tight .cp-role-w { display: none; } }
+/* v0.30.4 the player: "The crew ratings text goes out of the sides and the page slides sideways." The moves and the
+   notes wrap, and a long pill wraps inside the card. */
+.cp-moves, .cp-notes { flex-wrap: wrap; min-width: 0; }
+.cp-moves .cp-pill, .cp-notes .cp-pill { white-space: normal; max-width: 100%; }
+.cp-mv.in, .cp-mv.up, .cp-mv.hire { color: var(--good); }
+.cp-mv.out { color: var(--warn); }
+.cp-card { min-width: 0; }

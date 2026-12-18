@@ -194,6 +194,12 @@ export const FIXED_REPORTS: Record<string, FixedReport> = {
   bmxffahpldwj9: { version: 'v0.30', what: 'checked: an older v0.28.2 alarm, looked at and fixed in v0.28.3.' },
   bmxffakgndffu: { version: 'v0.30', what: 'checked: an older v0.28.2 alarm, looked at and fixed in v0.28.3.' },
   bmxfy4via529v: { version: 'v0.30', what: 'checked: an older v0.28.2 alarm, looked at and fixed in v0.28.3.' },
+  // v0.30.4 the player's reports of 18 Dec.
+  bmxtir92p44p1: { version: 'v0.30.4', what: 'Cabin crew already flying for us take 4 days on a new type (2 on a similar one), was 8.' },
+  bmxtisfv8g717: { version: 'v0.30.4', what: 'A second booking on the same course and days joins the class: one A380 cabin class, not two.' },
+  bmxtiw9npmt1: { version: 'v0.30.4', what: 'Crew booked onto a class count on the new fleet from booking: the A380 pursers show.' },
+  bmxtj1r4k5tj4: { version: 'v0.30.4', what: 'Crew booked onto a class count on the new fleet from booking, in green under Converting.' },
+  bmxtjm1oz56rk: { version: 'v0.30.4', what: 'Planning shows when hires join and who leaves, booking warns when it takes most of a fleet’s pilots, and the cards no longer slide sideways.' },
 };
 
 /** 'v0.17.2' → [0, 17, 2]. Pure. */

@@ -237,7 +237,8 @@ describe('class planner: save and load, and the course itself', () => {
         if (!c) continue;
         expect(c.ratings).toContain(F);
         expect(c.ratings).toContain('B737');
-        expect(c.blocks?.some((b) => b.why === 'training' && b.to > x.now) ?? false).toBe(false);
+        // (A recurrent check day later on is not the class.)
+        expect(c.blocks?.some((b) => b.why === 'training' && !b.rc && b.to > x.now) ?? false).toBe(false);
       }
     }
     expect(JSON.stringify(h.crew) === JSON.stringify(g.crew), 'same crew after the class either way').toBe(true);

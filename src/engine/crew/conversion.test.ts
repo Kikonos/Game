@@ -31,6 +31,19 @@ describe('conversion classes', () => {
     expect(familyLabel('B777')).toBe('B777');
   });
 
+  it('v0.30.4 a second booking onto the same course and days joins the class (the player: two A380 cabin classes)', () => {
+    const g = rich();
+    const a = addCrew(g, { CC: 3 }, 'B737');
+    const b = addCrew(g, { CC: 4 }, 'B737');
+    const s0 = start(g);
+    expect(startConversion(g, { crewIds: a, family: 'A330/340', start: s0 }).ok).toBe(true);
+    expect(startConversion(g, { crewIds: b, family: 'A330/340', start: s0 }).ok).toBe(true);
+    const ks = conversionClasses(g).filter((k) => k.family === 'A330/340');
+    expect(ks).toHaveLength(1);
+    expect([...ks[0].crewIds].sort()).toEqual([...a, ...b].sort());
+    expect(ks[0].end - ks[0].start).toBe(4 * DAY);
+  });
+
   it('12 pilots + 33 cabin → P1 (12), C1 (17), C2 (16); pilots CPT/FO alternately', () => {
     const g = rich();
     // v0.12.1 B737 crew: a full course (A320 crew take the CCQ onto the A330).
@@ -41,7 +54,7 @@ describe('conversion classes', () => {
     const p1 = plan.classes[0];
     expect(p1.crewIds.slice(0, 4).map((id) => g.crew[id].role)).toEqual(['CPT', 'FO', 'CPT', 'FO']);
     expect(p1.end - p1.start).toBe(42 * DAY);
-    expect(plan.classes[1].end - plan.classes[1].start).toBe(8 * DAY);
+    expect(plan.classes[1].end - plan.classes[1].start).toBe(4 * DAY);
     expect(p1.phases.map((x) => x.label)).toEqual(['Ground school', 'Simulator', 'Skill test & base training', 'Line training & line check']);
     expect(plan.cost).toBe(12 * BAL.conv.pilotCost.wide + 33 * BAL.conv.cabinCost);
     // Seniors are spread over the cabin classes.
@@ -85,7 +98,7 @@ describe('conversion classes', () => {
     expect(fmtDate(s0)).toBe('3 Jun 2027');
     expect(startConversion(g, { crewIds: ids, family: 'A330/340', start: s0 }).ok).toBe(true);
     expect(g.messages[0].body).toMatch(/A330-P1 \(2\) 4 Jun – 15 Jul 2027/);
-    expect(g.messages[0].body).toMatch(/A330-C1 \(4\) 4 Jun – 11 Jun/);
+    expect(g.messages[0].body).toMatch(/A330-C1 \(4\) 4 Jun – 7 Jun/);
     const b = crewCalendar(g, ids[0], s0, s0 + DAY).find((x) => x.kind === 'training')!;
     expect(b.detail).toMatch(/ends 15 Jul 2027/);
   });

@@ -73,8 +73,9 @@ const PHASES: Record<`${Group}:${Course}`, [string, number, number][]> = {
   'pilot:full': [['Ground school', 1, 12], ['Simulator', 13, 28], ['Skill test & base training', 29, 30], ['Line training & line check', 31, 42]],
   // v0.12.1 CCQ in 10 days (was 14): differences ground school, simulator, line check.
   'pilot:ccq': [['Differences ground', 1, 3], ['Simulator', 4, 8], ['Line check', 9, 10]],
-  'cabin:full': [['Ground & safety', 1, 5], ['Doors, slides, fire & first aid', 6, 7], ['Exam & familiarisation', 8, 8]],
-  'cabin:ccq': [['Differences course', 1, 3]],
+  // v0.30.4 4 days for crew already flying for us (was 8).
+  'cabin:full': [['Type ground school', 1, 2], ['Doors, slides & equipment', 3, 3], ['Exam & familiarisation', 4, 4]],
+  'cabin:ccq': [['Differences course', 1, 2]],
 };
 
 /** v0.23 the phases of a class with their dates (the class planner's strip). Pure. */
@@ -388,6 +389,16 @@ export function conversionPlan(g: GameState, r: ConversionRequest, opts?: { quic
       if (have < l.need) warnings.push({ level: have < l.need * 0.8 ? 'bad' : 'warn', text: `${familyLabel(l.family)} ${ROLE_PL[l.role]} during the course: ${have} of ${l.need} needed` });
     }
     const lost = included.filter((id) => g.crew[id].role === l.role && g.crew[id].ratings.includes(l.family) && !ratingsAfter[id].includes(l.family)).length;
+    // v0.30.4 the player took 5 of the 6 captains flying the 777 for an A330 class: the hires on the way hid it (the
+    // counts above include crew not joined yet). Said in numbers: who flies it today, who joins and when.
+    if (lost) {
+      const today = Object.values(g.crew).filter((c) => c.role === l.role && c.ratings.includes(l.family) && !c.notice && c.status !== 'joining' && !conversionClasses(g).some((k) => k.crewIds.includes(c.id))).length;
+      if (lost * 2 >= today) {
+        const joins = Object.values(g.crew).filter((c) => c.role === l.role && c.ratings.includes(l.family) && c.status === 'joining');
+        const last = Math.max(0, ...joins.map((c) => c.blocks?.find((b) => b.why === 'joining')?.to ?? 0));
+        warnings.push({ level: 'warn', text: `Takes ${lost} of the ${today} ${familyLabel(l.family)} ${ROLE_PL[l.role]} flying today${joins.length ? `. ${joins.length} more join by ${fmtDayAt(g.company.homeBase, last)}` : ''}` });
+      }
+    }
     if (lost) {
       const have = l.have - lost;
       if (have < l.need) warnings.push({ level: have < l.need * 0.8 ? 'bad' : 'warn', text: `After the course: ${familyLabel(l.family)} ${ROLE_PL[l.role]} ${have} of ${l.need}` });
@@ -420,10 +431,15 @@ export function startConversion(g: GameState, r: ConversionRequest): ActionResul
   g.classes ??= {};
   const ids: string[] = [];
   for (const k of plan.classes) {
-    const id = nextId(g, 'tc');
-    const cls: TrainingClass = {
-      id, no: k.no, family: r.family, group: k.group, course: k.course, start: k.start, end: k.end, crewIds: [...k.crewIds], costPerHead: k.costPerHead, status: 'planned',
+    // v0.30.4 the player: "Why are there two cabin crew classes on the A380 on the same dates? Shouldn't it be one?" A
+    // second booking onto the same course and days joins the class not started yet, while it has room.
+    const into: TrainingClass | undefined = Object.values(g.classes).find((x) => x.status === 'planned' && x.family === r.family && x.group === k.group && x.course === k.course && x.start === k.start && x.end === k.end && x.costPerHead === k.costPerHead && x.crewIds.length + k.crewIds.length <= BAL.conv.classMax);
+    const id = into?.id ?? nextId(g, 'tc');
+    const cls: TrainingClass = into ?? {
+      id, no: k.no, family: r.family, group: k.group, course: k.course, start: k.start, end: k.end, crewIds: [], costPerHead: k.costPerHead, status: 'planned',
     };
+    if (into) k.no = into.no;
+    cls.crewIds.push(...k.crewIds);
     for (const cid of k.crewIds) {
       const c = g.crew[cid];
       if (k.group === 'cabin' && c.ratings.length >= 3) {
@@ -437,7 +453,7 @@ export function startConversion(g: GameState, r: ConversionRequest): ActionResul
       dropStandby(g, c, k.start, k.end);
     }
     g.classes[id] = cls;
-    ids.push(id);
+    if (!ids.includes(id)) ids.push(id);
   }
   post(g, 'training', -plan.cost);
   // Their work from the day before the class to its end goes back to the auto-roster (anyone away comes home

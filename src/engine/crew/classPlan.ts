@@ -1007,6 +1007,23 @@ function* solve(g: GameState, req: ClassPlanRequest, prep: Prep): Generator<void
   if (short.length) warnings.push({ level: 'bad', text: `${short.length} flight${short.length === 1 ? '' : 's'} left short: ${short.slice(0, 3).join(', ')}${short.length > 3 ? '…' : ''}` });
   if (thin.length) warnings.push({ level: 'warn', text: `Thin ${thin.slice(0, 2).join('; ')}${thin.length > 2 ? '…' : ''}` });
   for (const e of new Set(run?.errors ?? [])) warnings.push({ level: 'bad', text: e });
+  // v0.30.4 the player's 777: the planner took 5 of its 6 working captains for the A330, counting hires not joined yet.
+  // Said in numbers, per fleet and rank they leave: who flies it today, who joins and when.
+  const taken = new Map<string, number>();
+  for (const k of classes) for (const id of k.crewIds) {
+    const c = g.crew[id];
+    if (!c) continue;
+    for (const f of c.ratings) if (f !== req.family && !c.ratings.includes(req.family)) taken.set(`${f}:${c.role}`, (taken.get(`${f}:${c.role}`) ?? 0) + 1);
+  }
+  for (const [key, n] of taken) {
+    const [f, r] = key.split(':') as [RatingFamily, Role];
+    if (!isPilot(r)) continue;
+    const today = Object.values(g.crew).filter((c) => c.role === r && c.ratings.includes(f) && !c.notice && c.status !== 'joining' && !conversionClasses(g).some((k) => k.crewIds.includes(c.id))).length;
+    if (n * 2 < today) continue;
+    const joins = Object.values(g.crew).filter((c) => c.role === r && c.ratings.includes(f) && c.status === 'joining');
+    const last = Math.max(0, ...joins.map((c) => c.blocks?.find((b) => b.why === 'joining')?.to ?? 0));
+    warnings.push({ level: 'warn', text: `Takes ${n} of the ${today} ${familyWord(f)} ${ROLE_PL[r]} flying today${joins.length ? `. ${joins.length} more join by ${fmtDayAt(home, last)}` : ''}` });
+  }
   const late = by !== null && finish !== null && finish > by;
   const lk = lockOf(g, 'training');
   if (lk) warnings.push({ level: 'bad', text: lk });

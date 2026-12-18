@@ -29,7 +29,7 @@ const rich = (seed = 5): GameState => {
 const start = (g: GameState) => conversionEarliest(g);
 
 describe('v0.12.1 CCQ A320 ↔ A330', () => {
-  it('an A320 pilot onto the A330: a 10-day CCQ, keeps the A320, no bond; cabin crew a 3-day course', () => {
+  it('an A320 pilot onto the A330: a 10-day CCQ, keeps the A320, no bond; cabin crew a 2-day course', () => {
     const g = rich();
     const [fo] = addCrew(g, { FO: 1 });
     const [cc] = addCrew(g, { CC: 1 });
@@ -42,7 +42,7 @@ describe('v0.12.1 CCQ A320 ↔ A330', () => {
     expect(BAL.conv.pilotCcqCost).toBeGreaterThanOrEqual(15_000);
     expect(BAL.conv.pilotCcqCost).toBeLessThanOrEqual(20_000);
     expect(c.course).toBe('ccq');
-    expect(c.end - c.start).toBe(3 * DAY);
+    expect(c.end - c.start).toBe(2 * DAY);
     expect(plan.ratingsAfter[fo]).toEqual(['A320', 'A330/340']);
     expect(startConversion(g, { crewIds: [fo, cc], family: 'A330/340', start: start(g) }).ok).toBe(true);
     const k = classOf(g, fo)!;
