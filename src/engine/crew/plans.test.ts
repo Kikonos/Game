@@ -39,7 +39,7 @@ describe('Crew › Plans: the list', () => {
     expect(enrolCadets(g, { family: 'A320', count: 2 }).ok).toBe(true);
     const rows = crewPlans(g);
     const up = rows.find((r) => r.kind === 'upgrade')!;
-    expect(up).toMatchObject({ crewId: fo, from: 'FO', to: 'CPT', status: 'underway', what: 'Command course' });
+    expect(up).toMatchObject({ crewId: fo, from: 'FO', to: 'CPT', status: 'underway', what: expect.stringMatching(/command course$/) });
     expect(up.ticks!.length).toBe(3);
     const k = rows.find((r) => r.kind === 'class')!;
     expect(k).toMatchObject({ status: 'booked', people: 2, to: '737', progress: 0 });

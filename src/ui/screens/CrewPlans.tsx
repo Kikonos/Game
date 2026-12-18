@@ -15,7 +15,7 @@ import { PopBox, usePopover } from '../components/Term';
 import { money } from '../format';
 import { lockOf } from '../../engine/scenario';
 import { store } from '../store';
-import { groupOf, KIND_ORDER, type PlanGroup, planRowsShown, STATUS_WORD } from './crewPlansLogic';
+import { groupOf, KIND_ORDER, type PlanGroup, planRowsShown, STATUS_TIP, STATUS_WORD } from './crewPlansLogic';
 import { trainingDash } from './trainingDash';
 
 const GROUP: Record<PlanGroup, { label: string; icon: LucideIcon }> = {
@@ -181,7 +181,7 @@ export function PlansView({ g }: { g: GameState }) {
             const n = count(kind, s);
             const S = STATUS_ICON[s];
             return (
-              <button key={s} className={`pl-stat ${s} ${status === s ? 'on' : ''}`} onClick={() => setStatus(status === s ? 'all' : s)} aria-pressed={status === s} disabled={!n && status !== s}>
+              <button key={s} className={`pl-stat ${s} ${status === s ? 'on' : ''}`} onClick={() => setStatus(status === s ? 'all' : s)} aria-pressed={status === s} disabled={!n && status !== s} data-tip={STATUS_TIP[s]}>
                 <S /><b className="num">{n}</b><span className="tiny">{STATUS_WORD[s]}</span>
               </button>
             );
@@ -194,7 +194,9 @@ export function PlansView({ g }: { g: GameState }) {
             return <button key={k} className={`chip pl-kind ${kind === k ? 'on' : ''}`} onClick={() => setKind(kind === k ? 'all' : k)} aria-pressed={kind === k}><I /> {GROUP[k].label} <span className="num">{count(k, status)}</span></button>;
           })}
           <Help title="Training">
-            <p>Upgrades, type changes, base moves, cadets and checks, booked or under way.</p>
+            <p>Upgrades, type changes, base moves, cadets and checks.</p>
+            {(['underway', 'booked', 'planned'] as PlanStatus[]).map((s) => <p key={s}><b>{STATUS_WORD[s]}</b>: {STATUS_TIP[s]}</p>)}
+            <p>Crew in a class or course count in Planning for the fleet and rank they will fly.</p>
             <p>Cancel shows what you get back and what it does to the person first.</p>
           </Help>
         </div>

@@ -1038,7 +1038,7 @@ export { clientCrewOf, clientCrewRows, mixedCrewFlavour, mixedCrewText } from '.
 // v0.7.4 crew planning by type family (crew sets) and the round-up hire.
 export { ceilDay, courseLeaveLine, courseStartLine, courseWindow, leaveIn, tripEnd, type CourseWindow } from './courseStart';
 export { cancelCourse, cancelPlan, courseRefundShare, crewPlans, planCancelQuote, plansAttention, type PlanCancel, type PlanKind, type PlanRow, type PlanStatus } from './plans';
-export { awayOnDryLease, completeSets, crewPlan, familyName, HOME_FLOOR, homeFloor, missingFor, roundTargets, roundUpQuote, roundUpRoles, SET_ROLES, SETS_DETACHED, SETS_WHY, setsForStation, setWords, type FamilyPlan, type RoundUpLine, type SetRole, type TypeSet } from './sets';
+export { awayOnDryLease, completeSets, crewPlan, familyMoves, familyName, type FamilyMove, HOME_FLOOR, homeFloor, missingFor, roundTargets, roundUpQuote, roundUpRoles, SET_ROLES, SETS_DETACHED, SETS_WHY, setsForStation, setWords, type FamilyPlan, type RoundUpLine, type SetRole, type TypeSet } from './sets';
 
 export { lifoOrder, crewUtilisation, hireHold, makeRedundant, planGauge, planHoldLine, offerUnpaidLeave, redundancyQuote, REDUNDANCY, roleWords, severanceMonths, unpaidQuote, UNPAID, UTIL_TYPICAL, type PlanGauge, type RedundancyQuote, type UnpaidQuote, type UtilGroup, type UtilPerson, type UtilSurplus, type Utilisation } from './utilisation';
 export { EXIT_LABEL, EXIT_ORDER, exitOptions, letGo, offerPackage, packageChance, packageQuote, costMeter, noticeMeter, teamMeter, unionMeter, type ExitOption, type PackageQuote, type PackageSize } from './exits';

@@ -138,6 +138,12 @@ export interface SetRole {
   joining: number;
   /** v0.23 of `joining`: in a booked or running class onto this family (they fly it when the course ends). */
   inClass: number;
+  /** v0.30.3 of `joining`: on a command (purser) course on this family, counted in the rank it ends in. */
+  up: number;
+  /** v0.30.3 converting in: `inClass` + `up` (in `have`). */
+  convIn: number;
+  /** v0.30.3 converting out, not in `have`: going to a class on another type, or up a rank. */
+  convOut: number;
   /** Of `have`: sick, on leave or in training now. */
   away: number;
   /** Of `have`: cabin crew (or pilots) who also hold another fleet type, counted here once. */
@@ -494,13 +500,24 @@ export function crewSupply(g: GameState, fams: Map<RatingFamily, { need: Partial
       gaining.set(id, [...(gaining.get(id) ?? []), k.family]);
     }
   }
-  type Cell = { have: number; joining: number; away: number; shared: number; inClass: number };
+  // v0.30.3 the player: "I don't understand who's converting and if it's contributing to the sets." A first officer on a
+  // command course (a cabin crew member on a purser course) counts as the rank the course ends in, on its fleet, as a
+  // joiner (`up`); the rank they leave shows them as going (`upOut`). Those leaving a type for a class show as `out`.
+  const promote = new Map<string, { to: Role; family: RatingFamily }>();
+  for (const t of g.training) {
+    if (t.classId || t.end <= g.now || (t.kind !== 'command' && t.kind !== 'sccm')) continue;
+    const c = g.crew[t.crewId];
+    if (!c || c.notice || !fams.has(t.family) || !c.ratings.includes(t.family)) continue;
+    if (t.kind === 'command' ? c.role !== 'FO' : c.role !== 'CC') continue;
+    promote.set(c.id, { to: t.kind === 'command' ? 'CPT' : 'PUR', family: t.family });
+  }
+  type Cell = { have: number; joining: number; away: number; shared: number; inClass: number; up: number; upOut: number; out: number };
   const out = new Map<string, Cell>();
   const homes: CrewHomes = new Map();
   const cell = (f: RatingFamily, r: Role) => {
     const k = `${f}:${r}`;
     let x = out.get(k);
-    if (!x) out.set(k, (x = { have: 0, joining: 0, away: 0, shared: 0, inClass: 0 }));
+    if (!x) out.set(k, (x = { have: 0, joining: 0, away: 0, shared: 0, inClass: 0, up: 0, upOut: 0, out: 0 }));
     return x;
   };
   const backups = new Map<RatingFamily, Map<string, Backup>>();
@@ -544,6 +561,17 @@ export function crewSupply(g: GameState, fams: Map<RatingFamily, { need: Partial
   const multi: { c: GameState['crew'][string]; fs: RatingFamily[] }[] = [];
   for (const c of Object.values(g.crew).sort((a, b) => (a.id < b.id ? -1 : 1))) {
     if (c.notice) continue;
+    for (const f of losing.get(c.id) ?? []) if (fams.has(f) && !stays.get(c.id)?.includes(f)) cell(f, c.role).out++;
+    const pr = promote.get(c.id);
+    if (pr) {
+      const x = cell(pr.family, pr.to);
+      x.have++;
+      x.joining++;
+      x.up++;
+      cell(pr.family, c.role).upOut++;
+      homes.set(c.id, pr.family);
+      continue;
+    }
     for (const f of stays.get(c.id) ?? []) add(f, c, [f]);
     const fs = [...c.ratings.filter((f) => fams.has(f) && !losing.get(c.id)?.includes(f)), ...(gaining.get(c.id) ?? [])];
     if (!fs.length) continue;
@@ -651,7 +679,7 @@ export function crewPlan(g: GameState): FamilyPlan[] {
     const { moved } = leftover(perSet, have, f.sets);
     const roles: SetRole[] = [];
     for (const r of SET_ROLES) {
-      const x = sup.get(`${family}:${r}`) ?? { have: 0, joining: 0, away: 0, shared: 0, inClass: 0 };
+      const x = sup.get(`${family}:${r}`) ?? { have: 0, joining: 0, away: 0, shared: 0, inClass: 0, up: 0, upOut: 0, out: 0 };
       const need = Math.ceil((f.need[r] ?? 0) - 1e-9);
       if (!need && !x.have) continue;
       const short = miss.find((m) => m.role === r)!.count;
@@ -659,7 +687,7 @@ export function crewPlan(g: GameState): FamilyPlan[] {
       // complete card with 2 spare pursers).
       const inSeats = moved[r] ?? 0;
       const lent = r === 'PUR' ? moved.CC ?? 0 : 0;
-      roles.push({ role: r, perSet: perSet[r] ?? 0, need, have: x.have, joining: x.joining, inClass: x.inClass, away: x.away, shared: x.shared, balance: short ? -short : x.have + inSeats - need, covered: inSeats || lent, perSetAll: perAll[r] ?? perSet[r] ?? 0 });
+      roles.push({ role: r, perSet: perSet[r] ?? 0, need, have: x.have, joining: x.joining, inClass: x.inClass, up: x.up, convIn: x.inClass + x.up, convOut: x.out + x.upOut, away: x.away, shared: x.shared, balance: short ? -short : x.have + inSeats - need, covered: inSeats || lent, perSetAll: perAll[r] ?? perSet[r] ?? 0 });
     }
     // The role that runs out first (the fewest whole sets with the seniors filling its seats). v0.11.2 fix: was each
     // role on its own, so 'limited by cabin crew' showed when spare pursers covered them and another role ran out.
@@ -757,3 +785,50 @@ export function setWords(set: Partial<Record<Role, number>>): string {
 
 /** Known family for a type id (tests). */
 export const familyOf = (typeId: string): RatingFamily | null => ACMI_TYPES[typeId]?.family ?? null;
+
+/** v0.30.3 one line of who is converting on a fleet: in from a class, out to one, or up a rank. */
+export interface FamilyMove {
+  dir: 'in' | 'out' | 'up';
+  role: Role;
+  /** The rank a course ends in ('up'). */
+  to?: Role;
+  n: number;
+  /** The other fleet's label ('in': where they come from; 'out': where they go). */
+  other?: string;
+  /** 'in' and 'up': when they can fly it; 'out': when they stop flying here. */
+  at: Minute;
+}
+
+/** v0.30.3 the player: "I don't understand who's converting." Per fleet family, grouped. Pure. */
+export function familyMoves(g: GameState): Map<RatingFamily, FamilyMove[]> {
+  const out = new Map<RatingFamily, FamilyMove[]>();
+  const put = (f: RatingFamily, m: FamilyMove) => {
+    const xs = out.get(f) ?? [];
+    const same = xs.find((x) => x.dir === m.dir && x.role === m.role && x.other === m.other && x.to === m.to);
+    if (same) {
+      same.n += m.n;
+      same.at = Math.max(same.at, m.at);
+    } else xs.push(m);
+    out.set(f, xs);
+  };
+  for (const k of conversionClasses(g)) {
+    for (const id of k.crewIds) {
+      const c = g.crew[id];
+      if (!c || c.notice) continue;
+      const lost = ratingsLost(c, k);
+      for (const f of lost) put(f, { dir: 'out', role: c.role, n: 1, other: LABEL[k.family], at: k.group === 'pilot' ? k.start : k.end });
+      if (!c.ratings.includes(k.family)) {
+        const from = lost[0] ?? c.ratings[0];
+        put(k.family, { dir: 'in', role: c.role, n: 1, ...(from ? { other: LABEL[from] } : {}), at: k.end });
+      }
+    }
+  }
+  for (const t of g.training) {
+    if (t.classId || t.end <= g.now || (t.kind !== 'command' && t.kind !== 'sccm')) continue;
+    const c = g.crew[t.crewId];
+    if (!c || c.notice || !c.ratings.includes(t.family)) continue;
+    if (t.kind === 'command' ? c.role !== 'FO' : c.role !== 'CC') continue;
+    put(t.family, { dir: 'up', role: c.role, to: t.kind === 'command' ? 'CPT' : 'PUR', n: 1, at: t.end });
+  }
+  return out;
+}

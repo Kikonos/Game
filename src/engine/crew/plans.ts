@@ -136,7 +136,7 @@ export function crewPlans(g: GameState): PlanRow[] {
     const rank = RANK_TO[t.kind];
     out.push({
       id: `course:${t.id}`, kind, status: begun ? 'underway' : 'booked', who: crewName(c), crewId: c.id, role: c.role, people: 1,
-      what: kind === 'upgrade' ? 'Command course' : kind === 'purser' ? 'Purser course' : `Airport ${catCCity(t.airport ?? '')}`,
+      what: kind === 'upgrade' ? `${famWord(t.family)} command course` : kind === 'purser' ? `${famWord(t.family)} purser course` : `Airport ${catCCity(t.airport ?? '')}`,
       from: rank?.[0], to: rank?.[1] ?? 'Cat C', start: t.start, end: t.end, progress: begun ? pct(g, t.start, t.end) : 0,
       phase: begun ? ph.find((p) => g.now >= p.from && g.now < p.to)?.label : afterPhase(t.after), ticks: ph.slice(1).map((p) => (p.from - t.start) / span), family: t.family,
     });

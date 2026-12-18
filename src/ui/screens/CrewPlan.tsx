@@ -6,7 +6,7 @@ import { AlertTriangle, CalendarClock, Check, ChevronDown, ChevronUp, Graduation
 import { useState } from 'react';
 import type { RatingFamily } from '../../data/acmiTypes';
 import type { GameState } from '../../engine/core/types';
-import { awayOnDryLease, conversionClasses, crewPeakCard, crewPlan, crewUtilisation, deploymentSets, planHoldLine, familyName, peakForecast, peakGroups, peakId, roundTargets, setWords, UTIL_TYPICAL, type FamilyPlan } from '../../engine/crew';
+import { awayOnDryLease, crewPeakCard, crewPlan, familyMoves, type FamilyMove, crewUtilisation, deploymentSets, planHoldLine, familyName, peakForecast, peakGroups, peakId, roundTargets, setWords, UTIL_TYPICAL, type FamilyPlan } from '../../engine/crew';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { fmtDay } from '../../engine/core/time';
 import { runAction } from '../components/ProblemCard';
@@ -46,22 +46,19 @@ function idleTypes(g: GameState, plans: FamilyPlan[]): { family: RatingFamily; p
 
 /** One family: sets, the verdict, the role table and the round-up buttons. */
 /**
- * v0.23 the classes booked onto a type, in a line for its card: 'Classes for this type: 39 people · last one ends 19 Jul'.
- * (The Joining column counts those of them the type they fly today can spare, marked 'in class'.)
- */
-function bookedLine(g: GameState, family: RatingFamily): string | null {
-  const ks = conversionClasses(g).filter((k) => k.family === family);
-  const n = ks.flatMap((k) => k.crewIds).filter((id) => g.crew[id]).length;
-  if (!n) return null;
-  return `Classes for this type: ${n} ${n === 1 ? 'person' : 'people'} · last one ends ${baseDay(g, Math.max(...ks.map((k) => k.end)) - 1)}`;
-}
-
-/**
  * v0.27.2 the player (bmx88grky7uf1): "Revert to the old Crew planning panel, this one is too confusing." The v0.24
  * card is back (sets needed, complete now, with joiners, one bar, the verdict and the role table); v0.27's hire hold
  * stays as one line under the verdict.
  */
-function FamilyCard({ p, lock, trainLock, booked, held }: { p: FamilyPlan; lock?: string | null; trainLock?: string | null; booked?: string | null; held?: string | null }) {
+/** v0.30.3 one converting line: '4 CPT to the 777 · from 9 Oct', '4 CPT from the 737 · fly it 19 Nov', '9 FO to CPT · by 16 Oct'. */
+function moveWords(g: GameState, m: FamilyMove): string {
+  const day = baseDay(g, m.at);
+  if (m.dir === 'up') return `${m.n} ${m.role} → ${m.to} · ${m.at <= g.now ? 'done' : `by ${day}`}`;
+  if (m.dir === 'out') return `${m.n} ${m.role} → ${m.other ?? 'another type'} · ${m.at <= g.now ? 'gone' : `from ${day}`}`;
+  return `${m.n} ${m.role} from ${m.other ?? 'another type'} · flying ${day}`;
+}
+
+function FamilyCard({ g, p, lock, trainLock, booked, held, moves }: { g: GameState; p: FamilyPlan; lock?: string | null; trainLock?: string | null; booked?: string | null; held?: string | null; moves?: FamilyMove[] }) {
   const t = roundTargets(p);
   const short = p.setsComplete < p.setsNeeded;
   const pct = (n: number) => `${Math.min(100, (n / Math.max(1, p.setsNeeded)) * 100)}%`;
@@ -95,7 +92,7 @@ function FamilyCard({ p, lock, trainLock, booked, held }: { p: FamilyPlan; lock?
       )}
       <table className="cp-table cp-tight">
         <thead>
-          <tr><th>Role</th><th>Have{(p.alsoRated.length > 0 || p.backupFrom.length > 0) && <> <Help title="Crew rated on two fleets">{DUAL_NOTE}</Help></>}</th><th>Need</th><th>Joining</th><th>Off</th><th>Short / over</th></tr>
+          <tr><th>Role</th><th>Have{(p.alsoRated.length > 0 || p.backupFrom.length > 0) && <> <Help title="Crew rated on two fleets">{DUAL_NOTE}</Help></>}</th><th>Need</th><th>Joining</th><th>Converting <Help title="Converting"><p>In: crew in a type change class onto this fleet, or on a command or purser course here. They count in the rank and fleet they will fly.</p><p>Out: crew leaving for a class on another fleet, or up a rank. They no longer count here.</p></Help></th><th>Off</th><th>Short / over</th></tr>
         </thead>
         <tbody>
           {p.roles.map((r) => (
@@ -103,7 +100,8 @@ function FamilyCard({ p, lock, trainLock, booked, held }: { p: FamilyPlan; lock?
               <td><b>{r.role}</b> <span className="tiny muted cp-role-w">{ROLE_WORD[r.role]}</span></td>
               <td className="num">{r.shared ? <span className="tiny muted cp-shared" title={`${r.shared} shared with another fleet`}>{r.shared} shared</span> : null}{r.have}</td>
               <td className="num">{r.need}</td>
-              <td className="num">{r.inClass ? <span className="tiny muted cp-shared">{r.inClass} in class</span> : null}{r.joining || '–'}</td>
+              <td className="num">{r.joining - r.convIn || '–'}</td>
+              <td className="num cp-conv">{r.convIn > 0 && <span className="good">+{r.convIn}</span>}{r.convIn > 0 && r.convOut > 0 && ' '}{r.convOut > 0 && <span className="warn">−{r.convOut}</span>}{!r.convIn && !r.convOut && '–'}</td>
               <td className="num">{r.away || '–'}</td>
               <td className={`num ${r.balance < 0 ? 'warn' : r.balance > 0 ? 'muted' : 'good'}`}>
                 {r.covered > 0 && <span className="tiny muted cp-shared">{coverWords(r).trim()}</span>}
@@ -126,6 +124,11 @@ function FamilyCard({ p, lock, trainLock, booked, held }: { p: FamilyPlan; lock?
         {p.clientCabin > 0 && <span className="cp-pill"><Term id="dampLease">Mixed crew</Term> {p.clientCabin} client cabin</span>}
         {p.dryLeased > 0 && <span className="cp-pill">{p.dryLeased} dry-leased out</span>}
       </div>
+      {moves && moves.length > 0 && (
+        <div className="row gap-6 cp-moves tiny">
+          {moves.map((m) => <span key={`${m.dir}${m.role}${m.other ?? m.to}`} className={`cp-pill cp-mv ${m.dir}`}>{m.dir === 'out' ? '−' : '+'} {moveWords(g, m)}</span>)}
+        </div>
+      )}
       {booked && <div className="tiny muted cp-backup">{booked}</div>}
       {/* v0.15 a scenario's hiring allowance. */}
       <LockNote why={lock} />
@@ -214,6 +217,7 @@ export function CrewPlanView({ g }: { g: GameState }) {
   const idle = idleTypes(g, plans);
   // v0.27 every card's gauge reads the idle crew (Utilisation's under-15-h count).
   const u = crewUtilisation(g);
+  const mv = familyMoves(g);
   // v0.23.1 the planner for the card most likely opened, worked out in idle time (Plan classes then opens at once).
   useClassPlanWarmup(g, plans.map((p) => p.family), !!lockOf(g, 'training'));
   return (
@@ -221,7 +225,7 @@ export function CrewPlanView({ g }: { g: GameState }) {
       <PeakHeadsUp g={g} full />
       {!plans.length && <div className="small muted">No aircraft in the fleet yet.</div>}
       <div className="cp-grid">
-        {plans.map((p) => <FamilyCard key={p.family} p={p} lock={lockOf(g, 'hiring')} trainLock={lockOf(g, 'training')} booked={bookedLine(g, p.family)} held={p.setsComplete < p.setsNeeded ? planHoldLine(g, p, u) : null} />)}
+        {plans.map((p) => <FamilyCard key={p.family} g={g} p={p} moves={mv.get(p.family)} lock={lockOf(g, 'hiring')} trainLock={lockOf(g, 'training')} held={p.setsComplete < p.setsNeeded ? planHoldLine(g, p, u) : null} />)}
       </div>
       {idle.length > 0 && (
         <div className="small muted cp-idle">

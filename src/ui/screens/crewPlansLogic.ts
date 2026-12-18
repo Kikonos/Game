@@ -11,7 +11,14 @@ export function groupOf(k: PlanKind): PlanGroup {
   return k === 'purser' ? 'upgrade' : k === 'next' ? 'class' : k;
 }
 
-export const STATUS_WORD: Record<PlanStatus, string> = { planned: 'Planned', booked: 'Booked', underway: 'Under way' };
+export const STATUS_WORD: Record<PlanStatus, string> = { planned: 'To book', booked: 'Booked', underway: 'Under way' };
+
+/** v0.30.3 the player asked what Booked and Planned mean: one short tip each. */
+export const STATUS_TIP: Record<PlanStatus, string> = {
+  underway: 'Started. Off the line until it ends.',
+  booked: 'Date and seat fixed. Not started yet.',
+  planned: 'From Plan classes. Not booked yet. Books itself when the training centre opens the class.',
+};
 
 /** A group's rows: all when open, else the first `fold` (those that ask for a look always shown). */
 export function planRowsShown(rows: PlanRow[], open: boolean, fold: number): { rows: PlanRow[]; more: number } {
