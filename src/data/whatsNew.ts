@@ -16,6 +16,20 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.30.3',
+    name: 'Who is converting',
+    features: [
+      'Crew › Planning: a Converting column. Green for crew coming in from a class or an upgrade, orange for crew leaving.',
+      'Under each fleet, one line per move: who goes where, and when.',
+    ],
+    improvements: [
+      'First officers on a command course count as captains on their fleet. Purser courses count the same way.',
+      'Joining now shows new hires only.',
+      'Upgrade rows name the fleet, like 737 command course.',
+      'Planned is now To book. Tap Under way, Booked or To book to see what each means.',
+    ],
+  },
+  {
     version: 'v0.30.2',
     name: 'Training department',
     features: [
