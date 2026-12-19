@@ -20,7 +20,7 @@ import { ACMI_TYPES_LIST, type RatingFamily } from '../../data/acmiTypes';
 import { BAL } from '../core/balance';
 import { flightsOf, flightsRev } from '../core/entities';
 import { isPilot, reportMinutes, typeOf } from '../core/perf';
-import { DAY, daysInMonth, fmtDate, fmtMonth, monthKey, monthStart } from '../core/time';
+import { DAY, daysInMonth, fmtDate, fmtDayAt, fmtMonth, monthKey, monthStart } from '../core/time';
 import { pushMessage } from '../core/messages';
 import type { Aircraft, Flight, GameState, Minute, MonthKey, Role } from '../core/types';
 import { hurtProse, mkHurt, type ProblemAction, type ProblemCard } from '../problems/types';
@@ -266,9 +266,9 @@ export function needDays(g: GameState, from: Minute, to: Minute): Map<RatingFami
 }
 
 /** Need and supply per family and role for one day (crew-days; packing and standby as monthPlan). Pure. */
-export function dayLoad(g: GameState, day: Minute): Map<RatingFamily, { role: Role; need: number; have: number }[]> {
+export function dayLoad(g: GameState, day: Minute, homes?: ReturnType<typeof staffingAssign>['homeOf']): Map<RatingFamily, { role: Role; need: number; have: number }[]> {
   const need = needDays(g, day, day + DAY);
-  const have = crewDays(g, day, day + DAY);
+  const have = crewDays(g, day, day + DAY, homes);
   const out = new Map<RatingFamily, { role: Role; need: number; have: number }[]>();
   for (const [family, nd] of need) {
     const h = have.get(family) ?? zero();
@@ -311,10 +311,10 @@ function supplyDays(g: GameState, c: GameState['crew'][string], family: RatingFa
 }
 
 /** Crew-days each family and role can give in [from, to), each person counted once (as staffing()). Pure. */
-export function crewDays(g: GameState, from: Minute, to: Minute): Map<RatingFamily, RoleDays> {
+export function crewDays(g: GameState, from: Minute, to: Minute, homes?: ReturnType<typeof staffingAssign>['homeOf']): Map<RatingFamily, RoleDays> {
   const out = new Map<RatingFamily, RoleDays>();
   const famOf = (f: RatingFamily) => out.get(f) ?? out.set(f, zero()).get(f)!;
-  const { homeOf } = staffingAssign(g);
+  const homeOf = homes ?? staffingAssign(g).homeOf;
   const fleet = new Set(Object.values(g.fleet).map((ac) => typeOf(ac.typeId).family));
   // Crew in a class onto a family count there from the end of the course.
   const onto = new Map<string, { family: RatingFamily; end: Minute }>();
@@ -328,6 +328,9 @@ export function crewDays(g: GameState, from: Minute, to: Minute): Map<RatingFami
     for (const f of fams) if (fleet.has(f)) famOf(f)[role] += supplyDays(g, c, f, from, to, joins);
     const k = onto.get(c.id);
     if (k && fleet.has(k.family) && !fams.includes(k.family)) famOf(k.family)[role] += supplyDays(g, c, k.family, from, to, Math.max(joins, k.end));
+    // v0.30.4 a pilot leaving a type for a class flies it until the class starts (supplyDays stops it there): counted
+    // there until then. Was: off it from booking, so the 777 read 0.7 captains a day while 5 of them still flew it.
+    if (k && isPilot(role)) for (const f of c.ratings) if (fleet.has(f) && f !== k.family && !fams.includes(f)) famOf(f)[role] += supplyDays(g, c, f, from, to, joins);
   }
   return out;
 }
@@ -501,6 +504,83 @@ export function peakHeadsUp(g: GameState): void {
       title: card.what, body: `${card.why} ${hurtProse(card)}.`, ref: card.subject.ref,
       // (No hurt snapshot: no money or passengers are at stake yet, and a 'no cost' badge would read as 'no harm'.)
       ...(serious ? { problem: card.subject } : {}),
+    });
+  }
+}
+
+/** v0.30.4 a run of days in the next weeks when a fleet has fewer pilots than its flying needs. */
+export interface SoonGap { family: RatingFamily; role: Role; from: Minute; to: Minute; short: number; joins: Minute | null }
+
+export const SOON_DAYS = 28;
+const soonMemo = new WeakMap<GameState, { key: string; v: SoonGap[] }>();
+
+/**
+ * v0.30.4 the player's 777: its Sydney base began on 28 Sep, the hires joined 8 to 18 Oct, and nothing said so (the
+ * heads-up looks at the months after this one). Each day of the next four weeks, per fleet and pilot rank: the flying's
+ * crew-days against who can give them (hires from the day they join, leavers until their class). Runs of two days or
+ * more short by a whole pilot. Pure (memoised).
+ */
+export function crewGapsSoon(g: GameState): SoonGap[] {
+  const key = `${Math.floor(g.now / DAY)}:${crewRev(g)}:${flightsRev(g)}:${Object.keys(g.contracts).length}:${Object.keys(g.deployments).length}:${Object.keys(g.crew).length}:${g.hires.length}:${conversionClasses(g).map((k) => `${k.id}${k.crewIds.length}`).join(',')}`;
+  const hit = soonMemo.get(g);
+  if (hit && hit.key === key) return hit.v;
+  const d0 = Math.floor(g.now / DAY) * DAY;
+  const open = new Map<string, SoonGap & { days: number }>();
+  const out: SoonGap[] = [];
+  const close = (k: string) => {
+    const x = open.get(k);
+    if (x && x.days >= 2) out.push({ family: x.family, role: x.role, from: x.from, to: x.to, short: x.short, joins: x.joins });
+    open.delete(k);
+  };
+  const homes = staffingAssign(g).homeOf;
+  for (let i = 0; i < SOON_DAYS; i++) {
+    const day = d0 + i * DAY;
+    const seen = new Set<string>();
+    for (const [family, rows] of dayLoad(g, day, homes)) {
+      for (const r of rows) {
+        if (!isPilot(r.role)) continue;
+        const k = `${family}|${r.role}`;
+        const gap = r.need - r.have;
+        if (gap < 1) continue;
+        seen.add(k);
+        const x = open.get(k);
+        if (x) {
+          x.to = day + DAY;
+          x.days++;
+          x.short = Math.max(x.short, Math.ceil(gap - 1e-9));
+        } else open.set(k, { family, role: r.role, from: day, to: day + DAY, short: Math.ceil(gap - 1e-9), joins: null, days: 1 });
+      }
+    }
+    for (const k of [...open.keys()]) if (!seen.has(k)) close(k);
+  }
+  for (const k of [...open.keys()]) close(k);
+  // When the last hire of that fleet and rank joins (the gap's end, often).
+  for (const x of out) {
+    const js = Object.values(g.crew).filter((c) => c.status === 'joining' && c.role === x.role && c.ratings.includes(x.family)).map((c) => c.hired);
+    x.joins = js.length ? Math.max(...js) : null;
+  }
+  out.sort((a, b) => a.from - b.from || (a.family < b.family ? -1 : 1));
+  soonMemo.set(g, { key, v: out });
+  return out;
+}
+
+/** v0.30.4 one Inbox note when a gap in the next four weeks first shows (not repeated while it stands). */
+export function gapSoonHeadsUp(g: GameState): void {
+  const told = (g.stats.gapWarned ??= []).filter((k) => Number(k.split('|')[2]) >= g.now - SOON_DAYS * DAY);
+  g.stats.gapWarned = told;
+  const fresh = crewGapsSoon(g).filter((x) => !told.some((k) => k.startsWith(`${x.family}|${x.role}|`) && Number(k.split('|')[2]) >= x.from - 3 * DAY));
+  if (!fresh.length) return;
+  for (const x of fresh) told.push(`${x.family}|${x.role}|${x.from}`);
+  const by = new Map<RatingFamily, SoonGap[]>();
+  for (const x of fresh) by.set(x.family, [...(by.get(x.family) ?? []), x]);
+  for (const [family, xs] of by) {
+    const label = familyName(family).replace(' family', '');
+    const parts = xs.map((x) => `${x.short} ${x.role === 'CPT' ? (x.short === 1 ? 'captain' : 'captains') : x.short === 1 ? 'first officer' : 'first officers'} short ${fmtDayAt(g.company.homeBase, x.from)} to ${fmtDayAt(g.company.homeBase, x.to - DAY)}`);
+    const late = xs.find((x) => x.joins && x.joins > x.from);
+    pushMessage(g, {
+      tone: 'warn', cat: 'crew', cue: 'notice',
+      title: `${label}: not enough pilots soon`,
+      body: `${parts.join('. ')}.${late ? ` Hires join too late (last one ${fmtDayAt(g.company.homeBase, late.joins!)}).` : ''} Hiring now can't cover it: sub-charter or delay those flights in Crew Control.`,
     });
   }
 }

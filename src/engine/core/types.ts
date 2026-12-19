@@ -2140,6 +2140,8 @@ export interface Stats {
   awayTold?: Record<string, Minute>;
   /** Peak-staffing round: busy-month gaps already told in the Inbox ('<month key>|<family>|<role>'; past months pruned). */
   peakWarned?: string[];
+  /** v0.30.4 crew gaps in the next weeks already told ('family|role|first day'). */
+  gapWarned?: string[];
   /** v0.18.2 hiring holds told (`month|family`). */
   holdWarned?: string[];
   /** v0.25 r2 passengers on our revenue legs (estimated 85 % full where a leg has no count); absent on a save from
@@ -2396,6 +2398,8 @@ export interface WorldEvent {
 export interface GameState {
   version: number;
   seed: number;
+  /** v0.30.4 one-off repairs already applied to this save (ops/saveRepairs.ts). */
+  repairs?: string[];
   rng: number;
   /** Id counter (see engine/entities.ts nextId). */
   seq: number;

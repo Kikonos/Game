@@ -23,7 +23,7 @@ import { autoRoster, repairAwayOnLoad, autoRosterFill, autoRosterPlan, closedWai
 import { extFdp, localMin, minRest, referenceTime, signedTz, tzDeltaH, tzNights, woclMinutes } from './rules';
 import { clipToRest, dailyStandby, noteRecovery } from './standby';
 import { rosterHorizon, dayPlanAfter, dayPlanBefore, dayPlanInit, dayPlanLoad, dayPlanMonth, dropStrandedStandby, v09Stats } from './dayPlan';
-import { peakHeadsUp } from './forecast';
+import { gapSoonHeadsUp, peakHeadsUp } from './forecast';
 import { AUTHORITY } from '../../data/flavor';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { pushMessage } from '../core/messages';
@@ -44,7 +44,7 @@ export {
   acclimState, referenceTime, type Acclim, type CrewWindows, type FdpInput, type IssueCode, type LegalityIssue, type LegalityReport, type RestInput,
 } from './ftl';
 export { crewName, crewPay, entryPay, makeCrewMember, payFor, salaryFor, scaleBase } from './generate';
-export { crewPeakCard, familyWord, gapWords, hireLeadDays, monthPlan, PEAK, peakForecast, peakGroups, peakId, peakLine, warnDays, type PeakForecast, type PeakGap, type PeakMonth } from './forecast';
+export { crewGapsSoon, crewPeakCard, familyWord, gapWords, hireLeadDays, monthPlan, PEAK, peakForecast, peakGroups, peakId, peakLine, warnDays, type PeakForecast, type PeakGap, type PeakMonth, type SoonGap } from './forecast';
 export { airportQualPlan, bookAirportQuals, type AirportQualRow } from './hr';
 export { crewAvailability, hireBatch, hireCrew, hireFamilies, hireQuote, ratedMarket, slideCourses, staffing, staffingAssign, trainCrew, type Availability, type HireRequest, type RatedMarket, type RoleCapacity, type StaffingLine } from './hr';
 export {
@@ -757,6 +757,7 @@ function dailyPlan(g: GameState) {
   dayPlanAfter(g);
   // Peak-staffing round: the busy-month heads-up (one Inbox note per family, month and role).
   peakHeadsUp(g);
+  gapSoonHeadsUp(g);
 }
 
 const lastHour = new WeakMap<GameState, number>();

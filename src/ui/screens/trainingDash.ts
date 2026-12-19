@@ -29,7 +29,7 @@ export interface TrainingDash {
 }
 
 /** Rows that take people off the line (a base move and an unbooked plan do not). */
-const busy = (r: PlanRow) => r.kind !== 'base' && r.kind !== 'next' && r.status !== 'planned';
+const busy = (r: PlanRow) => r.kind !== 'base' && r.kind !== 'next' && r.kind !== 'hire' && r.status !== 'planned';
 
 export function trainingDash(g: GameState, rows: PlanRow[], now: Minute = g.now): TrainingDash {
   const crew = Object.values(g.crew);

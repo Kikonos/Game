@@ -171,3 +171,6 @@ body > .term-pop.pl-pop { width: 320px; padding: 14px; gap: 10px; }
   .tr-load { height: 40px; }
   .tr-load-l { display: none; }
 }
+/* v0.30.4 the row icon says what it is; a dot on its corner keeps the status colour. */
+.pl-st { position: relative; }
+.pl-st .pl-dot { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 2px var(--panel, var(--bg)); }

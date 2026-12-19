@@ -16,6 +16,22 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.30.4',
+    name: 'Crew moves made clear',
+    features: [
+      'Crew › Planning warns in red when a fleet will be short of pilots in the next 4 weeks. The Inbox tells you too.',
+      'Crew › Training: new icons for each kind of course, and new hires shown in their own group.',
+    ],
+    improvements: [
+      'Crew in a type change count on their new fleet from the day you book them.',
+      'Two bookings on the same course and days share one class.',
+      'Cabin crew type courses take 4 days, differences courses 2.',
+      'Booking a class warns you when it takes pilots a fleet is flying with today.',
+      'Pilots leaving for a class still count on their old fleet until the class starts.',
+      'Planning no longer slides sideways on small screens.',
+    ],
+  },
+  {
     version: 'v0.30.3',
     name: 'Who is converting',
     features: [

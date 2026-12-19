@@ -5,7 +5,7 @@
 // what happens to the person, then calls it off through the engine.
 
 import '../../styles/acmi/crewui.css';
-import { AlertTriangle, ArrowRight, ArrowRightLeft, Medal, Banknote, CalendarX, Users, CalendarCheck, CalendarClock, ChevronDown, ChevronsUp, ClipboardCheck, GraduationCap, ListChecks, MapPin, Mountain, PlayCircle, School, X, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ArrowRightLeft, Medal, Banknote, CalendarX, Users, CalendarCheck, CalendarClock, ChevronDown, ChevronsUp, ClipboardCheck, ConciergeBell, GraduationCap, ListChecks, Luggage, Mountain, Plane, PlayCircle, School, Star, UserPlus, X, type LucideIcon } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { DAY, fmtDay } from '../../engine/core/time';
 import type { GameState } from '../../engine/core/types';
@@ -21,12 +21,32 @@ import { trainingDash } from './trainingDash';
 const GROUP: Record<PlanGroup, { label: string; icon: LucideIcon }> = {
   upgrade: { label: 'Upgrades', icon: ChevronsUp },
   class: { label: 'Type changes', icon: GraduationCap },
-  base: { label: 'Base moves', icon: MapPin },
+  hire: { label: 'New hires', icon: UserPlus },
+  base: { label: 'Base moves', icon: Luggage },
   cadets: { label: 'Cadets', icon: School },
   airport: { label: 'Airport training', icon: Mountain },
   check: { label: 'Checks', icon: ClipboardCheck },
 };
 const STATUS_ICON: Record<PlanStatus, LucideIcon> = { planned: CalendarClock, booked: CalendarCheck, underway: PlayCircle };
+
+/**
+ * v0.30.4 the player: "Converting pilots should get their own icon, same for converting flight attendants, and the
+ * others should be obvious." The row's icon says what it is (its colour says under way, booked or to book).
+ */
+function rowIcon(r: PlanRow): { icon: LucideIcon; word: string } {
+  switch (r.kind) {
+    case 'class':
+    case 'next':
+      return r.group === 'cabin' ? { icon: ConciergeBell, word: 'Cabin crew type change' } : { icon: Plane, word: 'Pilot type change' };
+    case 'upgrade': return { icon: ChevronsUp, word: 'Command upgrade' };
+    case 'purser': return { icon: Star, word: 'Purser course' };
+    case 'hire': return r.group === 'cabin' ? { icon: ConciergeBell, word: 'New cabin crew' } : { icon: UserPlus, word: 'New pilots' };
+    case 'base': return { icon: Luggage, word: 'Base move' };
+    case 'cadets': return { icon: School, word: 'Cadets' };
+    case 'airport': return { icon: Mountain, word: 'Airport training' };
+    case 'check': return { icon: ClipboardCheck, word: 'Check' };
+  }
+}
 const FOLD = 6;
 
 /** 12 Sep, or 12 Sep → 23 Oct. */
@@ -91,10 +111,10 @@ function CancelBox({ g, r }: { g: GameState; r: PlanRow }) {
 
 function PlanItem({ g, r }: { g: GameState; r: PlanRow }) {
   const tap = () => (r.crewId ? store.openPerson(r.crewId) : r.kind === 'class' ? store.openModal({ kind: 'classes' }) : r.kind === 'cadets' ? store.openModal({ kind: 'cadets' }) : r.kind === 'next' && r.family ? store.openModal({ kind: 'classPlan', family: r.family }) : undefined);
-  const S = STATUS_ICON[r.status];
+  const { icon: S, word } = rowIcon(r);
   return (
     <div className={`pl-row ${r.attention ? 'attn' : ''}`}>
-      <span className={`pl-st ${r.status}`} title={STATUS_WORD[r.status]} aria-label={STATUS_WORD[r.status]}><S /></span>
+      <span className={`pl-st ${r.status}`} title={`${word} · ${STATUS_WORD[r.status]}`} aria-label={`${word}, ${STATUS_WORD[r.status]}`}><S /><i className="pl-dot" aria-hidden /></span>
       <button className="pl-who" onClick={tap}>
         <span className="row gap-6 pl-who-top">
           {r.role && r.people === 1 && <span className={`sc-role r-${r.role}`}>{r.role}</span>}

@@ -6,7 +6,7 @@ import { AlertTriangle, CalendarClock, Check, ChevronDown, ChevronUp, Graduation
 import { useState } from 'react';
 import type { RatingFamily } from '../../data/acmiTypes';
 import type { GameState } from '../../engine/core/types';
-import { awayOnDryLease, crewPeakCard, crewPlan, familyMoves, type FamilyMove, crewUtilisation, deploymentSets, planHoldLine, familyName, peakForecast, peakGroups, peakId, roundTargets, setWords, UTIL_TYPICAL, type FamilyPlan } from '../../engine/crew';
+import { awayOnDryLease, crewGapsSoon, type SoonGap, crewPeakCard, crewPlan, familyMoves, type FamilyMove, crewUtilisation, deploymentSets, planHoldLine, familyName, peakForecast, peakGroups, peakId, roundTargets, setWords, UTIL_TYPICAL, type FamilyPlan } from '../../engine/crew';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { fmtDay } from '../../engine/core/time';
 import { runAction } from '../components/ProblemCard';
@@ -59,7 +59,12 @@ function moveWords(g: GameState, m: FamilyMove): string {
   return `${m.n} ${m.role} from ${m.other ?? 'another type'} · flying ${day}`;
 }
 
-function FamilyCard({ g, p, lock, trainLock, booked, held, moves }: { g: GameState; p: FamilyPlan; lock?: string | null; trainLock?: string | null; booked?: string | null; held?: string | null; moves?: FamilyMove[] }) {
+/** v0.30.4 'Not enough pilots soon: 4 CPT 1 to 7 Oct · 6 FO 1 to 10 Oct.' */
+function soonWords(g: GameState, xs: SoonGap[]): string {
+  return xs.map((x) => `${x.short} ${x.role} ${baseDay(g, x.from)} to ${baseDay(g, x.to - 1)}`).join(' · ');
+}
+
+function FamilyCard({ g, p, lock, trainLock, booked, held, moves, soon }: { g: GameState; p: FamilyPlan; lock?: string | null; trainLock?: string | null; booked?: string | null; held?: string | null; moves?: FamilyMove[]; soon?: SoonGap[] }) {
   const t = roundTargets(p);
   const short = p.setsComplete < p.setsNeeded;
   const pct = (n: number) => `${Math.min(100, (n / Math.max(1, p.setsNeeded)) * 100)}%`;
@@ -85,6 +90,11 @@ function FamilyCard({ g, p, lock, trainLock, booked, held, moves }: { g: GameSta
         </span>
       </div>
       <div className={`small cp-verdict ${short && !held ? 'warn' : 'good'}`}>{p.verdict}</div>
+      {soon && soon.length > 0 && (
+        <div className="small bad row gap-4 cp-soon"><AlertTriangle className="sc-ico-s" /> Not enough pilots soon: {soonWords(g, soon)}
+          <Help title="Not enough pilots soon"><p>Day by day for the next 4 weeks: the flying against the pilots free to fly it. Hires count from the day they join.</p><p>Hiring now arrives too late. Sub-charter or delay those flights in Crew Control.</p></Help>
+        </div>
+      )}
       {/* v0.27 no hire while idle crew cover the gap: said in one line, the why behind '?'. */}
       {held && (
         <div className="small muted row gap-4 cp-hold"><CirclePause className="sc-ico-s" /> {held}
@@ -219,6 +229,7 @@ export function CrewPlanView({ g }: { g: GameState }) {
   // v0.27 every card's gauge reads the idle crew (Utilisation's under-15-h count).
   const u = crewUtilisation(g);
   const mv = familyMoves(g);
+  const soon = crewGapsSoon(g);
   // v0.23.1 the planner for the card most likely opened, worked out in idle time (Plan classes then opens at once).
   useClassPlanWarmup(g, plans.map((p) => p.family), !!lockOf(g, 'training'));
   return (
@@ -226,7 +237,7 @@ export function CrewPlanView({ g }: { g: GameState }) {
       <PeakHeadsUp g={g} full />
       {!plans.length && <div className="small muted">No aircraft in the fleet yet.</div>}
       <div className="cp-grid">
-        {plans.map((p) => <FamilyCard key={p.family} g={g} p={p} moves={mv.get(p.family)} lock={lockOf(g, 'hiring')} trainLock={lockOf(g, 'training')} held={p.setsComplete < p.setsNeeded ? planHoldLine(g, p, u) : null} />)}
+        {plans.map((p) => <FamilyCard key={p.family} g={g} p={p} moves={mv.get(p.family)} soon={soon.filter((x) => x.family === p.family)} lock={lockOf(g, 'hiring')} trainLock={lockOf(g, 'training')} held={p.setsComplete < p.setsNeeded ? planHoldLine(g, p, u) : null} />)}
       </div>
       {idle.length > 0 && (
         <div className="small muted cp-idle">

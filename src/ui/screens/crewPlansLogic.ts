@@ -4,8 +4,8 @@
 import type { PlanKind, PlanRow, PlanStatus } from '../../engine/crew';
 
 /** The groups the list shows: purser courses with the upgrades, the next classes with the type changes. */
-export type PlanGroup = 'upgrade' | 'class' | 'base' | 'cadets' | 'airport' | 'check';
-export const KIND_ORDER: PlanGroup[] = ['upgrade', 'class', 'base', 'cadets', 'airport', 'check'];
+export type PlanGroup = 'upgrade' | 'class' | 'hire' | 'base' | 'cadets' | 'airport' | 'check';
+export const KIND_ORDER: PlanGroup[] = ['upgrade', 'class', 'hire', 'base', 'cadets', 'airport', 'check'];
 
 export function groupOf(k: PlanKind): PlanGroup {
   return k === 'purser' ? 'upgrade' : k === 'next' ? 'class' : k;

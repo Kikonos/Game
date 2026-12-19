@@ -1,5 +1,6 @@
 // B1 — Contracts & commercial. Public API for the UI and other modules.
 
+import { repairPlayerSaves } from '../ops/saveRepairs';
 import { flightsRev, takeRelink } from '../core/entities';
 import { typeOf } from '../core/perf';
 import type { SimModule } from '../core/module';
@@ -146,6 +147,8 @@ export const contractsModule: SimModule = {
   // v0.27 client legs an older save lost come back on the plan, or are flagged on the job (after every module loaded).
   loaded(g) {
     repairLostLegs(g);
+    // v0.30.4 one-off repairs of a player's save.
+    repairPlayerSaves(g);
   },
   /** Keeps empty legs linking commitments after any flight change (delays, swaps, cancellations by other modules). */
   settle(g, full) {

@@ -770,7 +770,8 @@ export function subcharterLateChip(g: GameState, legs: Flight[], rivalId: string
 }
 
 /** Hands revenue legs to a rival (still billed to our client), drops the empty legs; posts the cost. */
-export function subcharterLegs(g: GameState, legs: Flight[], rivalId: string, cost: number, out?: { hit?: SubHit }): number {
+/** v0.30.4 `free`: a goodwill hand-over (a save repair): nothing paid, the client does not count it against us. */
+export function subcharterLegs(g: GameState, legs: Flight[], rivalId: string, cost: number, out?: { hit?: SubHit }, free?: boolean): number {
   const live = legs.filter((f) => f.status === 'scheduled' && f.purpose !== 'delivery');
   // v0.19 a scheduled route's sectors: the rival's price counts in the route's own result.
   // (Final debug round: paid now; the route sectors' share is booked as each flies.)
@@ -797,6 +798,10 @@ export function subcharterLegs(g: GameState, legs: Flight[], rivalId: string, co
     f.schedStd ??= f.std;
     f.delayReason = 'Sub-charter: the other operator positions its aircraft';
     retimeFlight(g, f, std, std + f.block);
+  }
+  if (free) {
+    if (out) out.hit = { reliability: 0, relation: 0, text: '', byClient: [], capped: [] };
+    return rev.length;
   }
   if (cost) post(g, 'subcharter', -(cost - pre));
   if (pre) cashOnly(g, -pre, 'bills');

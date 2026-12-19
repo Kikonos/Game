@@ -32,7 +32,9 @@ import { CHECK_LABEL, moveCheckDay, nextCheckDay } from './recurrent';
 import { touchCrew } from './timeline';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 
-export type PlanKind = 'class' | 'next' | 'upgrade' | 'purser' | 'airport' | 'base' | 'cadets' | 'check';
+export type PlanKind = 'class' | 'next' | 'upgrade' | 'purser' | 'airport' | 'base' | 'cadets' | 'check' | 'hire';
+const HIRE_WORD: Record<Role, string> = { CPT: 'captains', FO: 'first officers', PUR: 'pursers', CC: 'cabin crew' } as Record<Role, string>;
+
 export type PlanStatus = 'planned' | 'booked' | 'underway';
 
 export interface PlanRow {
@@ -62,6 +64,8 @@ export interface PlanRow {
   /** Something to look at: a few words (a grounding, a plan ready to book). */
   attention?: string;
   family?: RatingFamily;
+  /** v0.30.4 type changes and new hires: pilots or cabin crew (their own icon). */
+  group?: 'pilot' | 'cabin';
 }
 
 export interface PlanCancel {
@@ -112,7 +116,7 @@ export function crewPlans(g: GameState): PlanRow[] {
       id: `class:${k.id}`, kind: 'class', status: running ? 'underway' : 'booked', who: `${k.no} · ${ids.length} ${k.group === 'pilot' ? (ids.length === 1 ? 'pilot' : 'pilots') : 'cabin crew'}`,
       people: ids.length, what: k.course === 'ccq' ? 'Conversion (CCQ)' : 'Conversion', from: from ? famWord(from) : undefined, to: famWord(k.family),
       start: k.start, end: k.end, progress: running ? pct(g, k.start, k.end) : 0, phase: running ? ph.find((p) => g.now >= p.from && g.now < p.to)?.label : undefined,
-      ticks: ph.slice(1).map((p) => (p.from - k.start) / span).filter((x) => x > 0 && x < 1), family: k.family,
+      ticks: ph.slice(1).map((p) => (p.from - k.start) / span).filter((x) => x > 0 && x < 1), family: k.family, group: k.group,
       ...(ids.length === 1 ? { crewId: ids[0], role: g.crew[ids[0]].role } : {}),
     });
   }
@@ -122,7 +126,7 @@ export function crewPlans(g: GameState): PlanRow[] {
     if (!left.length) continue;
     out.push({
       id: `next:${x.family}:${x.group}:${x.at}`, kind: 'next', status: 'planned', who: `${left.length} ${x.group === 'pilot' ? (left.length === 1 ? 'pilot' : 'pilots') : 'cabin crew'}`,
-      people: left.length, what: 'Next classes', to: famWord(x.family), start: x.at, end: x.at, progress: 0, family: x.family,
+      people: left.length, what: 'Next classes', to: famWord(x.family), start: x.at, end: x.at, progress: 0, family: x.family, group: x.group,
       ...(x.at - g.now <= 7 * DAY ? { attention: 'Book soon' } : {}),
     });
   }
@@ -139,6 +143,27 @@ export function crewPlans(g: GameState): PlanRow[] {
       what: kind === 'upgrade' ? `${famWord(t.family)} command course` : kind === 'purser' ? `${famWord(t.family)} purser course` : `Airport ${catCCity(t.airport ?? '')}`,
       from: rank?.[0], to: rank?.[1] ?? 'Cat C', start: t.start, end: t.end, progress: begun ? pct(g, t.start, t.end) : 0,
       phase: begun ? ph.find((p) => g.now >= p.from && g.now < p.to)?.label : afterPhase(t.after), ticks: ph.slice(1).map((p) => (p.from - t.start) / span), family: t.family,
+    });
+  }
+  // v0.30.4 the player: "New hires should appear in the training screen in their classes." Hired, not joined yet: one
+  // row per fleet, rank, base and joining day (they did their induction and type course together).
+  const hires = new Map<string, GameState['crew'][string][]>();
+  for (const c of Object.values(g.crew)) {
+    if (c.status !== 'joining' || c.notice) continue;
+    const key = `${c.ratings[0] ?? ''}:${c.role}:${c.base}:${c.hired}`;
+    hires.set(key, [...(hires.get(key) ?? []), c]);
+  }
+  for (const [key, cs] of hires) {
+    const c0 = cs[0];
+    const from = Math.min(...cs.map((c) => c.blocks?.find((b) => b.why === 'joining')?.from ?? g.now));
+    const pilot = isPilot(c0.role);
+    const n = cs.length;
+    const fam = c0.ratings[0];
+    out.push({
+      id: `hire:${key}`, kind: 'hire', status: 'underway', who: n === 1 ? crewName(c0) : `${n} ${HIRE_WORD[c0.role]}`, people: n,
+      ...(n === 1 ? { crewId: c0.id, role: c0.role } : {}),
+      what: `${fam ? `${famWord(fam)} ` : ''}new hire${n === 1 ? '' : 's'} · ${AIRPORT_BY_CODE[c0.base]?.city ?? c0.base}`, to: `${c0.role}${fam ? ` ${famWord(fam)}` : ''}`,
+      start: from, end: c0.hired, progress: pct(g, from, c0.hired), phase: 'Induction', family: fam, group: pilot ? 'pilot' : 'cabin',
     });
   }
   // Base moves not travelled yet.
@@ -199,6 +224,7 @@ export function planCancelQuote(g: GameState, id: string): PlanCancel {
     const who = k.crewIds.length === 1 ? 'They go' : `${k.crewIds.length} ${k.group === 'pilot' ? 'pilots' : 'cabin crew'} go`;
     return { block: null, refund, lost: paid - refund, saved: 0, morale: 0, lines: [`${who} back on the roster.`, 'They keep the types they hold now.'], verb: 'Cancel class' };
   }
+  if (kind === 'hire') return NO('New hires join on their day. To let one go, open their sheet.');
   if (kind === 'next') return { block: null, refund: 0, lost: 0, saved: 0, morale: 0, lines: ['Nothing is booked yet.', 'The reminder goes. Plan classes again any time.'], verb: 'Drop plan' };
   if (kind === 'course') {
     const t = g.training.find((x) => x.id === key);
