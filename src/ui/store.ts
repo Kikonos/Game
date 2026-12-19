@@ -61,7 +61,11 @@ export type AppScreen = 'loading' | 'title' | 'newgame' | 'game' | /** v0.12 */ 
 export type Tab = 'map' | /** v0.27.4 the operations and maintenance control centres */ 'ops' | 'contracts' | /** v0.23.1 scheduled routes, their own screen (was Contracts › Network) */ 'network' | 'schedule' | 'crew' | 'fleet' | 'finance' | 'company' | 'inbox';
 
 /** v0.14.1 (merge) game minutes between the frame loop's fallback copies. */
-const FRAME_SNAP_MIN = 6 * 60;
+// v0.30.5 (perf) once a game day (was 6 h): a big airline's copy takes ~30 ms, a hitch every 4 s at 4x.
+const FRAME_SNAP_MIN = 24 * 60;
+/** v0.30.5 (perf) engine time per frame before the step ends at the next game minute, and the most the clock may fall behind. */
+const FRAME_ENGINE_MS = 10;
+const CATCH_UP_MIN = 30;
 /** v0.19 (perf) the longest a Map gesture holds back the clock's hourly refresh (ms). */
 const GESTURE_HOLD_MS = 2500;
 
@@ -914,7 +918,11 @@ class GameStore {
       let res: ReturnType<typeof advanceTo>;
       try {
         // v0.25 (perf) split: a heavy midnight runs over a few frames (its phases in order, nothing else in between).
-        res = advanceTo(g, target, this.honoured(), true);
+        // v0.30.5 (perf) a busy stretch (a big fleet's crew re-plans) runs over several frames: the step ends at the
+        // next game minute once this frame's time is used, so the map keeps drawing; the clock catches up after.
+        const t0 = performance.now();
+        res = advanceTo(g, target, this.honoured(), true, () => performance.now() - t0 > FRAME_ENGINE_MS);
+        if (g.now < target) this.exact = Math.min(this.exact, g.now + CATCH_UP_MIN);
       } catch (e) {
         this.frameThrew(g, e);
         return;

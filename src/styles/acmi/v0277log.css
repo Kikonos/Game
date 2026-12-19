@@ -78,12 +78,16 @@
 }
 .ob-cell::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(0, 0, 0, 0.55); z-index: 2; }
 /* v0.28.2 each change drops the top half of the flap over the new letter (a Solari cell turning). */
-.ob-cell.flip::before {
+.ob-cell.flip::before, .ob-cell.flop::before {
   content: ''; position: absolute; left: 0; right: 0; top: 0; height: 50%; z-index: 1; background: #283149; border-radius: 2px 2px 0 0;
   transform-origin: 50% 100%; animation: ob-fall 55ms ease-in forwards;
 }
+.ob-cell.flop::before { animation-name: ob-fall2; }
 @keyframes ob-fall { from { transform: rotateX(0); } to { transform: rotateX(-90deg); opacity: 0.4; } }
-@media (prefers-reduced-motion: reduce) { .ob-cell.flip::before { animation: none; display: none; } }
+@keyframes ob-fall2 { from { transform: rotateX(0); } to { transform: rotateX(-90deg); opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .ob-cell.flip::before, .ob-cell.flop::before { animation: none; display: none; } }
+/* v0.30.5 the board's letters change many times a second: keep that layout work inside the board. */
+.ob-flaps { contain: layout paint; }
 .ob-cell.r { color: #e8eefb; }
 .ob-board.t-bad .ob-cell:not(.r) { color: #f87171; }
 .ob-board.t-warn .ob-cell:not(.r) { color: #fbbf24; }

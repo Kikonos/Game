@@ -36,6 +36,13 @@ for (const m of MODULES) {
  */
 const DAY_PHASES: SimHandler[][] = MODULES.flatMap((m) => m.dayPhases ?? (m.handlers.day ? [m.handlers.day] : [])).map((h) => [h]);
 
+/**
+ * v0.30.5 (perf) the midnight phase list version: 2 split the crew roster phase in three and the plan phase in two.
+ * A save made between two phases under list 1 has its next phase moved onto list 2 when it loads.
+ */
+export const DAY_PHASE_SET = 2;
+const PHASE_1_TO_2 = [0, 1, 2, 3, 4, 5, 6, 9, 11];
+
 /** v0.25 (perf) the UI drew a frame between two midnight phases: the rest of that midnight is next in the queue. */
 export function midDay(g: GameState): boolean {
   const top = peek(g);
@@ -51,11 +58,14 @@ function dispatch(g: GameState, ev: SimEvent) {
 
 /** Queues the first daily rollover; called by newGame. */
 export function initCore(g: GameState): void {
+  g.dayPhaseSet = DAY_PHASE_SET;
   schedule(g, nextDayStart(g.now), 'day');
   for (const m of MODULES) m.init?.(g);
 }
 
 export function onLoad(g: GameState): void {
+  if ((g.dayPhaseSet ?? 1) < 2) for (const ev of g.queue) if (ev.type === 'day' && ev.v) ev.v = PHASE_1_TO_2[ev.v] ?? ev.v;
+  g.dayPhaseSet = DAY_PHASE_SET;
   for (const m of MODULES) m.load?.(g);
   for (const m of MODULES) m.loaded?.(g);
 }
@@ -88,9 +98,9 @@ export interface AdvanceResult {
  * Stops early (g.now = event time) when an event requests a pause in `honour` (any reason when omitted:
  * tests and the bot). Requests outside `honour` are dropped, so they never leak into a later event.
  */
-export function advanceTo(g: GameState, target: Minute, honour?: ReadonlySet<PauseReason>, split = false): AdvanceResult {
+export function advanceTo(g: GameState, target: Minute, honour?: ReadonlySet<PauseReason>, split = false, yieldIf?: () => boolean): AdvanceResult {
   // v0.15.1 (perf) an engine step: the screens' read-side caches (problem cards, quick feasibility) stay out of it.
-  return asStep(() => advanceToRaw(g, target, honour, split));
+  return asStep(() => advanceToRaw(g, target, honour, split, yieldIf));
 }
 
 /**
@@ -98,7 +108,11 @@ export function advanceTo(g: GameState, target: Minute, honour?: ReadonlySet<Pau
  * The phases and everything after them run exactly as in one call: no settle and no pause check between phases, and a
  * call that resumes a midnight keeps the pause requests its phases made (settle is a no-op until the day is done).
  */
-function advanceToRaw(g: GameState, target: Minute, honour: ReadonlySet<PauseReason> | undefined, split: boolean): AdvanceResult {
+/**
+ * v0.30.5 (perf) `yieldIf` (the UI frame loop: its frame time used up): asked between two game minutes; true ends the
+ * step there, exactly as a frame whose target was that minute (the next call goes on). The engine never reads a clock.
+ */
+function advanceToRaw(g: GameState, target: Minute, honour: ReadonlySet<PauseReason> | undefined, split: boolean, yieldIf?: () => boolean): AdvanceResult {
   const startHour = Math.floor(g.now / 60);
   let events = 0;
   let pause: PauseReason | null = null;
@@ -109,6 +123,10 @@ function advanceToRaw(g: GameState, target: Minute, honour: ReadonlySet<PauseRea
   for (;;) {
     const top = peek(g);
     if (!top || top.t > target || g.gameOver) break;
+    if (yieldIf && events && top.t > g.now && yieldIf()) {
+      target = g.now;
+      break;
+    }
     pop(g);
     const phase = top.type === 'day' ? top.v || 0 : 0;
     if (!phase) same = top.t <= g.now ? same + 1 : 0;

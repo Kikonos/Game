@@ -16,6 +16,17 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.30.5',
+    name: 'Smoother with a big airline',
+    features: [],
+    improvements: [
+      'The map stays smooth with many aircraft and crew. Busy moments are spread over several frames.',
+      'Midnight crew planning runs in smaller steps.',
+      'The departure board flips its letters without slowing the screen.',
+      'The crew forecast works faster.',
+    ],
+  },
+  {
     version: 'v0.30.4',
     name: 'Crew moves made clear',
     features: [

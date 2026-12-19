@@ -280,13 +280,15 @@ export function dayLoad(g: GameState, day: Minute, homes?: ReturnType<typeof sta
 }
 
 /** Working days a crew member gives the family in [from, to): days there, less leave, courses, sickness and days off. */
-function supplyDays(g: GameState, c: GameState['crew'][string], family: RatingFamily, from: Minute, to: Minute, joinsAt: Minute): number {
+type Classes = ReturnType<typeof conversionClasses>;
+/** `mine`: the classes this crew member is in (v0.30.5 perf: crewDays works them out once, not per call). */
+function supplyDays(g: GameState, c: GameState['crew'][string], family: RatingFamily, from: Minute, to: Minute, joinsAt: Minute, mine: Classes = conversionClasses(g).filter((k) => k.crewIds.includes(c.id))): number {
   let a = Math.max(from, joinsAt);
   let b = to;
   if (c.notice) b = Math.min(b, c.notice.leaves);
   // A conversion that takes this rating away ends it at the class start.
-  for (const k of conversionClasses(g)) {
-    if (!k.crewIds.includes(c.id) || k.family === family) continue;
+  for (const k of mine) {
+    if (k.family === family) continue;
     const loses = k.group === 'pilot' ? k.course === 'full' : k.drop?.[c.id] === family;
     if (loses) b = Math.min(b, k.start);
     // Away on the course (any class): not flying while it runs.
@@ -296,7 +298,7 @@ function supplyDays(g: GameState, c: GameState['crew'][string], family: RatingFa
   let leave = 0;
   // v0.23 a class's days are counted once: its training block is the class below (they were taken off twice, so a
   // big class made the month look shorter of crew than it was).
-  const inClass = conversionClasses(g).filter((k) => k.crewIds.includes(c.id) && k.family !== family);
+  const inClass = mine.filter((k) => k.family !== family);
   for (const x of c.blocks ?? []) {
     if (x.why === 'joining') continue;
     if (x.why === 'training' && inClass.some((k) => k.start === x.from && k.end === x.to)) continue;
@@ -304,7 +306,7 @@ function supplyDays(g: GameState, c: GameState['crew'][string], family: RatingFa
     if (x.why === 'leave') leave += d;
     else blocked += d;
   }
-  for (const k of conversionClasses(g)) if (k.crewIds.includes(c.id) && k.family !== family) blocked += overlapDays(k.start, k.end, a, b);
+  for (const k of inClass) blocked += overlapDays(k.start, k.end, a, b);
   const avail = Math.max(0, (b - a) / DAY - blocked);
   const off = Math.max((PEAK.offMonth * Math.max(0, avail - leave)) / 30.44, (PEAK.freeYear * avail) / 365 - leave, 0);
   return Math.max(0, avail - leave - off);
@@ -318,19 +320,24 @@ export function crewDays(g: GameState, from: Minute, to: Minute, homes?: ReturnT
   const fleet = new Set(Object.values(g.fleet).map((ac) => typeOf(ac.typeId).family));
   // Crew in a class onto a family count there from the end of the course.
   const onto = new Map<string, { family: RatingFamily; end: Minute }>();
-  for (const k of conversionClasses(g)) for (const id of k.crewIds) if (!g.crew[id]?.ratings.includes(k.family)) onto.set(id, { family: k.family, end: k.end });
+  const classes = conversionClasses(g);
+  const mineOf = new Map<string, Classes>();
+  for (const k of classes) for (const id of new Set(k.crewIds)) mineOf.set(id, [...(mineOf.get(id) ?? []), k]);
+  for (const k of classes) for (const id of k.crewIds) if (!g.crew[id]?.ratings.includes(k.family)) onto.set(id, { family: k.family, end: k.end });
+  const none: Classes = [];
   for (const c of Object.values(g.crew).sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    const mine = mineOf.get(c.id) ?? none;
     // On notice: counted where they fly until their last day, once (the first type they hold in the fleet). v0.11.2
     // fix: everyone counted once, as staffing() (pilots on two types were counted in both families).
     const fams = c.notice ? c.ratings.filter((f) => fleet.has(f)).slice(0, 1) : homeOf.get(c.id) ?? [];
     const role: Role = c.role;
     const joins = c.status === 'joining' ? c.hired : -Infinity;
-    for (const f of fams) if (fleet.has(f)) famOf(f)[role] += supplyDays(g, c, f, from, to, joins);
+    for (const f of fams) if (fleet.has(f)) famOf(f)[role] += supplyDays(g, c, f, from, to, joins, mine);
     const k = onto.get(c.id);
-    if (k && fleet.has(k.family) && !fams.includes(k.family)) famOf(k.family)[role] += supplyDays(g, c, k.family, from, to, Math.max(joins, k.end));
+    if (k && fleet.has(k.family) && !fams.includes(k.family)) famOf(k.family)[role] += supplyDays(g, c, k.family, from, to, Math.max(joins, k.end), mine);
     // v0.30.4 a pilot leaving a type for a class flies it until the class starts (supplyDays stops it there): counted
     // there until then. Was: off it from booking, so the 777 read 0.7 captains a day while 5 of them still flew it.
-    if (k && isPilot(role)) for (const f of c.ratings) if (fleet.has(f) && f !== k.family && !fams.includes(f)) famOf(f)[role] += supplyDays(g, c, f, from, to, joins);
+    if (k && isPilot(role)) for (const f of c.ratings) if (fleet.has(f) && f !== k.family && !fams.includes(f)) famOf(f)[role] += supplyDays(g, c, f, from, to, joins, mine);
   }
   return out;
 }

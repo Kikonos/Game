@@ -120,10 +120,12 @@ function FlapRow({ text, regLen, cells }: { text: string; regLen: number; cells:
       shown.current[i] = c;
       const sp = spans[i];
       sp.textContent = c === ' ' ? '\u00a0' : c;
+      // v0.30.5 swap between two classes with twin keyframes: a new animation name restarts it with no forced
+      // layout (reading offsetWidth each step made the whole page lay out again, many times a second).
       if (flip) {
-        sp.classList.remove('flip');
-        void sp.offsetWidth;
-        sp.classList.add('flip');
+        const a = sp.classList.contains('flip');
+        sp.classList.toggle('flip', !a);
+        sp.classList.toggle('flop', a);
       }
     };
     // Cells new to the row start blank.

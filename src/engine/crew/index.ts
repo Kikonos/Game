@@ -735,12 +735,23 @@ function dailyPairings(g: GameState) {
 
 /** v0.25 (perf) midnight phase 3: the auto-roster fills the slots, then the trips home. */
 function dailyRoster(g: GameState) {
+  rosterFillPhase(g);
+  rosterTripsPhase(g);
+  rosterStandbyPhase(g);
+}
+
+/** v0.30.5 (perf) the roster phase in three frames: the fill first. */
+function rosterFillPhase(g: GameState) {
   if (g.company.policies.autoRoster) {
     autoRosterFill(g);
     // Crew flying home only to fly straight back out stay at the hotel instead.
     const stayed = stayOn(g);
     if (stayed.length) recheckNext(g, stayed);
   }
+}
+
+/** v0.30.5 (perf) then the trips home. */
+function rosterTripsPhase(g: GameState) {
   // Bug 1108b: a trip ending away with a course next books its ticket home now (a course starts and ends at home).
   homeForLeave(g);
   // v0.19.3 annual leave that begins away: a ticket home on its first day, and back out on its last to the next duty.
@@ -748,6 +759,10 @@ function dailyRoster(g: GameState) {
   sendStrandedHome(g);
   // Crew-planning round: a ticket moved by any other path that lands after a leave began starts that leave at home.
   leaveAfterTickets(g);
+}
+
+/** v0.30.5 (perf) then standby. */
+function rosterStandbyPhase(g: GameState) {
   // v0.7.3 home standby for the days an old save published before v0.9; v0.9 standby for every free published day.
   dailyStandby(g);
 }
@@ -755,6 +770,11 @@ function dailyRoster(g: GameState) {
 /** v0.25 (perf) midnight phase 4: standby and days off for the published roster, then the busy-month heads-up. */
 function dailyPlan(g: GameState) {
   dayPlanAfter(g);
+  headsUpPhase(g);
+}
+
+/** v0.30.5 (perf) the heads-ups in a frame of their own. */
+function headsUpPhase(g: GameState) {
   // Peak-staffing round: the busy-month heads-up (one Inbox note per family, month and role).
   peakHeadsUp(g);
   gapSoonHeadsUp(g);
@@ -1016,7 +1036,9 @@ export const crewModule: SimModule = {
     }
   },
   // v0.25 (perf) four midnight phases, in this order (sim.ts DAY_PHASES); a frame may come between two of them.
-  dayPhases: [dailyCrew, dailyPairings, dailyRoster, dailyPlan],
+  // v0.30.5 (perf) 7 parts (was 4: the roster and plan phases split). sim.ts DAY_PHASE_SET maps an older save's
+  // half-run midnight onto these.
+  dayPhases: [dailyCrew, dailyPairings, rosterFillPhase, rosterTripsPhase, rosterStandbyPhase, dayPlanAfter, headsUpPhase],
   handlers: {
     day: (g) => {
       dailyCrew(g);

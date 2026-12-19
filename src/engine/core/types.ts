@@ -2400,6 +2400,8 @@ export interface GameState {
   seed: number;
   /** v0.30.4 one-off repairs already applied to this save (ops/saveRepairs.ts). */
   repairs?: string[];
+  /** v0.30.5 which midnight phase list a half-run midnight in the queue counts in (sim.ts DAY_PHASE_SET); absent = 1. */
+  dayPhaseSet?: number;
   rng: number;
   /** Id counter (see engine/entities.ts nextId). */
   seq: number;

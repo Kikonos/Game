@@ -36,8 +36,8 @@ describe('midnight in phases', () => {
       decide(b);
       expect(b.now).toBe(a.now);
     }
-    // Three midnights, each stopped between its 9 phases (ops, contracts, commercial, network, the crew's four, scenario).
-    expect(halves).toBe(24);
+    // Three midnights, each stopped between its 12 phases (v0.30.5: was 9) (ops, contracts, commercial, network, the crew's four, scenario).
+    expect(halves).toBe(33);
     expect(state(b)).toBe(state(a));
   });
 
@@ -52,5 +52,19 @@ describe('midnight in phases', () => {
     expect(midDay(h)).toBe(false);
     expect(h.now).toBe(mid + 60);
     expect(h.queue.filter((e) => e.type === 'day').map((e) => [e.t, e.v])).toEqual([[mid + DAY, 0]]);
+  });
+
+  it('v0.30.5 a save stopped between two phases of the older 9-phase list goes on at the same work', () => {
+    const g = deserialize(fixture('v0242-v7892'));
+    const t = g.now + 30;
+    for (const [old, now] of [[7, 9], [8, 11], [6, 6], [4, 4]]) {
+      const raw = JSON.parse(serialize(g)) as { state: GameState };
+      delete raw.state.dayPhaseSet;
+      raw.state.queue = raw.state.queue.filter((e) => e.type !== 'day');
+      raw.state.queue.unshift({ t, seq: 0, type: 'day', v: old } as GameState['queue'][number]);
+      const h = deserialize(JSON.stringify(raw));
+      expect(h.queue.find((e) => e.type === 'day')!.v).toBe(now);
+      expect(h.dayPhaseSet).toBe(2);
+    }
   });
 });
