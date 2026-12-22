@@ -16,6 +16,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.30.6',
+    name: 'The A380 gets to Jeddah',
+    features: [],
+    improvements: [],
+    fixes: [
+      'An empty positioning leg no longer needs its type on our AOC. The A380’s leg to Jeddah kept losing its pilots and taking the Saudia legs with it.',
+      'Legs sure to miss the AOC go to a rival up to 10 days ahead, after you had the card. No more crews and alarms for legs we can’t fly.',
+      'Offers now check that the type is on our AOC by the start.',
+      'Your Chevron save gets the losses back: money, Saudia’s goodwill and reliability.',
+    ],
+  },
+  {
     version: 'v0.30.5',
     name: 'Smoother with a big airline',
     features: [],

@@ -165,4 +165,21 @@ describe('v0.12.1 approvals at departure', () => {
     expect(legApprovals(g, f1).some((a) => a.startsWith('etops'))).toBe(true);
     expect(gateMisses(g, f1).filter((m) => m.id.startsWith('etops'))).toEqual([]);
   });
+
+  it('v0.30.6 an empty leg flies without its type on our AOC; legs sure to be stopped go after the card, empty legs stay', () => {
+    const { g, ac, k, f1, f2 } = setup('held');
+    ac.delivery = { ...(ac.delivery ?? {}), arrived: g.now - DAY } as never;
+    g.company.aocFamilies = ['A320', 'B777'];
+    g.company.aocVariations = [{ family: 'A330/340', filed: g.now - 60 * DAY, done: g.now + 30 * DAY, cost: 150_000 }] as never;
+    expect(gateMisses(g, f1).map((m) => [m.id, m.state])).toEqual([['aoc', 'late']]);
+    const pos = addFlight(g, { no: 'OUE1', aircraftId: ac.id, contractId: k.id, kind: 'positioning', from: 'LIS', to: 'ZAG', std: f1.std - 400, sta: f1.std - 200 });
+    expect(gateMisses(g, pos)).toEqual([]);
+    // First the card (nothing handed over before the player had it), then the legs go: a rival, else cancelled.
+    dailyApprovalGate(g);
+    expect([f1.operatedBy, f1.status]).toEqual([undefined, 'scheduled']);
+    for (const d of [...g.decisions]) resolveDecision(g, d.id, 'wait');
+    dailyApprovalGate(g);
+    for (const f of [f1, f2]) expect(!!f.operatedBy || f.status === 'cancelled').toBe(true);
+    expect(g.flights[pos.id]?.operatedBy).toBeUndefined();
+  });
 });

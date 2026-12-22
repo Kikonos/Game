@@ -21,6 +21,7 @@ import { A_CHECK_DAYS, anchorsOf, chainForward, chainsOf, CHARTER_SLACK, DEPLOY_
 import { etopsCapText, etopsFixText } from '../ops/etops';
 import { afterRefit, cabinAt, cabinFits, cabinOf, fullLoadReq, layoutsOf, refitTip, restAfterRefit, restRefitOptions } from '../ops/cabin';
 import { aircraftGate, APPROVALS, gateApprovals, ratedPilots } from '../ops/company';
+import { aocMiss } from '../leasing/aoc';
 import { deliveryQuote } from '../ops/delivery';
 import { paintQuote, paintWindow, type PaintSlot } from './paintTerms';
 import { cabinQuote, cabinTarget, termsProduct } from './cabinTerms';
@@ -498,7 +499,11 @@ export function feasibility(g: GameState, offerId: string, aircraftId: string, o
     const p = g.company.pendingApprovals.find((x) => x.id === a);
     return `${APPROVAL_NAME[a] ?? a} ${p ? `pending, due ${fmtDate(p.done)}` : 'needed'}`;
   }).join('; ');
+  // v0.30.6 the type on our AOC by the first leg (the gate checks every revenue leg at departure: ops/approvalGate.ts).
+  // Not checked before, Chevron signed an A380 job for Saudia from 31 Oct with the variation due 5 Dec.
+  const aoc = aocMiss(g, t.family, o.start);
   if (missing.length) add('approvals', 'no', `Needs approval: ${missing.map((a) => APPROVAL_NAME[a] ?? a).join(', ')}`, 'Apply under Company → Ladder.');
+  else if (aoc) add('approvals', 'no', aoc.state === 'missing' ? `The ${t.short} is not on our AOC: no variation filed` : aoc.state === 'waiting' ? `The ${t.short} is not on our AOC: the variation waits for rated pilots` : `The ${t.short} is on our AOC from ${fmtDate(aoc.due!)}, after the job starts`, 'It can fly passengers only once its type is on our AOC. Company → AOC.');
   else if (gateLate.length) add('approvals', 'no', `${gateText}: the ${t.short} flies revenue after the grant`, 'Company → Ladder.');
   else if (gate.length) add('approvals', 'warn', `${gateText} (before the job starts)`, 'If the grant slips, the job cannot be flown.');
   else add('approvals', 'ok', req.approvals.length ? `Approvals held: ${req.approvals.map((a) => APPROVAL_NAME[a] ?? a).join(', ')}` : 'No special approvals');

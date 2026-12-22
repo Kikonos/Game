@@ -200,6 +200,7 @@ export const FIXED_REPORTS: Record<string, FixedReport> = {
   bmxtiw9npmt1: { version: 'v0.30.4', what: 'Crew booked onto a class count on the new fleet from booking: the A380 pursers show.' },
   bmxtj1r4k5tj4: { version: 'v0.30.4', what: 'Crew booked onto a class count on the new fleet from booking, in green under Converting.' },
   bmxtjm1oz56rk: { version: 'v0.30.4', what: 'Planning shows when hires join and who leaves, booking warns when it takes most of a fleet’s pilots, and the cards no longer slide sideways.' },
+  bmxx7xbllf1k1: { version: 'v0.30.6', what: 'The A380’s empty leg to Jeddah is no longer stopped for the AOC, so it keeps its pilots. The losses were given back.' },
 };
 
 /** 'v0.17.2' → [0, 17, 2]. Pure. */

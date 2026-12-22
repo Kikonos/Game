@@ -72,7 +72,10 @@ export function gateMisses(g: GameState, f: Flight, t: Minute = f.std + f.delay)
   }
   // v0.17 (§H) a revenue leg of a family not on our AOC yet (positioning without passengers, delivery ferries and
   // training fly: ferries and deadheads are not checked).
-  const ac = f.aircraftId && !f.operatedBy && f.kind !== 'ferry' && f.kind !== 'deadhead' ? g.fleet[f.aircraftId] : undefined;
+  // v0.30.6 an empty positioning leg flies too (no passengers), as the line above says: checked, it was stopped at the
+  // gate and handed to a rival with the job behind it, again and again (Chevron's A380 sat in Lisbon for a month while
+  // its Lisbon–Jeddah leg was planned, crewed and handed over 12 times).
+  const ac = f.aircraftId && !f.operatedBy && f.kind !== 'ferry' && f.kind !== 'deadhead' && f.kind !== 'positioning' ? g.fleet[f.aircraftId] : undefined;
   if (ac) {
     const family = typeOf(ac.typeId).family;
     const m = aocMiss(g, family, t);
@@ -146,6 +149,7 @@ export function blockedGroup(g: GameState, f: Flight): Flight[] {
  * gate's default). Its card is in the problems list all along (problems/approval.ts).
  */
 export function dailyApprovalGate(g: GameState): void {
+  handOverCertain(g);
   // (Asks older than a month are forgotten.)
   if (g.stats.gateAsked) for (const [k, t] of Object.entries(g.stats.gateAsked)) if (t < g.now - 30 * DAY) delete g.stats.gateAsked[k];
   const seen = new Set<string>();
@@ -214,14 +218,26 @@ export function noApprovalAtGate(g: GameState, f: Flight, ac: Aircraft): boolean
   if (!miss.length) return false;
   const legs = unitOf(g, ac, f);
   const rev = legs.filter(isRevenue);
-  const name = miss.map((m) => nameOf(m.id)).join(' and ');
   if (!rev.length) {
+    const name = miss.map((m) => nameOf(m.id)).join(' and ');
     // An empty leg with no job right behind it waits for the grant (or a day while it is stuck).
     const due = Math.max(...miss.map((m) => (m.state === 'late' && m.due ? m.due : g.now + DAY)));
     moveFlight(g, f, Math.max(g.now + 60, due + 60), `Waiting: ${name}`);
     return true;
   }
-  const why = `${ac.reg} can't fly passengers without ${name}.`;
+  stopUnit(g, ac, legs, miss, false);
+  return true;
+}
+
+/**
+ * v0.30.6 the legs a rival flies or are cancelled: at the gate, or ahead of it (`early`) when the outcome is certain.
+ * Rostered on and warned about until their departure, they took crews and days off for legs we could never fly.
+ */
+function stopUnit(g: GameState, ac: Aircraft, legs: Flight[], miss: GateMiss[], early: boolean): void {
+  const rev = legs.filter(isRevenue);
+  const name = miss.map((m) => nameOf(m.id)).join(' and ');
+  const due = miss.find((m) => m.due)?.due;
+  const why = `${ac.reg} can't fly passengers without ${name}${early && due ? ` before ${fmtDate(due)}` : ''}.`;
   const live = legs.filter((x) => x.status === 'scheduled');
   const rivalId = pickRival(g, ac.typeId, live);
   if (rivalId) {
@@ -244,7 +260,35 @@ export function noApprovalAtGate(g: GameState, f: Flight, ac: Aircraft): boolean
   (g.stats.gateStopped ??= 0);
   g.stats.gateStopped += rev.length;
   rerosterFrom(g, ac.id, g.now);
-  return true;
+}
+
+/** v0.30.6 days ahead of departure that a leg sure to be stopped at the gate is handed over (the crew heads-up window). */
+const EARLY_DAYS = 10;
+
+/**
+ * v0.30.6 daily: revenue legs that will surely be stopped at the gate (the grant is due after they leave) go now, the
+ * same way as at the gate: a rival flies them if one can, else they are cancelled. Not while the player's decision on
+ * the job is open or before it was asked. Each leg's unit goes (its empty legs stay ours and relink).
+ */
+export function handOverCertain(g: GameState): void {
+  const until = g.now + EARLY_DAYS * DAY;
+  const seen = new Set<string>();
+  for (const f of legsAtRisk(g, EARLY_DAYS)) {
+    if (seen.has(f.id) || f.status !== 'scheduled' || !f.aircraftId || f.std > until || f.std <= g.now) continue;
+    const ac = g.fleet[f.aircraftId];
+    if (!ac) continue;
+    const key = `${f.contractId ?? f.id}|${f.aircraftId}`;
+    // (After the player had the card: asked and answered, or left at its default.)
+    if (g.stats.gateAsked?.[key] === undefined || g.decisions.some((d) => d.kind === 'approvalLate' && d.data?.key === key)) continue;
+    const miss = gateMisses(g, f);
+    if (!miss.length || !miss.every((m) => m.state === 'late' && m.due !== null && m.due > f.std + f.delay)) continue;
+    // (Empty legs stay ours: they relink to the work the aircraft keeps.)
+    const legs = unitOf(g, ac, f).filter((x) => x.status === 'scheduled' && x.kind !== 'positioning');
+    // (Only a unit that has not started: its first leg still ahead.)
+    if (!legs.length || legs[0].std <= g.now) continue;
+    for (const x of legs) seen.add(x.id);
+    stopUnit(g, ac, legs, miss, true);
+  }
 }
 
 /** Legs of an aircraft that need an approval held only later (dev and tests). */
