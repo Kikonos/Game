@@ -151,6 +151,8 @@ describe('a delivery from signing to home', () => {
     const acId = signed(g, 'b738', 'OSL');
     const ac = g.fleet[acId];
     const homeBy = deliveryStatus(g, acId)!.homeBy!;
+    // (v0.30.6 offers check the AOC: this test is about the ferry, so the 737 is already on it.)
+    g.company.aocFamilies?.push('B737');
     const o = legsOffer(g, [['LIS', 'FAO', homeBy + 8 * 60], ['FAO', 'LIS', homeBy + 11 * 60]], 150);
     expect(acceptOffer(g, o.id, [acId]).ok).toBe(true);
     run(g, homeBy + 5 * DAY);
