@@ -1,6 +1,7 @@
 // v0.19 "Scheduled routes" (docs/UPDATE-0.19.md; engine/network). The module, load/init and the event hooks.
 // Every hook returns at once when no route exists, so a game without routes plays exactly as v0.18.3.
 
+import { trimRiders } from '../crew/roster';
 import { BAL } from '../core/balance';
 import { accrue, post } from '../core/ledger';
 import type { SimModule } from '../core/module';
@@ -155,6 +156,7 @@ function onDep(g: GameState, ev: SimEvent): void {
   if (!at) return;
   if (at.route.status === 'onSale' || (at.route.firstFlight !== undefined && Math.abs(f.std - at.route.firstFlight) < DAY)) inaugural(g, at.route);
   onSectorDep(g, f, at.rot, at.idx);
+  trimRiders(g, f);
 }
 
 function onArr(g: GameState, ev: SimEvent): void {

@@ -35,7 +35,7 @@ import { staffNumbersOnLoad } from './staffNo';
 import { crewOfMonth } from './crewMonth';
 import { setExitHook } from './exits';
 import { cabinFlatOnLoad, dailyUnion, monthlyUnion, payScaleOnLoad } from './union';
-import { aboard, checkInOf, crewCount, crewIx, dutyBlock, dutyFlights, dutySegs, extCutAt, loggedFor, onBlocks, passengers, reserveStation, standsBy, touchCrew, touchCrewState, typeIdOf } from './timeline';
+import { aboard, checkInOf, crewCount, crewIx, dutyBlock, dutyFlights, dutySegs, extCutAt, loggedFor, onBlocks, passengers, reserveStation, standsBy, touchCrew, touchCrewState, tripStartOf, typeIdOf } from './timeline';
 import { openDuties } from './check';
 import { reportMinutes } from '../core/perf';
 
@@ -612,7 +612,7 @@ function repairLostExtension(g: GameState): void {
     if (!p || p.status !== 'active' || !crewCount(p)) continue;
     const fl = dutyFlights(g, d).filter((f) => f.status !== 'cancelled');
     if (!fl.length) continue;
-    const r = referenceTime(p.base, fl[0].from, Math.min(p.start, d.report), d.report);
+    const r = referenceTime(p.base, fl[0].from, Math.min(tripStartOf(g, p), d.report), d.report);
     if (r.state === 'X') continue;
     const m = extFdp(r.reportLocal, fl.length, woclMinutes(r.tz, d.report, onBlocks(fl[fl.length - 1])));
     if (m === null || d.plannedFdp > m) continue;

@@ -89,13 +89,18 @@ function lastWeekday(y: number, m: number, wd: number, hh: number): Minute {
   return fromUTC(y, m, last.getUTCDate() - ((last.getUTCDay() - wd + 7) % 7), hh);
 }
 
-function dstWindow(rule: 'eu' | 'us' | 'eg', y: number): [Minute, Minute] {
+function dstWindow(rule: 'eu' | 'us' | 'eg' | 'au' | 'nz', y: number): [Minute, Minute] {
   const key = `${rule}${y}`;
   let w = dstCache.get(key);
   if (!w) {
     // Egypt: from 00:00 local on the last Friday of April (22:00 UTC the evening before) to 24:00 local summer time on
     // the last Thursday of October (21:00 UTC).
-    w = rule === 'eu' ? [lastSunday(y, 3, 1), lastSunday(y, 10, 1)]
+    // v0.30.6 southern summer time spans the new year: [start in the spring (Oct / Sep), end in April] of year y, the
+    // offset is summer time outside (end, start). Australia: first Sunday of October 02:00 to first Sunday of April
+    // 03:00 local (16:00 UTC the Saturday); New Zealand: last Sunday of September to first Sunday of April (14:00 UTC).
+    w = rule === 'au' ? [nthSunday(y, 10, 1, -8), nthSunday(y, 4, 1, -8)]
+      : rule === 'nz' ? [lastSunday(y, 9, -10), nthSunday(y, 4, 1, -10)]
+      : rule === 'eu' ? [lastSunday(y, 3, 1), lastSunday(y, 10, 1)]
       : rule === 'eg' ? [lastWeekday(y, 4, 5, 0) - 120, lastWeekday(y, 10, 4, 21)]
       : [nthSunday(y, 3, 2, 7), nthSunday(y, 11, 1, 6)];
     dstCache.set(key, w);
@@ -107,10 +112,10 @@ function dstWindow(rule: 'eu' | 'us' | 'eg', y: number): [Minute, Minute] {
  * Speed: per airport, its standard offset and summer-time rule, and the summer window of the year last asked (with
  * that year's bounds): an offset is then two comparisons, no Date and no string key.
  */
-interface TzOf { std: number; rule: 'eu' | 'us' | 'eg' | null; yFrom: Minute; yTo: Minute; s: Minute; e: Minute }
+interface TzOf { std: number; rule: 'eu' | 'us' | 'eg' | 'au' | 'nz' | null; yFrom: Minute; yTo: Minute; s: Minute; e: Minute }
 const tzOf = new Map<string, TzOf | null>();
 
-/** UTC offset of an airport at time t, in minutes (standard time + northern DST). */
+/** UTC offset of an airport at time t, in minutes (standard time + summer time, v0.30.6 southern too). */
 export function localOffset(code: string, t: Minute): number {
   let z = tzOf.get(code);
   if (z === undefined) {
@@ -126,6 +131,7 @@ export function localOffset(code: string, t: Minute): number {
     z.yFrom = fromUTC(y, 1, 1);
     z.yTo = fromUTC(y + 1, 1, 1);
   }
+  if (z.s > z.e) return t >= z.s || t < z.e ? z.std + 60 : z.std;
   return t >= z.s && t < z.e ? z.std + 60 : z.std;
 }
 

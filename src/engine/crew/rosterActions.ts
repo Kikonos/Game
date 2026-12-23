@@ -4,7 +4,9 @@
 // to fly. Manual assignments are locked: the rolling re-plan keeps them, flagged when illegal, never silently.
 
 import { onStandby, readyMinOf, standbyFor } from './standby';
-import { canFill, isPilot, typeOf } from '../core/perf';
+import { canFill, crewInPaxSeats, isPilot, typeOf } from '../core/perf';
+import { setDutyAugment } from './explain';
+import { restPlan } from './restPlan';
 import { emptyLegsOnly } from './restPlan';
 import { DAY, fmtDateTime, fmtDay, fmtTime } from '../core/time';
 import type { ActionResult, CrewMember, Duty, Flight, GameState, Legality, Minute, Pairing, Role, StandbyKind } from '../core/types';
@@ -331,7 +333,29 @@ function assignRaw(g: GameState, dutyOrFlightId: string, crewId: string, role: R
   }
   const check = issuesText(g, c, p);
   if (check.level === 'illegal' && !opts.force) return { ok: false, error: `Illegal: ${check.text}` };
+  // v0.30.6 a second pair of pilots on a 2-pilot day that is tight or over: it becomes a 4-pilot day (in-flight rest,
+  // the higher limit), the pilots added take the new seats. Before, they only rode along and the limit stayed.
+  const isTight = (d: Duty) => !d.done && d.augment === 0 && d.report > g.now && d.fdp > d.maxFdp + (d.discretion ?? 0) - 60;
+  const d0a = isTight(x.d) ? x.d : openDuties(g, p).find(isTight);
+  const pilots = p.slots.filter((s) => isPilot(s.role) && s.crewId).length;
+  if (slot < 0 && isPilot(role) && d0a && pilots >= 3 && !opts.replace && restPlan(g, d0a.id, { augment: 2 })?.ok) {
+    p.slots.push({ role, crewId: null, extra: true });
+    placeCrew(g, p, p.slots.length - 1, c);
+    const r = setDutyAugment(g, d0a.id, 2);
+    if (r.ok) {
+      touchCrew(g);
+      return { ok: true, msg: `${crewName(c)} assigned: flies with 4 pilots`, data: { pairingId: p.id, slot: p.slots.findIndex((s) => s.crewId === c.id), level: check.level } };
+    }
+    p.slots.pop();
+    releaseCrew(g, p, c.id);
+  }
   if (slot < 0) {
+    // v0.30.6 an extra crew member needs a crew seat (jump seat, or an observer seat for pilots): none left, no more.
+    const typeId = p.aircraftId ? g.fleet[p.aircraftId]?.typeId : undefined;
+    const roles = p.slots.map((s) => s.role);
+    if (typeId && crewInPaxSeats(typeId, [...roles, role]) > crewInPaxSeats(typeId, roles)) {
+      return { ok: false, error: `No ${isPilot(role) ? 'cockpit' : 'crew'} seat left on the ${typeOf(typeId).short}: every one is taken` };
+    }
     p.slots.push({ role, crewId: null, extra: true });
     slot = p.slots.length - 1;
   }

@@ -285,7 +285,8 @@ export function restTooShortCard(g: GameState, flightId: string): ProblemCard | 
   const short = (plan.why ?? '').replace(/^The cruise is too short for in-flight rest \(/, 'The cruise is too short (').replace(/; the /, '; the ');
   const what = `No in-flight rest possible on ${f.no}.`;
   return {
-    subject: { kind: 'restTooShort', ref: { kind: 'flight', id: f.id } }, severity: 'red',
+    // v0.30.6 amber when the roster already splits it with a fresh crew (a cost, handled); red only with no legal crew.
+    subject: { kind: 'restTooShort', ref: { kind: 'flight', id: f.id } }, severity: slip ? 'amber' : 'red',
     title: what, what,
     why: `${short.endsWith('.') ? short : `${short}.`} Without rest the limit is ${hmm(basic)}; the day is ${hmm(fdp)}.`,
     hurt: slip

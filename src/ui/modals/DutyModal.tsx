@@ -240,7 +240,8 @@ function DayLength({ g, dutyId, ac }: { g: GameState; dutyId: string; ac?: strin
   const four = d.forceAug === 2;
   const reported = d.report <= g.now;
   // Offered only where it can work (canFour); otherwise one muted line says why not.
-  const want4 = !d.done && (d.augment === 1 || four || plan?.code === 'tooShort');
+  // v0.30.6 also on a 2-pilot day close to its limit (within an hour): before, only once it was over.
+  const want4 = !d.done && (d.augment === 1 || four || plan?.code === 'tooShort' || (d.augment === 0 && d.fdp > limit - 60));
   const offer4 = want4 && (four || c4.ok);
   const no4 = want4 && !offer4 && !reported && c4.why ? `Even 4 pilots can’t rest: ${c4.why}.` : null;
   const mode = why?.mode;

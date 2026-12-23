@@ -12,7 +12,7 @@ import { crewName } from './generate';
 import { cabinBand, restOf, restPlan } from './restPlan';
 import { autoRoster, releaseCrew, setFlightsCrew } from './roster';
 import { AUG_FDP, augLimitOf, cabinFdpCap, cabinInflightRest, extFdp, longSector, maxFdp, referenceTime, woclMinutes } from './rules';
-import { crewCount, segsOf, touchCrew } from './timeline';
+import { crewCount, segsOf, touchCrew, tripStartOf } from './timeline';
 
 export interface FdpWhy {
   fdp: number;
@@ -45,7 +45,7 @@ export function fdpWhy(g: GameState, dutyId: string): FdpWhy | null {
   const mode = modeOf(d);
   const limit = d.maxFdp + (d.discretion ?? 0);
   const dep = g.flights[d.flightIds[0]]?.from ?? d.restAt;
-  const ref = referenceTime(p.base, dep, Math.min(p.start, d.report), d.report);
+  const ref = referenceTime(p.base, dep, Math.min(tripStartOf(g, p), d.report), d.report);
   const acclim = ref.state !== 'X';
   let longest = 0;
   for (const id of d.flightIds) longest = Math.max(longest, g.flights[id]?.block ?? 0);
@@ -136,6 +136,17 @@ export function setDutyAugment(g: GameState, dutyId: string, aug: 2 | null): Act
   const legacy = d.legacyRest;
   if (aug === 2) delete d.legacyRest;
   for (const id of refreshPairing(g, p)) releaseCrew(g, p, id);
+  // v0.30.6 pilots already riding along above the complement take the new seats first.
+  if (aug === 2) {
+    for (const s of p.slots) {
+      if (s.crewId || s.extra || (s.role !== 'CPT' && s.role !== 'FO')) continue;
+      const x = p.slots.findIndex((y) => y.extra && y.crewId && y.role === s.role);
+      if (x < 0) continue;
+      s.crewId = p.slots[x].crewId;
+      s.locked = true;
+      p.slots.splice(x, 1);
+    }
+  }
   if (aug === 2 && d.augment !== 2) {
     // The day is over the 4-pilot limit for these facilities: back as it was.
     delete d.forceAug;

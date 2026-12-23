@@ -167,12 +167,30 @@ export function dutyBlock(g: GameState, d: Duty): number {
 }
 
 /**
+ * v0.30.6 when a pairing's crew left home, for acclimatisation (CS FTL.1.205(a)(2)): a deployment tour's pairing
+ * starts at each of its trips, but its crew have been there since they arrived (the latest arrival among them; a
+ * crew member still at home, or none yet, keeps the pairing's start). Before, Lisbon crew weeks into a Sydney tour
+ * were read on Lisbon time at every report: a 05:30 Sydney report counted as 18:30, an 11:00 limit for 12:30.
+ */
+export function tripStartOf(g: GameState, p: Pairing): Minute {
+  if (!p.tour) return p.start;
+  let t = -Infinity;
+  for (const s of p.slots) {
+    if (!s.crewId) continue;
+    const a = g.crew[s.crewId]?.awaySince;
+    if (a === null || a === undefined) return p.start;
+    t = Math.max(t, a);
+  }
+  return t === -Infinity ? p.start : Math.min(t, p.start);
+}
+
+/**
  * Max FDP for a duty of pairing p reporting at `report` from `dep` (reference time per acclimatisation; positioning
  * merged before the duty). v0.7.3: an augmented duty keeps its augmented limit (it does not vary with report time);
  * an extended or split duty its planned limit when this report is the duty's own.
  */
 export function fdpLimitAt(g: GameState, p: Pairing, d: Duty, dep: string, report: Minute, pre?: { longest: number; rest: ReturnType<typeof restOf> }): { max: number; ref: RefTime } {
-  const ref = referenceTime(p.base, dep, Math.min(p.start, report), report);
+  const ref = referenceTime(p.base, dep, Math.min(tripStartOf(g, p), report), report);
   let longest = 0;
   if (pre) longest = pre.longest;
   else for (const f of dutyFlights(g, d)) longest = Math.max(longest, f.block);
@@ -984,7 +1002,7 @@ function dutySegsRaw(g: GameState, c: CrewMember, p: Pairing, d: Duty, out: Tick
   let start = rep - early;
   let fdp = d.fdp + logged - own + early;
   let max = (own ? fdpLimitAt(g, p, d, dep, rep).max : d.maxFdp) + (d.discretion ?? 0) + early;
-  let tz = referenceTime(p.base, dep, Math.min(p.start, rep), rep).tz;
+  let tz = referenceTime(p.base, dep, Math.min(tripStartOf(g, p), rep), rep).tz;
   let from = dep;
   let mergedOut: Seg['out'];
   if (out) {

@@ -11,6 +11,9 @@ import { bumpReliable, usd } from './util';
 import { bumpClient } from '../contracts/relations';
 import { rivalFactor, subcharterCost } from './flights';
 import { ticketPrice } from '../crew/timeline';
+import { crewInPaxSeats } from '../core/perf';
+import { setDutyAugment } from '../crew/explain';
+import { unassignCrew } from '../crew/rosterActions';
 
 /**
  * The player's Chevron save (bug report of 18 Dec 2026): its 777 Sydney base began on 28 Sep 2030 while the 777 hires
@@ -112,8 +115,32 @@ function chevronA380(g: GameState): void {
   });
 }
 
+/**
+ * v0.30.7 the player's Chevron save (bug report of 23 Dec 2026): CVE1869 OPO–PEK, a 12:40 day of 12:45, got a second
+ * pair of pilots and six more cabin crew by hand. The pilots only rode along (no 4-pilot day) and the cabin crew went
+ * past the jump seats. Now a 4-pilot day with those two pilots in its seats, and the cabin crew beyond the seats off.
+ */
+function chevronCve1869(g: GameState): void {
+  const ID = 'v0.30.7-chevron-cve1869';
+  if ((g.repairs ?? []).includes(ID)) return;
+  if (g.seed !== 1667429833 || g.company.code !== 'CV') return;
+  (g.repairs ??= []).push(ID);
+  const f = Object.values(g.flights).find((x) => x.no === 'CVE1869' && x.status === 'scheduled' && x.contractId === 'kh8jd');
+  const d = f?.dutyId ? g.duties[f.dutyId] : undefined;
+  if (!f || !d || d.report <= g.now) return;
+  const p = g.pairings[d.pairingId];
+  const ac = f.aircraftId ? g.fleet[f.aircraftId] : undefined;
+  if (!p || !ac) return;
+  if (d.augment === 0 && p.slots.filter((s) => s.extra && s.crewId && (s.role === 'CPT' || s.role === 'FO')).length >= 2) setDutyAugment(g, d.id, 2);
+  for (let i = p.slots.length - 1; i >= 0 && crewInPaxSeats(ac.typeId, p.slots.map((s) => s.role)) > 0; i--) {
+    const s = p.slots[i];
+    if (s && s.extra && s.role === 'CC' && s.crewId) unassignCrew(g, d.id, s.crewId, { force: true });
+  }
+}
+
 /** Every one-off save repair, on load (after all modules loaded). */
 export function repairPlayerSaves(g: GameState): void {
   chevron777(g);
   chevronA380(g);
+  chevronCve1869(g);
 }

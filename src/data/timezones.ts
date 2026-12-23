@@ -3,7 +3,7 @@
 // Southern-hemisphere DST is ignored (v0.5). Used for FTL reference times, local nights and labels.
 
 /** v0.12.1 'eg': Egypt's summer time (since 2023), last Friday of April to the last Thursday of October. */
-export type DstRule = 'eu' | 'us' | 'eg' | null;
+export type DstRule = 'eu' | 'us' | 'eg' | 'au' | 'nz' | null;
 
 const COUNTRY: Record<string, [number, DstRule]> = {
   GB: [0, 'eu'], IE: [0, 'eu'], PT: [0, 'eu'], IS: [0, null],
@@ -26,7 +26,7 @@ const COUNTRY: Record<string, [number, DstRule]> = {
   IN: [5.5, null], LK: [5.5, null], NP: [5.75, null], BD: [6, null], MV: [5, null], PK: [5, null], MM: [6.5, null],
   TH: [7, null], VN: [7, null], KH: [7, null], ID: [7, null], SG: [8, null], MY: [8, null], PH: [8, null], CN: [8, null], HK: [8, null], MO: [8, null], TW: [8, null],
   TL: [9, null], JP: [9, null], KR: [9, null],
-  AU: [10, null], NZ: [12, null], FJ: [12, null], NC: [11, null], GU: [10, null], WS: [13, null], PF: [-10, null], CK: [-10, null],
+  AU: [10, 'au'], NZ: [12, 'nz'], FJ: [12, null], NC: [11, null], GU: [10, null], WS: [13, null], PF: [-10, null], CK: [-10, null],
   // v0.12.1 the new airports' states and territories.
   CW: [-4, null], BQ: [-4, null], SX: [-4, null], SR: [-3, null], FK: [-3, null], SH: [0, null], RE: [4, null], MN: [8, null], LA: [7, null],
   PW: [9, null], MP: [10, null], TO: [13, null], KI: [12, null], VU: [11, null], SB: [11, null], MH: [12, null], FM: [11, null], NF: [11, null],
@@ -72,7 +72,9 @@ export function standardOffsetHours(code: string, country: string, lon: number):
 }
 
 /** v0.12.1 airports whose summer time differs from their country's: Tijuana keeps the US clock change (Mexico dropped its own in 2022). */
-const AIRPORT_RULE: Record<string, DstRule> = { TIJ: 'us' };
+// v0.30.6 southern summer time: New South Wales, Victoria, the ACT, Tasmania and South Australia keep it; Queensland,
+// Western Australia and the Northern Territory do not.
+const AIRPORT_RULE: Record<string, DstRule> = { TIJ: 'us', BNE: null, OOL: null, CNS: null, PER: null, BME: null, DRW: null, AYQ: null };
 
 export function dstRule(code: string, country: string, lon: number): DstRule {
   if (code in AIRPORT_RULE) return AIRPORT_RULE[code];

@@ -1031,6 +1031,15 @@ export function seatRiders(g: GameState, f: Flight): void {
   if (off.length) lostRide(g, f.id, off);
 }
 
+/**
+ * v0.30.6 a route sector's passengers are counted at departure after the riders were seated (network 'flight.dep'):
+ * the riders beyond the seats left come off and are re-planned (Chevron: 32 crew rode CVE363 with 21 seats free).
+ */
+export function trimRiders(g: GameState, f: Flight): void {
+  const off = overSeats(g, f);
+  if (off.length) lostRide(g, f.id, off);
+}
+
 /** Crew member `id` is not at `f`'s departure now: on another flight in the air, or elsewhere. */
 function elsewhere(g: GameState, id: string, f: Flight): boolean {
   for (const x of Object.values(g.flights)) if (x.id !== f.id && x.status === 'enroute' && (x.crewIds.includes(id) || !!x.riders?.includes(id))) return true;

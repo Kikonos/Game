@@ -17,7 +17,7 @@ import { crewExtraFor, seatsFor, type Seat } from './extraSeats';
 import { farBase, farTourBase, patternSets, reserveCarrier, reserveRoles } from './farBase';
 import { bestSlip } from './slip';
 import { dropStandby } from './standby';
-import { aboard, cabinEarly, cabinEarlyOf, crewCount, crewIx, ctxOf, dhBlock, dutyBlock, dutyFlights, dutySegs, onBlocks, outExtra, planHome, segsOf, touchCrew } from './timeline';
+import { aboard, cabinEarly, cabinEarlyOf, crewCount, crewIx, ctxOf, dhBlock, dutyBlock, dutyFlights, dutySegs, onBlocks, outExtra, planHome, segsOf, touchCrew, tripStartOf } from './timeline';
 import { mergeSegs, openDuties } from './check';
 import { homeOf } from './tours';
 import { isSeatRest, pilotsOnlyTrip, planRest, restOf, restWords, type RestLeg, type RestPlan } from './restPlan';
@@ -329,7 +329,7 @@ export function syncDuty(g: GameState, d: Duty, p: Pairing): void {
   // v0.23.1 a later report time logged on the roster (crew/logLater.ts): the day on record runs from it.
   if (d.logged) sh.fdp -= d.logged.min;
   const refOf = (report: Minute): RefAt => {
-    const r = referenceTime(p.base, sh.dep, Math.min(p.start, report), report);
+    const r = referenceTime(p.base, sh.dep, Math.min(tripStartOf(g, p), report), report);
     return { reportLocal: r.reportLocal, acclimatised: r.state !== 'X', tz: r.tz };
   };
   const ref = refOf(sh.report);
@@ -1176,7 +1176,7 @@ export function continuationFits(g: GameState, f: Flight, std: Minute, block: nu
   const x: Flight = { ...f, id: '', from: f.to, to: f.div?.to0 ?? f.to, std, sta: std + block, block, status: 'scheduled', delay: 0, atd: undefined, ata: undefined, eta: undefined };
   const typeId = (p.aircraftId && g.fleet[p.aircraftId]?.typeId) || 'a320ceo';
   const sh = shape(typeId, [...head, x], d.report);
-  const r = referenceTime(p.base, sh.dep, Math.min(p.start, sh.report), sh.report);
+  const r = referenceTime(p.base, sh.dep, Math.min(tripStartOf(g, p), sh.report), sh.report);
   const pa = keepMode(d, sh, { reportLocal: r.reportLocal, acclimatised: r.state !== 'X', tz: r.tz }, restOf(g, p.aircraftId));
   return sh.fdp <= pa.max + (d.discretion ?? 0);
 }

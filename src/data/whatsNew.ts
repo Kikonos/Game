@@ -16,6 +16,22 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.30.7',
+    name: 'Fewer crew alarms',
+    features: [],
+    improvements: [
+      'Fly it with 4 pilots now shows on any day within an hour of its limit, not only once it is over.',
+      'A fresh crew taking over mid-trip is now an amber card, not a red one.',
+    ],
+    fixes: [
+      'Adding a second pair of pilots to a tight day makes it a 4-pilot day. Before, they only rode along.',
+      'Extra crew stop at the jump seats.',
+      'Crew riding our own flights no longer outnumber the free seats.',
+      'Sydney, Melbourne and Auckland now keep summer time. Early Sydney reports had read an hour earlier and got the night limit.',
+      'Crew on a long tour get used to local time from when they arrived.',
+    ],
+  },
+  {
     version: 'v0.30.6',
     name: 'The A380 gets to Jeddah',
     features: [],
