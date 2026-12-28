@@ -1036,7 +1036,12 @@ export function crewShortCard(g: GameState, flightId: string): ProblemCard | nul
       terms.push(r.code === 'rest' ? 'rest' : r.code === 'fdp' ? 'fdp' : r.code === 'recovery' ? 'recovery' : 'deadhead');
     } else if (d) {
       const max = d.maxFdp + (d.discretion ?? 0);
-      why = `The crew's day would run ${hm(d.fdp)}, over the ${hm(max)} limit${d.discretion ? ' even with discretion' : ''}.`;
+      // v0.30.7 a day inside its limit flagged here: the in-flight rest no longer fits (a delay shortened the cruise),
+      // so the longer limit of a 3 or 4 pilot crew does not hold. Was 'would run 15:23, over the 17:00 limit'.
+      const rp = d.fdp <= max && d.augment > 0 ? restPlan(g, d.id, f.delay > 0 ? { at: f.std + f.delay } : {}) : null;
+      why = rp && !rp.ok
+        ? `The in-flight rest no longer fits${rp.why ? ` (${rp.why.replace(/\.$/, '')})` : ''}, so the longer ${d.augment === 2 ? '4' : '3'} pilot limit does not hold.`
+        : `The crew's day would run ${hm(d.fdp)}, over the ${hm(max)} limit${d.discretion ? ' even with discretion' : ''}.`;
       details.push(`Duty ${fmtDateTime(d.report)} – ${fmtDateTime(d.release)}, ${d.sectors} sectors, FDP ${hm(d.fdp)} of ${hm(d.maxFdp)}${d.discretion ? ` + ${hm(d.discretion)} discretion` : ''}`);
       visuals.gauges = [{ id: 'fdp', label: 'Day length', value: d.fdp, limit: max, unit: 'hm', text: `${hm(d.fdp)} of ${hm(max)}`, tone: 'bad', by: d.report }];
       // v0.9 the discretion term only where it may apply (after report, unforeseen: UPDATE-0.9.md §U.3).

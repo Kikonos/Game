@@ -133,7 +133,7 @@ function FamilyCard({ g, p, lock, trainLock, booked, held, moves, soon }: { g: G
           </span>
         )}
         {p.clientCabin > 0 && <span className="cp-pill"><Term id="dampLease">Mixed crew</Term> {p.clientCabin} client cabin</span>}
-        {p.dryLeased > 0 && <span className="cp-pill">{p.dryLeased} dry-leased out</span>}
+        {p.dryLeased > 0 && <span className="cp-pill" data-tip={p.dryKept ? 'Back within 6 months: its crew are kept and counted' : 'Away for longer: the lessee’s crews fly it'}>{p.dryLeased} dry-leased out{p.dryKept ? ' · crew kept' : ''}</span>}
       </div>
       {moves && moves.length > 0 && (
         <div className="row gap-6 cp-moves tiny">

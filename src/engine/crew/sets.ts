@@ -186,6 +186,8 @@ export interface FamilyPlan {
   clientCabin: number;
   /** v0.8 aircraft away on a dry lease (the lessee's crews fly them): no sets. */
   dryLeased: number;
+  /** v0.30.7 of those, back within DRY_KEEP.days: their sets are kept. */
+  dryKept: number;
   roles: SetRole[];
   /** v0.9: 'Short: 2 CPT, 1 PUR, 2 CC' / 'Complete · 2 spare' (the tiles above show the rest). */
   verdict: string;
@@ -284,6 +286,28 @@ export function awayOnDryLease(g: GameState, ac: Aircraft): boolean {
   return false;
 }
 
+/** v0.30.7 when an aircraft away on a dry lease comes back (the lease's end), or null when not known. Pure. */
+export function dryLeaseBack(g: GameState, ac: Aircraft): Minute | null {
+  for (const k of Object.values(g.contracts)) {
+    if (!k.dry || (k.status !== 'signed' && k.status !== 'active') || k.dry.returnedAt !== undefined || !k.aircraftIds.includes(ac.id)) continue;
+    return k.end;
+  }
+  return null;
+}
+
+/**
+ * v0.30.7 an aircraft out on a dry lease that is back within this many days keeps its crew sets: the crew are kept
+ * for its return (they take 30 to 60 days to hire and rate). Before, its sets dropped while it was away, the planning
+ * screen read 'spare' and the crew desk hired again once it was back.
+ */
+export const DRY_KEEP = { days: 180 };
+
+/** v0.30.7 away on a dry lease and back within DRY_KEEP.days (its sets are kept). Pure. */
+export function dryKeptFor(g: GameState, ac: Aircraft): boolean {
+  const back = dryLeaseBack(g, ac);
+  return back !== null && back - g.now <= DRY_KEEP.days * DAY;
+}
+
 /**
  * v0.8 per role, the cabin crew a client's own crew fly on this aircraft, averaged over the planning window: each
  * mixed-crew contract's seats (CC first, the purser only when their senior leads) for the share of the window it
@@ -340,10 +364,10 @@ export function familyNeeds(g: GameState) {
     }
   }
   // v0.11.2 `full`: the need with the client's cabin crew seats as ours (whole sets for the round-up).
-  const fams = new Map<RatingFamily, { aircraft: number; sets: number; need: Partial<Record<Role, number>>; full: Partial<Record<Role, number>>; types: Map<string, TypeSet>; aug: boolean; client: number; dry: number }>();
+  const fams = new Map<RatingFamily, { aircraft: number; sets: number; need: Partial<Record<Role, number>>; full: Partial<Record<Role, number>>; types: Map<string, TypeSet>; aug: boolean; client: number; dry: number; dryKept: number }>();
   const famOf = (f: RatingFamily) => {
     let x = fams.get(f);
-    if (!x) fams.set(f, (x = { aircraft: 0, sets: 0, need: {}, full: {}, types: new Map<string, TypeSet>(), aug: false, client: 0, dry: 0 }));
+    if (!x) fams.set(f, (x = { aircraft: 0, sets: 0, need: {}, full: {}, types: new Map<string, TypeSet>(), aug: false, client: 0, dry: 0, dryKept: 0 }));
     return x;
   };
   const dryAway: Aircraft[] = [];
@@ -369,7 +393,7 @@ export function familyNeeds(g: GameState) {
     // v0.8 away on a dry lease: the lessee's crews fly it (no sets while it is away).
     if (awayOnDryLease(g, ac)) {
       dryAway.push(ac);
-      continue;
+      if (!dryKeptFor(g, ac)) continue;
     }
     const t = typeOf(ac.typeId);
     // v0.18.2 by its flying: a deployment's sets on station plus one in five, else the duties and hours it flies at home.
@@ -420,6 +444,7 @@ export function familyNeeds(g: GameState) {
   for (const ac of dryAway) {
     const f = fams.get(typeOf(ac.typeId).family);
     if (f) f.dry++;
+    if (f && dryKeptFor(g, ac)) f.dryKept++;
   }
   return fams;
 }
@@ -738,7 +763,7 @@ export function crewPlan(g: GameState): FamilyPlan[] {
       : `Short: ${shortTxt}`;
     out.push({
       family, label: LABEL[family], aircraft: f.aircraft, types: [...f.types.values()], setsPerAircraft: each, setsNeeded: f.sets, setsNow, setsComplete,
-      limiting: setsComplete >= f.sets ? null : limiting, augmented: f.aug, clientCabin: Math.round(f.client), dryLeased: f.dry, roles, verdict,
+      limiting: setsComplete >= f.sets ? null : limiting, augmented: f.aug, clientCabin: Math.round(f.client), dryLeased: f.dry, dryKept: f.dryKept, roles, verdict,
       alsoRated: [...(backups.get(family)?.values() ?? [])].map((b) => ({ ...b })),
       backupFrom: [...backups].flatMap(([counted, m]) => (counted === family ? [] : [...m.values()].filter((b) => b.family === family).map((b) => ({ ...b, family: counted, label: LABEL[counted] })))),
     });

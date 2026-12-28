@@ -23,8 +23,8 @@ export const HEAD_DEFS: Record<HeadId, HeadDef> = {
   opsControl: {
     id: 'opsControl', title: 'Ops Control duty manager', icon: 'Radio',
     unlockText: '25 revenue sectors in a row with a legal crew', earnedText: '25 sectors in a row, all with legal crews',
-    does: ['Calls in a replacement for a sick call', 'Takes a short delay at the gate when a legal crew is ready within your limit'],
-    never: ['Sub-charter or cancel', "Use captain's discretion", 'Decide AOGs or closed airspace', 'Delay beyond your limit'],
+    does: ['Calls in a replacement for a sick call', 'Takes a short delay at the gate when a legal crew is ready within your limit', 'Sub-charters a leg no crew can reach in time, within your cost limit'],
+    never: ['Cancel', 'Sub-charter above your limit', "Use captain's discretion", 'Decide AOGs or closed airspace', 'Delay beyond your limit'],
     blurbs: ['IOCC duty officer; calm on the phone at 3 a.m.', 'Ex-dispatcher, knows every handling agent by name', 'Ran the night desk for a charter airline'],
   },
   maintPlanner: {
@@ -37,8 +37,8 @@ export const HEAD_DEFS: Record<HeadId, HeadDef> = {
   crewDesk: {
     id: 'crewDesk', title: 'Crew scheduling desk', icon: 'CalendarCheck',
     unlockText: '2 months in a row with at least 98 % crew coverage', earnedText: 'Two months with every seat filled',
-    does: ['Repairs the roster after disruptions (auto-fix, deadhead, call-in) within a cost limit', 'Re-plans standby and days off after disruptions', 'Proposes round-up hires'],
-    never: ['Charter a private jet above your limit', 'Sub-charter or cancel', 'Swap crews between contracts'],
+    does: ['Repairs the roster after disruptions (auto-fix, deadhead, call-in) within a cost limit', 'Re-plans standby and days off after disruptions', 'Hires to complete crew sets, up to your monthly limit', 'Holds hiring when sets are spare and flags the surplus'],
+    never: ['Charter a private jet above your limit', 'Sub-charter or cancel', 'Swap crews between contracts', 'Let anyone go without your OK'],
     blurbs: ['Two schedulers from a big ACMI operator', 'A crewing pair who rostered a Hajj season', 'Crew control veterans from a leisure airline'],
   },
   analyst: {

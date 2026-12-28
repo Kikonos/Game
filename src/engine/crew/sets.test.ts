@@ -224,7 +224,12 @@ describe('crew sets with v0.8 work', () => {
     run(g, k.start + DAY);
     expect(k.dry?.leasedAt).toBeDefined();
     expect(g.fleet[acId].status).toBe('leasedOut');
-    expect(a320(g)).toMatchObject({ aircraft: 1, setsNeeded: 5, dryLeased: 1 });
+    // v0.30.7 back within six months: its crew are kept for its return (the sets stay).
+    expect(k.end - g.now).toBeLessThanOrEqual(180 * DAY);
+    expect(a320(g)).toMatchObject({ aircraft: 2, setsNeeded: 10, dryLeased: 1, dryKept: 1 });
+    // A long lease: the lessee's crews fly it, no sets while it is away.
+    k.end = g.now + 400 * DAY;
+    expect(a320(g)).toMatchObject({ aircraft: 1, setsNeeded: 5, dryLeased: 1, dryKept: 0 });
     expect(a320(g).roles.find((r) => r.role === 'CC')!.need).toBe(15);
   }, 120_000);
 });
@@ -265,6 +270,10 @@ describe('Hire and Planning agree (v0.8 fix pack: one source of truth)', () => {
     const out = k.dry!.outIds.map((x) => g.flights[x]).filter(Boolean).sort((a, b) => a.std - b.std)[0];
     run(g, out.std + 10);
     expect(awayOnDryLease(g, g.fleet[acId])).toBe(true);
+    // v0.30.7 back within six months: kept in the hire need too (Hire and Planning still agree).
+    expect(staffing(g).find((l) => l.family === 'A320' && l.role === 'CC')!.need).toBe(30);
+    agree(g);
+    k.end = g.now + 400 * DAY;
     expect(staffing(g).find((l) => l.family === 'A320' && l.role === 'CC')!.need).toBe(15);
     agree(g);
     run(g, k.start + DAY);

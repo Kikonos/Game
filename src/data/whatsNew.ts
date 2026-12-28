@@ -17,9 +17,15 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
     version: 'v0.30.7',
-    name: 'Fewer crew alarms',
-    features: [],
+    name: 'A team that gets things done',
+    features: [
+      'The crew desk now hires to one monthly limit you set, holds when sets are spare, and asks before offering a package to spare crew.',
+      'Ops Control can sub-charter a leg no crew can reach in time, up to a cost you set. $0 keeps it with you.',
+    ],
     improvements: [
+      'An aircraft on a dry lease that is back within 6 months keeps its crew sets. Planning no longer shows them as spare.',
+      'The crew desk stops hiring for a busy month when that fleet already has spare sets.',
+      'A crew alarm after a delay now says the in-flight rest no longer fits, not that the day runs over a limit it is under.',
       'Fly it with 4 pilots now shows on any day within an hour of its limit, not only once it is over.',
       'A fresh crew taking over mid-trip is now an amber card, not a red one.',
     ],

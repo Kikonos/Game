@@ -16,10 +16,13 @@ import { bookClassPlan, classPlanDefaultBy, classPlanSteps, classProposals, dail
 import { classOf, dropChoices, dropDefaultFor, startConversion } from './conversion';
 import { rosterHorizon } from './dayPlan';
 import { flightCrewStatus, rosterOf } from './roster';
-import { crewPlan, roundTargets, roundUpRoles } from './sets';
+import { crewPlan, roundTargets, roundUpRoles, DRY_KEEP } from './sets';
 import { typeIdOf } from './timeline';
 
 const F = 'B757/767' as const;
+// v0.30.7 the save was built with the 737's dry lease as the 737 leaving: its crew free for the classes. Read so here
+// (in the game a lease back within 6 months keeps its crew for the return).
+DRY_KEEP.days = 0;
 const load = (): GameState => deserialize(fixture('v0221-chevron'));
 const reg = (g: GameState, r: string): Aircraft => Object.values(g.fleet).find((a) => a.reg === r)!;
 

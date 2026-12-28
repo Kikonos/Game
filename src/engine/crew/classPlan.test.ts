@@ -13,11 +13,14 @@ import { bookClassPlan, CLASS_PLAN, classCandidates, classPlanNeed, classProposa
 import { rosterHorizon } from './dayPlan';
 import { staffing, staffingAssign } from './hr';
 import { cancelConversion } from './conversion';
-import { crewPlan, roundTargets, roundUpQuote, roundUpRoles } from './sets';
+import { crewPlan, roundTargets, roundUpQuote, roundUpRoles, DRY_KEEP } from './sets';
 import { hireHead, monthlyHeads, rollCandidates, setHeadRules, unlockHead } from '../ops/heads';
 import { flightCrewStatus, rosterOf } from './roster';
 
 const F = 'B757/767' as const;
+// v0.30.7 the save was built with the 737's dry lease as the 737 leaving: its crew free for the classes. Read so here
+// (in the game a lease back within 6 months keeps its crew for the return).
+DRY_KEEP.days = 0;
 const load = (): GameState => deserialize(fixture('v0221-chevron'));
 
 /** Flights inside the published roster that are short of crew. */

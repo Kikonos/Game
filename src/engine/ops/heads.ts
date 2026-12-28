@@ -17,7 +17,7 @@ import { DAY, fmtDay, fmtDuration, fmtTime, fmtDayRange, monthKey } from '../cor
 import type { RatingFamily } from '../../data/acmiTypes';
 import { hurtProse } from '../problems/types';
 import type {
-  ActionResult, Aircraft, AlertRule, Contract, Decision, Flight, GameState, Head, HeadCandidate, HeadId, HeadLogLine, HeadProposal, HeadRules, MessageCat, Minute, Ref,
+  ActionResult, Aircraft, AlertRule, Contract, Decision, Flight, GameState, Head, HeadCandidate, HeadId, HeadLogLine, HeadProposal, HeadRules, MessageCat, Minute, Ref, Role,
 } from '../core/types';
 import { hash, hashUnit } from '../core/util';
 import { feasibility, quickReports } from '../contracts/feasibility';
@@ -36,7 +36,8 @@ import { crewName } from '../crew/generate';
 import { peakForecast, peakGroups, peakLine } from '../crew/forecast';
 import { hireCrew, hireQuote } from '../crew/hr';
 import { restOf } from '../crew/restPlan';
-import { crewPlan, roundTargets, roundUpQuote } from '../crew/sets';
+import { crewPlan, roundTargets, roundUpQuote, type FamilyPlan } from '../crew/sets';
+import { offerPackage, packageQuote } from '../crew/exits';
 import { crewHoldCard, crewUtilisation, heldHires } from '../crew/utilisation';
 import { bestSlip } from '../crew/slip';
 import { cardMeta, checkCard, checkClashCard } from '../problems';
@@ -63,8 +64,8 @@ export interface HeadView {
 /** Default rules per head (§5.2). */
 export function defaultRules(id: HeadId): HeadRules {
   switch (id) {
-    case 'opsControl': return { maxDelayMin: H().ops.maxDelayMin as 60 | 120 | 180, standbyFirst: true };
-    case 'crewDesk': return { fixMax: H().desk.fixMax, jetMax: 0, autoHire: false };
+    case 'opsControl': return { maxDelayMin: H().ops.maxDelayMin as 60 | 120 | 180, standbyFirst: true, subMax: 0 };
+    case 'crewDesk': return { fixMax: H().desk.fixMax, jetMax: 0, autoHire: false, hireMax: 4, trimAsk: true };
     case 'credit': return { waiveTrusted: true, depositSlow: true };
     case 'fleetPlanner': return { autoFerryMax: 0 };
     case 'watch': return { alerts: [] };
@@ -328,6 +329,10 @@ function runProposal(g: GameState, p: HeadProposal): ActionResult {
     }
     case 'cSlot':
       return { ok: true, msg: 'Pick the slot in the check planner' };
+    case 'trim': {
+      const r = offerPackage(g, String(p.data.family) as RatingFamily, String(p.data.role) as Role, 'fair', Number(p.data.max));
+      return r.ok ? r : { ok: false, error: r.error };
+    }
     case 'hire': {
       // Peak-staffing round: a busy month's gaps as the forecast stands now.
       if (p.data.peak !== undefined) {
@@ -493,11 +498,10 @@ function opsGate(g: GameState, d: Decision): boolean {
   if (!h || !f || !ac || f.status !== 'scheduled' || !d.options.some((o) => o.id === 'delay')) return false;
   const ready = crewReadyAt(g, f, ac);
   const wait = Math.max(0, ready - Math.max(g.now, f.std + f.delay));
-  if (wait > (rulesOf(h).maxDelayMin ?? 120)) return false;
   const c = f.contractId ? g.contracts[f.contractId] : undefined;
   const late = ready - (f.schedStd ?? f.std);
   // v0.9 round 4: past 3 h late (VIP: 30 min) a hold costs relation or penalty on every contract kind: the player's call.
-  if (c && late >= (c.requirements.standards === 'vip' ? 30 : 180)) return false;
+  if (wait > (rulesOf(h).maxDelayMin ?? 120) || (c && late >= (c.requirements.standards === 'vip' ? 30 : 180))) return opsSub(g, h, d, f);
   const r = applyDecisionOption(g, d, 'delay');
   if (!r.ok) return false;
   // §5.3 the second-best call: the slot re-filed later than the crew needed (handling overtime).
@@ -505,6 +509,20 @@ function opsGate(g: GameState, d: Decision): boolean {
   if (slip) post(g, 'airportFees', -600);
   done(g, h, 'ops', `Ops Control held ${f.no} for a legal crew`, `${r.msg ? `${r.msg}. ` : ''}A ${fmtDuration(Math.max(5, wait))} wait, no penalty.`, { kind: 'flight', id: f.id },
     slip ? `${firstName(h)} re-filed the slot 20 min later than the crew needed: $600 handling overtime.` : undefined);
+  return true;
+}
+
+/**
+ * v0.30.7 Ops Control: when waiting is too long, a sub-charter the game itself picks (it costs less than the legs a
+ * wait would lose) is taken within the player's limit. Dearer ones, and any with the limit at $0, stay with the player.
+ */
+function opsSub(g: GameState, h: Head, d: Decision, f: Flight): boolean {
+  const max = rulesOf(h).subMax ?? 0;
+  const cost = Number(d.data?.subCost ?? Infinity);
+  if (!max || d.defaultOption !== 'subcharter' || !d.options.some((o) => o.id === 'subcharter') || !(cost <= max)) return false;
+  const r = applyDecisionOption(g, d, 'subcharter');
+  if (!r.ok) return false;
+  done(g, h, 'ops', `Ops Control sub-chartered ${f.no}`, `No legal crew in time. ${r.msg ?? ''} About ${usd(cost)}, within your ${usd(max)} limit.`.trim(), { kind: 'flight', id: f.id });
   return true;
 }
 
@@ -808,9 +826,13 @@ function fleetPlanner(g: GameState): void {
 function crewDeskHires(g: GameState): void {
   const h = active(g, 'crewDesk');
   if (!h) return;
+  // v0.30.7 one monthly limit for both rounds (was up to 4 for each family and 4 more for each busy month).
+  let left = Math.max(0, rulesOf(h).hireMax ?? H().desk.hireMax);
+  const plans = crewPlan(g);
+  crewDeskSurplus(g, h, plans);
   // v0.18.2 no hires for a rank whose crew sit idle (crew/utilisation.ts hireHold): the four-line card says why, once a month.
   const u = crewUtilisation(g);
-  for (const p of crewPlan(g)) {
+  for (const p of plans) {
     if (p.setsComplete >= p.setsNeeded) continue;
     // v0.24 not for a type we may not crew yet (no AOC variation filed): the variation card says what to do.
     if (crewTypeBlock(g, p.family)) continue;
@@ -822,15 +844,16 @@ function crewDeskHires(g: GameState): void {
     if (held.size) holdNote(g, p.family);
     if (!q.lines.length) continue;
     const who = q.lines.map((l) => `${l.req.count} ${l.req.role}`).join(', ');
-    if (rulesOf(h).autoHire) {
+    if (rulesOf(h).autoHire && left > 0) {
       let n = 0;
       for (const l of q.lines) {
-        if (n >= 4) break;
-        const count = Math.min(l.req.count, 4 - n);
+        if (n >= left) break;
+        const count = Math.min(l.req.count, left - n);
         if (hireCrew(g, { ...l.req, count }).ok) n += count;
       }
       // §5.3 the second-best call: one more than the round-up (a salary nobody needs yet).
       const extra = n > 0 && slips(g, h) && hireCrew(g, { ...q.lines[0].req, count: 1 }).ok;
+      left -= n;
       if (n) done(g, h, 'crew', `The crew desk hired ${n + (extra ? 1 : 0)} for the ${p.label}`, `Towards ${target} complete sets (short ${who}).`, undefined,
         extra ? `${firstName(h)} hired one ${q.lines[0].req.role} more than the round-up needs.` : undefined);
       continue;
@@ -844,15 +867,20 @@ function crewDeskHires(g: GameState): void {
   for (const xs of peakGroups(peakForecast(g))) {
     const x0 = xs[0];
     if (crewTypeBlock(g, x0.family)) continue;
+    // v0.30.7 a family with a whole spare set or more: the busy month is a rostering matter, not a headcount one
+    // (player's save: 16 complete 777 sets for 9 needed, and the desk still hired for December).
+    const fp = plans.find((p) => p.family === x0.family);
+    if (fp && fp.setsComplete > fp.setsNeeded) continue;
     const who = xs.map((x) => `${x.short} ${x.role}`).join(', ');
     const reqs = xs.map((x) => ({ role: x.role, family: x.family, base: g.company.homeBase, count: x.short, ...(x.role === 'PUR' || x.role === 'CC' ? { families: [x.family] } : {}) }));
-    if (rulesOf(h).autoHire) {
+    if (rulesOf(h).autoHire && left > 0) {
       let n = 0;
       for (const r of reqs) {
-        if (n >= 4) break;
-        const count = Math.min(r.count, 4 - n);
+        if (n >= left) break;
+        const count = Math.min(r.count, left - n);
         if (hireCrew(g, { ...r, count }).ok) n += count;
       }
+      left -= n;
       if (n) done(g, h, 'crew', `The crew desk hired ${n} for the ${x0.label} in ${x0.monthName}`, `${peakLine(xs)}.`);
       continue;
     }
@@ -860,6 +888,40 @@ function crewDeskHires(g: GameState): void {
     if (h.proposals.some((x) => x.kind === 'hire' && x.data.family === x0.family) || dismissedNow(g, h, { kind: 'hire', data })) continue;
     const cost = reqs.reduce((sum, r) => sum + hireQuote(g, r).cost, 0);
     propose(g, h, { kind: 'hire', text: `Hire ${who} for ${x0.monthName} (${x0.label})`, cost, data }, H().proposalH);
+  }
+}
+
+/** v0.30.7 spare complete sets beyond this share of the need (and at least 2) count as a surplus. */
+const SURPLUS = { share: 0.25, min: 2 };
+
+/** v0.30.7 the surplus of a family: spare whole sets past the margin (0 when none). Pure. */
+export function surplusSets(p: { setsNeeded: number; setsComplete: number }): number {
+  const margin = Math.max(SURPLUS.min, Math.ceil(p.setsNeeded * SURPLUS.share));
+  return Math.max(0, p.setsComplete - p.setsNeeded - margin);
+}
+
+/**
+ * v0.30.7 the crew desk flags a surplus at month end: a proposal to offer a voluntary package to the spare crew of
+ * the role with the most to spare (the player decides: it costs money now and saves pay later). Never automatic.
+ */
+function crewDeskSurplus(g: GameState, h: Head, plans: FamilyPlan[]): void {
+  if (rulesOf(h).trimAsk === false) return;
+  for (const p of plans) {
+    const spare = surplusSets(p);
+    if (!spare) continue;
+    // The role with the most crew beyond the need plus the margin.
+    const margin = p.setsComplete - p.setsNeeded - spare;
+    let best: { role: Role; n: number } | null = null;
+    for (const r of p.roles) {
+      const n = Math.floor(r.have - r.need - r.perSet * margin);
+      if (n >= 2 && (!best || n > best.n)) best = { role: r.role, n };
+    }
+    if (!best) continue;
+    const data = { family: p.family, role: best.role, max: best.n };
+    if (h.proposals.some((x) => x.kind === 'trim' && x.data.family === p.family) || dismissedNow(g, h, { kind: 'trim', data: { family: p.family } })) continue;
+    const q = packageQuote(g, p.family, best.role, 'fair', best.n);
+    if (q.why || !q.ids.length) continue;
+    propose(g, h, { kind: 'trim', text: `${p.label}: ${p.setsComplete - p.setsNeeded} spare sets. Offer a package to up to ${q.ids.length} ${best.role}`, cost: q.cost, data }, H().proposalH);
   }
 }
 

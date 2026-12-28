@@ -570,7 +570,7 @@ export const BAL = {
       growth: 0.02, growthDays: 90, cap: 0.95, mistake: 0.35,
       /** v0.9 round 4: the agreed plain counts (achievements.ts reads them); the watch desk at Reliable 90 held 30 days (§5.7 pacing). */
       unlock: { legalSectors: 25, cover: 0.98, coverMonths: 2, contracts: 5, reliable: 90, reliableDays: 30 },
-      ops: { maxDelayMin: 120 }, maint: { aAt: 0.75, aDays: 14, outstation: 0.2, cDays: 120 }, desk: { fixMax: 8_000 },
+      ops: { maxDelayMin: 120 }, maint: { aAt: 0.75, aDays: 14, outstation: 0.2, cDays: 120 }, desk: { fixMax: 8_000, hireMax: 4 },
       credit: { remind: [3, 10] as [number, number], base: 0.15, perSkill: 0.25, deposit: 0.3, govDeposit: 0.2, slow: 0.8 },
       /** Fleet planner: a positioning the day before when the same-day crew FDP margin is under marginMin (min), arriving arriveBeforeMin before the leg. */
       fleet: { idleH: 48, freeH: 72, marginMin: 60, arriveBeforeMin: 720 }, proposalH: 72, severanceMonths: 1, rehireDays: 30,

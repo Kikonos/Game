@@ -2316,14 +2316,18 @@ export interface StatsRoster09 {
 export type HeadId = 'opsControl' | 'maintPlanner' | 'crewDesk' | 'analyst' | 'credit' | 'fleetPlanner' | 'watch' | /** v0.21 */ 'netPlanner';
 export interface HeadCandidate { name: string; years: number; skill: number; salary: number; blurb: string }
 export interface HeadLogLine { t: Minute; kind: 'done' | 'mistake' | 'proposal' | 'overridden'; text: string; ref?: Ref }
-export interface HeadProposal { id: string; t: Minute; kind: 'ferryHome' | 'position' | 'cSlot' | 'hire'; text: string; cost: number; expires: Minute; ref?: Ref; data: Record<string, string | number> }
+export interface HeadProposal { id: string; t: Minute; kind: 'ferryHome' | 'position' | 'cSlot' | 'hire' | 'trim'; text: string; cost: number; expires: Minute; ref?: Ref; data: Record<string, string | number> }
 export type AlertRuleKind = 'cashBelow' | 'delayOver' | 'offerOver' | 'idleOver' | 'clientDown' | 'checkDue';
 export interface AlertRule { id: string; kind: AlertRuleKind; value: number; action: 'pause' | 'alert'; on: boolean }
 export interface HeadRules {
   /** opsControl (defaults 120, true). */
   maxDelayMin?: 60 | 120 | 180; standbyFirst?: boolean;
+  /** v0.30.7 opsControl: a sub-charter the game itself would pick, up to this cost (0 = never, the default). */
+  subMax?: number;
   /** crewDesk (8_000, 0, false). */
   fixMax?: number; jetMax?: number; autoHire?: boolean;
+  /** v0.30.7 crewDesk: the most crew it hires by itself in a month (default 4), and whether it asks to trim a surplus. */
+  hireMax?: number; trimAsk?: boolean;
   /** credit (true, true). */
   waiveTrusted?: boolean; depositSlow?: boolean;
   /** fleetPlanner (0 = proposals only). */

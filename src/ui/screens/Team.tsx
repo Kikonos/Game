@@ -112,6 +112,7 @@ function Rules({ v }: { v: HeadView }) {
         <>
           <RuleRow label="Longest delay it may take" desc="Longer ones come to you"><Seg<number> value={r.maxDelayMin ?? 120} onChange={(x) => setRules(v.id, { maxDelayMin: x as 60 | 120 | 180 })} options={[60, 120, 180].map((x) => ({ value: x, label: `${x / 60} h` }))} /></RuleRow>
           <RuleRow label="Standby first" desc="Off: sick calls come to you" help="For a sick call it calls in standby or free crew, never anyone from a day off."><Toggle on={r.standbyFirst ?? true} onChange={(x) => setRules(v.id, { standbyFirst: x })} label="Standby first" /></RuleRow>
+          <RuleRow label="Sub-charter by itself up to" desc="$0: never" help="Only when no legal crew can make it in time and a rival costs less than the legs a wait would lose."><Stepper value={r.subMax ?? 0} min={0} max={300_000} step={10_000} onChange={(x) => setRules(v.id, { subMax: x })} format={money} /></RuleRow>
         </>
       );
     case 'crewDesk':
@@ -119,7 +120,9 @@ function Rules({ v }: { v: HeadView }) {
         <>
           <RuleRow label="Cost limit per fix" desc="Dearer fixes come to you"><Stepper value={r.fixMax ?? 8000} min={0} max={50_000} step={1000} onChange={(x) => setRules(v.id, { fixMax: x })} format={money} /></RuleRow>
           <RuleRow label="Private jet limit" desc="$0: never charters a jet"><Stepper value={r.jetMax ?? 0} min={0} max={150_000} step={5000} onChange={(x) => setRules(v.id, { jetMax: x })} format={money} /></RuleRow>
-          <RuleRow label="Hire by itself" desc="Up to 4 a month to complete crew sets; off: proposals only"><Toggle on={!!r.autoHire} onChange={(x) => setRules(v.id, { autoHire: x })} label="Hire by itself" /></RuleRow>
+          <RuleRow label="Hire by itself" desc="Completes crew sets. Off: proposals only"><Toggle on={!!r.autoHire} onChange={(x) => setRules(v.id, { autoHire: x })} label="Hire by itself" /></RuleRow>
+          {r.autoHire && <RuleRow label="Most hires a month" desc="All families together"><Stepper value={r.hireMax ?? 4} min={1} max={24} step={1} onChange={(x) => setRules(v.id, { hireMax: x })} /></RuleRow>}
+          <RuleRow label="Flag spare crew" desc="Asks before any package" help="When a fleet has more than a quarter spare sets (at least 2), the desk proposes a voluntary package. You decide."><Toggle on={r.trimAsk ?? true} onChange={(x) => setRules(v.id, { trimAsk: x })} label="Flag spare crew" /></RuleRow>
         </>
       );
     case 'credit':

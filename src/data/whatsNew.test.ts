@@ -82,7 +82,7 @@ describe("v0.9 What's new catch-up (UPDATE-0.9.md §X)", () => {
     expect(v(whatsNewToShow('v0.7.4', false))).toEqual(['v0.30.7', 'v0.30.6', 'v0.30.5', 'v0.30.4', 'v0.30.3', 'v0.30.2', 'v0.30.1', 'v0.30', 'v0.29', 'v0.28.3', 'v0.28.2', 'v0.28.1', 'v0.28', 'v0.27.9', 'v0.27.8', 'v0.27.7', 'v0.27.6', 'v0.27.5', 'v0.27.4', 'v0.27.3', 'v0.27.2', 'v0.27', 'v0.26', 'v0.25', 'v0.24.2', 'v0.24.1', 'v0.24', 'v0.23.3', 'v0.23.2', 'v0.23.1', 'v0.23', 'v0.22.1', 'v0.22', 'v0.21', 'v0.20.1', 'v0.20', 'v0.19.5', 'v0.19.4', 'v0.19.3', 'v0.19.2', 'v0.19.1', 'v0.19', 'v0.18.3', 'v0.18.2', 'v0.18.1', 'v0.18', 'v0.17.2', 'v0.17.1', 'v0.17', 'v0.16.4', 'v0.16.3', 'v0.16.2', 'v0.16.1', 'v0.16', 'v0.15', 'v0.14.1', 'v0.14', 'v0.13', 'v0.12', 'v0.11.4', 'v0.11.3', 'v0.11.2', 'v0.11.1', 'v0.11', 'v0.10.1', 'v0.10', 'v0.9.1', 'v0.9', 'v0.8', 'v0.7.4']);
   });
   it('v0.30.7 fewer crew alarms on top, in short plain lines', () => {
-    expect(`${WHATS_NEW[0].version} ${WHATS_NEW[0].name}`).toBe('v0.30.7 Fewer crew alarms');
+    expect(`${WHATS_NEW[0].version} ${WHATS_NEW[0].name}`).toBe('v0.30.7 A team that gets things done');
     expect(WHATS_NEW[0]).toBe(CURRENT);
     const t7 = [...(WHATS_NEW[0].fixes ?? []), ...(WHATS_NEW[0].improvements ?? [])].join('\n');
     expect(t7).toContain('4-pilot');
