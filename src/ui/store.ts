@@ -1,6 +1,7 @@
 // Bridges the engine and React: owns the game state, the real-time loop (game minutes per frame),
 // navigation, modals, quiet toasts, settings and saving. DESIGN.md §3.4 and §6.
 
+import { muteKey } from './qol';
 import { deliveryCardFor } from './modals/deliveryCard';
 import type { DistressId } from '../engine/finance/distress';
 import { startTransition, useEffect, useState, useSyncExternalStore } from 'react';
@@ -29,7 +30,7 @@ import { addTechRepsToInduction, cashToSign, meetConditions, signLease, walkAway
 import type { ProblemAction } from '../engine/problems/types';
 import { money } from './format';
 import { createGame, type NewGameOptions } from '../engine/newGame';
-import { autosaveSlot, metaFor, saveToSlot, serialize } from '../engine/save';
+import { autosaveSlot, deleteSlot, listSaves, metaFor, MONTH_SLOT, saveToSlot, serialize } from '../engine/save';
 import { createScenario, scenarioOutcome } from '../engine/scenario';
 import { advanceTo, settle } from '../engine/sim';
 import { fileCrewAlarms, fileSelfChecks } from './selfCheckFiler';
@@ -123,7 +124,20 @@ export interface Settings {
   diet: SoundDiet;
   /** v0.27.7 the Ops log open on the right (its own column) or folded to its strip. */
   opsLogOpen: boolean;
+  /** v0.30.9 pinned screens, contracts and aircraft (the favourites bar). */
+  favs: Fav[];
+  /** v0.30.9 practice mode: every auto-pause on, a tip on each decision. */
+  practice: boolean;
+  /** v0.30.9 the morning brief card when a game opens. */
+  brief: boolean;
+  /** v0.30.9 message kinds muted from the message itself (no pause, no sound; still in the Inbox). */
+  muted: string[];
+  /** v0.30.9 the Schedule's filter on this device (contract, client or base; '' = all). */
+  schedFilter: { kind: 'all' | 'contract' | 'client' | 'base'; id: string };
 }
+
+/** v0.30.9 a pinned item on the favourites bar. */
+export interface Fav { kind: 'tab' | 'contract' | 'aircraft' | 'route'; id: string; label: string }
 
 export interface ScenarioBest { stars: number; value: number; at: number }
 
@@ -157,6 +171,11 @@ const DEFAULT_SETTINGS: Settings = {
   keys: { ...DEFAULT_KEYS },
   diet: dietFrom(undefined),
   opsLogOpen: false,
+  favs: [],
+  practice: false,
+  brief: true,
+  muted: [],
+  schedFilter: { kind: 'all', id: '' },
 };
 
 export interface Nav {
@@ -280,7 +299,12 @@ export type ModalSpec =
   /** v0.24.1 Settings › Key bindings on its own (the '?' key). */
   | { kind: 'keys' }
   /** v0.27.7 the Ops log full screen (a phone). */
-  | { kind: 'opsLog' };
+  | { kind: 'opsLog' }
+  /** v0.30.9 quality of life: search (⌘K), the morning brief, two offers side by side, a leg at a glance. */
+  | { kind: 'search' }
+  | { kind: 'brief' }
+  | { kind: 'compare'; offerIds: string[] }
+  | { kind: 'leg'; flightId: string };
 
 export interface Toast {
   id: number;
@@ -365,6 +389,12 @@ export function settingsFrom(s: Partial<Settings>): Settings {
   // v0.27.7 settings saved before the Ops log: the default sound diet, the log folded.
   out.diet = dietFrom(s.diet);
   if (typeof out.opsLogOpen !== 'boolean') out.opsLogOpen = false;
+  // v0.30.9 settings saved before the QoL round: no favourites, practice off, the brief on, nothing muted.
+  out.favs = Array.isArray(out.favs) ? out.favs.filter((f) => f && typeof f.id === 'string').slice(0, 12) : [];
+  if (typeof out.practice !== 'boolean') out.practice = false;
+  if (typeof out.brief !== 'boolean') out.brief = true;
+  out.muted = Array.isArray(out.muted) ? out.muted.filter((x) => typeof x === 'string') : [];
+  if (!out.schedFilter || typeof out.schedFilter.id !== 'string') out.schedFilter = { kind: 'all', id: '' };
   return out;
 }
 
@@ -709,10 +739,12 @@ class GameStore {
     this.syncHold();
     this.nav = { tab: 'map' };
     this.modal = welcome && this.game && !this.game.gameOver ? { kind: 'welcome' } : null;
+    // v0.30.9 the morning brief on a loaded game (Settings › Morning brief).
+    if (!this.modal && !welcome && this.game && !this.game.gameOver && this.settings.brief && !this.game.scen) this.modal = { kind: 'brief' };
     this.modalBelow = null;
     this.screen = 'game';
     this.syncScene();
-    if (this.modal) sound.welcomeChime();
+    if (this.modal?.kind === 'welcome') sound.welcomeChime();
     // v0.9 §5.2 heads earned in an old save: the load posted 'N department heads are available' (now, unread), which the
     // lastMsgId above marks as seen; queue its celebration card here, once per session.
     const g = this.game;
@@ -759,14 +791,40 @@ class GameStore {
     // Round 4: settled first (statuses, re-plans), so the saved state is the one the next frame would start from and a
     // reload serializes identically.
     if (!g.gameOver) settle(g);
-    const ok = saveToSlot(g, autosaveSlot(g));
+    let ok = saveToSlot(g, autosaveSlot(g));
+    // v0.30.9 storage full: the monthly backup gives way to the autosave.
+    if (!ok && listSaves().some((m) => m.slot === MONTH_SLOT)) {
+      deleteSlot(MONTH_SLOT);
+      ok = saveToSlot(g, autosaveSlot(g));
+    }
     if (ok) {
+      this.monthBackup(g);
       this.savedNow = g.now;
       this.savedMark = mark;
     } else this.saveFailed();
     this.lastAutosave = performance.now();
     return ok;
   }
+
+  /**
+   * v0.30.9 once per game month (never in a scenario), after a good autosave: the month slot gets a copy, so a bad
+   * month can be undone from Load game. Best effort: a full storage skips it silently.
+   */
+  private monthBackup(g: GameState): void {
+    if (g.scen || g.gameOver) return;
+    const mk = monthKey(g.now);
+    if (this.monthSaved === null) {
+      const m = listSaves().find((x) => x.slot === MONTH_SLOT);
+      this.monthSaved = m && m.company === g.company.name ? monthKey(m.now) : -1;
+    }
+    if (this.monthSaved === mk) return;
+    this.monthSaved = mk;
+    settle(g);
+    const meta = metaFor(g, MONTH_SLOT);
+    // Off the main thread; a failure (storage full) is let go.
+    saveTextAsync(serialize(g, MONTH_SLOT, meta), MONTH_SLOT, meta, () => {});
+  }
+  private monthSaved: number | null = null;
 
   /** Autosave off the main thread (pause, month end): serialize here, compress in a worker. */
   saveAutoSoon() {
@@ -783,6 +841,7 @@ class GameStore {
     const meta = metaFor(g, slot);
     const sent = saveTextAsync(serialize(g, slot, meta), slot, meta, (ok, latest) => {
       if (ok && latest) {
+        if (this.game === g) this.monthBackup(g);
         this.savedNow = now;
         this.savedMark = mark;
       } else if (!ok && this.game === g) this.saveAuto();
@@ -971,7 +1030,8 @@ class GameStore {
   /** Pause reasons the settings honour. */
   private honoured(): Set<PauseReason> {
     // v0.7: the market pause only with market alerts on.
-    return new Set((Object.keys(this.settings.autoPause) as PauseReason[]).filter((r) => this.settings.autoPause[r] && (r !== 'marketOffer' || this.settings.marketAlerts)));
+    // v0.30.9 practice mode: every reason stops the clock.
+    return new Set((Object.keys(this.settings.autoPause) as PauseReason[]).filter((r) => this.settings.practice || (this.settings.autoPause[r] && (r !== 'marketOffer' || this.settings.marketAlerts))));
   }
 
   /**
@@ -1175,6 +1235,9 @@ class GameStore {
   /** v0.7: whether the Inbox, badges and toasts show this message (market alerts can be turned off). */
   shows(m: Message): boolean {
     // v0.28.3 an answer to our own request to lessors always shows: the switch is for unasked market offers.
+    // v0.30.9 a kind the player muted from a message stays quiet (still in the Inbox).
+    if (this.settings.muted.length && this.settings.muted.includes(muteKey(m))) return false;
+    if (m.snooze && this.game && m.snooze > this.game.now) return false;
     return m.topic !== 'market' || this.settings.marketAlerts || m.ref?.kind === 'rfp';
   }
 

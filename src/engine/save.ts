@@ -18,6 +18,8 @@ export const SCENARIO_SLOT = 'scenario';
 /** The autosave slot of a game: its own for a scenario. */
 export const autosaveSlot = (g: GameState) => (g.scen ? SCENARIO_SLOT : AUTOSAVE_SLOT);
 export const SLOTS = ['1', '2', '3', '4', '5'];
+/** v0.30.9 a second automatic slot written once per game month ("load last month"). */
+export const MONTH_SLOT = 'month';
 
 export interface SaveMeta {
   slot: string;
@@ -176,7 +178,7 @@ export function listSaves(): SaveMeta[] {
   const s = storage();
   if (!s) return [];
   const out: SaveMeta[] = [];
-  for (const slot of [AUTOSAVE_SLOT, SCENARIO_SLOT, ...SLOTS]) {
+  for (const slot of [AUTOSAVE_SLOT, MONTH_SLOT, SCENARIO_SLOT, ...SLOTS]) {
     const raw = s.getItem(PREFIX + slot);
     if (!raw) continue;
     try {
@@ -202,5 +204,5 @@ export function listSaves(): SaveMeta[] {
 }
 
 export function latestSave(): SaveMeta | null {
-  return listSaves().sort((a, b) => b.savedAt - a.savedAt)[0] ?? null;
+  return listSaves().filter((m) => m.slot !== MONTH_SLOT).sort((a, b) => b.savedAt - a.savedAt)[0] ?? null;
 }

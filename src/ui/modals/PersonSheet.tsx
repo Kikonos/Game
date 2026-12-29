@@ -30,14 +30,14 @@ import { ExitTable, PayStepChart } from '../components/ExitsPay';
 
 const NOTICE_WORD = { probation: 'Released in probation', dismissal: 'Dismissed', redundancy: 'Made redundant', package: 'Took a package' } as const;
 import { restNow } from '../components/problemLogic';
-import { Modal } from '../components/ui';
+import { Modal, Seg } from '../components/ui';
 import { LimitBar } from '../screens/common';
 import { calLabel, fmtDayRuns } from '../screens/crewLogic';
 import { ratingLine } from '../screens/crewPlanLogic';
 import { moraleTone } from '../screens/rosterBoardLogic';
 import { limitTone, ROLE_LABEL } from '../screens/screenLogic';
 import { store, useGame, type ModalSpec } from '../store';
-import { DAY_KIND_LABEL, endAt, hm, layovers, stationOf, monthGrid, monthTotals, type DayCell, type DayIcon, type DayKind, type Layover as LayoverT, type MonthGrid } from './personLogic';
+import { DAY_KIND_LABEL, endAt, hm, layovers, stationOf, heatDays, monthGrid, monthTotals, type DayCell, type DayIcon, type DayKind, type Layover as LayoverT, type MonthGrid } from './personLogic';
 
 const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -418,6 +418,38 @@ function Essentials({ g, c }: { g: GameState; c: CrewMember }) {
   );
 }
 
+/** v0.30.9 the month as a heat map: darker is a longer duty day; blue leave, red sick, grey off. */
+function HeatMonth({ data, sel, onSel, mk, setMk, bounds }: { data: MonthData; sel: number; onSel: (k: number) => void; mk: number; setMk: (m: number) => void; bounds: [number, number] }) {
+  const days = heatDays(data.grid.cells, data.blocks);
+  const inM = days.filter((d) => d.inMonth);
+  const work = inM.filter((d) => d.kind === 'work');
+  const total = Math.round(work.reduce((a, d) => a + d.hours, 0));
+  return (
+    <div className="ps-heat">
+      <div className="ps-nav">
+        <button className="btn btn-ghost btn-icon" onClick={() => setMk(mk - 1)} disabled={mk <= bounds[0]} aria-label="Previous month"><ChevronLeft /></button>
+        <h3 className="ps-month">{MONTH[mk % 12]} <span className="dim">{Math.floor(mk / 12)}</span></h3>
+        <button className="btn btn-ghost btn-icon" onClick={() => setMk(mk + 1)} disabled={mk >= bounds[1]} aria-label="Next month"><ChevronRight /></button>
+      </div>
+      <div className="ph-grid">
+        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i} className="ph-wd tiny dim">{d}</span>)}
+        {days.map((d) => (
+          <button key={d.k} className={`ph-day ph-${d.kind} ${d.inMonth ? '' : 'out'} ${d.today ? 'today' : ''} ${sel === d.k ? 'on' : ''}`} style={d.kind === 'work' ? { ['--h' as string]: String(0.18 + d.heat * 0.82) } : undefined} onClick={() => onSel(d.k)} title={d.kind === 'work' ? `${d.hours} h on duty` : d.kind}>
+            <span className="tiny">{d.date}</span>{d.kind === 'work' && <b className="tiny num">{Math.round(d.hours)}</b>}
+          </button>
+        ))}
+      </div>
+      <div className="ph-key row gap-12 wrap tiny">
+        <span className="row gap-4"><i className="ph-sw ph-ramp" />duty hours</span>
+        <span className="row gap-4"><i className="ph-sw ph-leave" />leave</span>
+        <span className="row gap-4"><i className="ph-sw ph-sick" />sick</span>
+        <span className="row gap-4"><i className="ph-sw ph-off" />off</span>
+        <span className="grow" /><span className="dim">{work.length} days · {total} h</span>
+      </div>
+    </div>
+  );
+}
+
 /** The legend under the calendar: only the kinds this month shows. */
 function Legend({ grid }: { grid: MonthGrid }) {
   const have = new Set(grid.cells.filter((c) => c.inMonth).map((c) => c.kind));
@@ -442,6 +474,7 @@ function Sheet({ g, c, back }: { g: GameState; c: CrewMember; back?: ModalSpec }
   const nowKey = monthKey(midnight(c.base, todayK) + 12 * HOUR);
   const [mk, setMk] = useState(nowKey);
   const [sel, setSel] = useState<number>(todayK);
+  const [look, setLook] = useState<'roster' | 'heat'>('roster');
   const close = () => (back ? store.openModal(back) : store.closeModal());
   const data = useMonth(g, c, mk);
   const bounds: [number, number] = [nowKey - 1, monthKey(Math.max(publishedTo(g), g.now) + 40 * DAY)];
@@ -468,8 +501,12 @@ function Sheet({ g, c, back }: { g: GameState; c: CrewMember; back?: ModalSpec }
     >
       <div className="ps">
         <div className="ps-left">
-          <Calendar grid={data.grid} sel={sel} onSel={setSel} mk={mk} setMk={setMonth} bounds={bounds} todayWd={todayWd} />
-          <Legend grid={data.grid} />
+          {/* v0.30.9 the month as a heat map of duty hours (with leave, sick and days off). */}
+          <div className="ps-look"><Seg<'roster' | 'heat'> value={look} onChange={setLook} options={[{ value: 'roster', label: 'Roster' }, { value: 'heat', label: 'Heat map' }]} /></div>
+          {look === 'heat' ? <HeatMonth data={data} sel={sel} onSel={setSel} mk={mk} setMk={setMonth} bounds={bounds} /> : <>
+            <Calendar grid={data.grid} sel={sel} onSel={setSel} mk={mk} setMk={setMonth} bounds={bounds} todayWd={todayWd} />
+            <Legend grid={data.grid} />
+          </>}
         </div>
         <div className="ps-right">
           <DayDetail g={g} c={c} data={data} k={sel} />

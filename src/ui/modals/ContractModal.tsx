@@ -1,7 +1,7 @@
 // v0.24 the signed contract, read back (Contracts › Active › a contract's sheet button): who, what, the terms it was
 // signed on and how it stands. v0.25 the actions moved here from the card: the crew setting, sub-charter and cancel.
 
-import { AlertTriangle, CalendarRange, ChevronDown, ChevronRight, CircleSlash, Handshake, Palette, Users } from 'lucide-react';
+import { AlertTriangle, CalendarRange, ChevronDown, ChevronRight, CircleSlash, Handshake, Palette, RefreshCw, Users } from 'lucide-react';
 import { useState } from 'react';
 import { cancelContract, cancelCost } from '../../engine/contracts';
 import { fmtDateTime, fmtDay } from '../../engine/core/time';
@@ -20,6 +20,7 @@ import type { GameState } from '../../engine/core/types';
 import { ClientStars } from '../components/ClientStars';
 import { DurationStrip } from '../components/DurationStrip';
 import { ShapeTags } from '../components/ShapeTags';
+import { openRenewal, renewContract } from '../../engine/contracts/renewal';
 import { Modal } from '../components/ui';
 import { ArchIcon, Chips, KV } from '../screens/common';
 import { archLabel, offerDays, reqChips, routeSummary } from '../screens/screenLogic';
@@ -97,6 +98,8 @@ export function ContractModal({ contractId }: { contractId: string }) {
         {open && <button className={`btn ${lockSub ? 'locked' : ''}`} onClick={() => store.openModal({ kind: 'subcharter', contractId: c.id })} aria-label="Sub-charter legs to a rival" data-tip="Hand legs to a rival operator" {...lockedProps(lockSub)}><Handshake /> <span className="v25-hide-phone">Sub-charter</span></button>}
         {open && <button className={`btn btn-danger ${lockCancel ? 'locked' : ''}`} onClick={() => confirmCancel(g, c)} aria-label="Cancel contract" data-tip="Cancel the contract" {...lockedProps(lockCancel)}><CircleSlash /> <span className="v25-hide-phone">Cancel contract</span></button>}
         <span className="grow" />
+        {/* v0.30.9 the client asked to renew: one tap, same aircraft and terms. */}
+        {openRenewal(g, c.id) && <button className="btn btn-good" onClick={() => store.act((gg) => renewContract(gg, c.id), { toastOk: true })}><RefreshCw /> Renew</button>}
         <button className="btn btn-primary" onClick={close}>Close</button>
       </div>
     }>

@@ -8,9 +8,10 @@ import { ArrowLeftRight, CalendarPlus, CalendarRange, Check, CircleSlash, Clipbo
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { flightsRev } from '../../engine/core/entities';
 import { fmtTime } from '../../engine/core/time';
-import type { CrewFix, Role } from '../../engine/core/types';
+import type { CrewFix, CrewMember, Role } from '../../engine/core/types';
 import { applyCrewFix, crewAlertKind, crewControl, crewRev, outOfHours, ROLE_WORD, type CrewSolution, type FixOption, type OohInfo } from '../../engine/crew';
 import { RankMark } from '../components/RankMark';
+import { CrewFace } from '../components/CrewFace';
 import { Modal } from '../components/ui';
 import { ProblemCardView } from '../components/ProblemCard';
 import { cardUnderStrip } from '../../engine/problems/crew';
@@ -34,7 +35,7 @@ const FIX_ICON: Record<CrewFix, ReactNode> = {
 const MULTI: CrewFix[] = ['deadhead', 'callIn'];
 const LEVEL_TONE = { legal: 'good', tight: 'warn', illegal: 'bad' } as const;
 
-function Option({ o, on, onTap, multi, role, seat, disabled }: { o: FixOption; on: boolean; onTap: () => void; multi: boolean; role?: Role; seat?: Role; disabled?: boolean }) {
+function Option({ o, on, onTap, multi, role, seat, disabled, crew }: { o: FixOption; on: boolean; onTap: () => void; multi: boolean; role?: Role; seat?: Role; disabled?: boolean; crew?: CrewMember }) {
   const tone = o.level ? LEVEL_TONE[o.level] : undefined;
   // v0.9 §R.4 a call-in candidate on standby: the name in bold, the standby kind and 'No overtime' as chips, the
   // response time underneath ('Rita Costa · Home standby (early) · ready in 1:30').
@@ -43,6 +44,7 @@ function Option({ o, on, onTap, multi, role, seat, disabled }: { o: FixOption; o
   return (
     <button className={`cc-opt ${on ? 'on' : ''} ${o.level === 'illegal' ? 'illegal' : ''} ${disabled ? 'off' : ''}`} onClick={onTap} aria-pressed={on} disabled={disabled}>
       <span className={`cc-opt-check ${multi ? 'box' : 'radio'} ${on ? 'on' : ''}`} aria-hidden>{on && <Check />}</span>
+      {crew && <CrewFace c={crew} />}
       <span className="grow col cc-opt-main">
         <span className="row gap-8">{tone && <Dot tone={tone} />}{role && <span className={`sc-role r-${role}`}>{role}</span>}<b className="ellipsis">{sby ? sby[1] : o.label}</b>{role && <RankMark role={role} />}{seat && <span className="chip sc-chip good nowrap">{seat} seat</span>}{sby && <span className="chip sc-chip nowrap cc-sby">{sby[2].trim()}</span>}{noOt && <span className="chip sc-chip good nowrap">No overtime</span>}</span>
         {(sby ? sby[3] ?? (noOt ? '' : o.sub) : o.sub) && <span className="small muted">{sby ? sby[3] ?? o.sub : o.sub}</span>}
@@ -237,6 +239,7 @@ export function CrewControlModal({ flightId, fix }: { flightId: string; fix?: Cr
               {/* v0.9 round 4 (§V): crew the strip already names are not listed again. */}
               {view.illegal.filter((x) => !ooh.some((y) => y.crewId === x.crewId)).map((x) => (
                 <button key={x.crewId} className="cc-illegal ps-row-link" onClick={() => store.openPerson(x.crewId)} aria-label={`${x.name}: open their roster`}>
+                  {g.crew[x.crewId] && <CrewFace c={g.crew[x.crewId]} size={26} />}
                   <span className={`sc-role r-${x.role}`}>{x.role}</span>
                   <ReasonLine reason={x.reason} tone="bad" name={x.name} />
                 </button>
@@ -267,7 +270,7 @@ export function CrewControlModal({ flightId, fix }: { flightId: string; fix?: Cr
                         {x.options.slice(0, 8).map((o) => {
                           const on = ids.includes(o.id);
                           const role = multi ? roleOf(o.id) : undefined;
-                          return <Option key={o.id} o={o} on={on} onTap={() => toggle(x, o.id)} multi={multi} role={role} seat={plan?.seat[o.id]} disabled={!!plan && !on && !canTake(plan, role!)} />;
+                          return <Option key={o.id} o={o} on={on} onTap={() => toggle(x, o.id)} multi={multi} role={role} seat={plan?.seat[o.id]} disabled={!!plan && !on && !canTake(plan, role!)} crew={g.crew[o.id]} />;
                         })}
                         {x.options.length > 8 && <div className="tiny dim">… {x.options.length - 8} more</div>}
                       </div>

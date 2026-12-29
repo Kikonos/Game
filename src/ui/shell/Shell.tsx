@@ -3,9 +3,9 @@
 // v0.7.2: the live ops strip (OpsStrip) fills the space between the speed control and cash.
 
 import {
-  Bell, Building2, MonitorDot, CalendarRange, FileSignature, Globe2, Inbox as InboxIcon, Menu, Pause, Plane, Play, Route, TrendingDown, TrendingUp, Users, Wallet,
+  Bell, Search, Menu, Pause, Play, TrendingDown, TrendingUp,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { fmtDate, fmtTime } from '../../engine/core/time';
 import { TailBadge } from '../components/Logo';
 import { money, moneyDelta } from '../format';
@@ -21,7 +21,9 @@ import { InboxScreen } from '../screens/Inbox';
 import { NetworkScreen } from '../screens/Network';
 import { OpsScreen } from '../screens/Ops';
 import { ScheduleScreen } from '../screens/Schedule';
-import { OpsBoard, OpsLogColumn } from './OpsLog';
+import { OpsBoard, OpsLogColumn, openNeed } from './OpsLog';
+import { FavBar } from './FavBar';
+import { NAV } from './nav';
 import { ScenarioChip } from '../modals/ScenarioModals';
 import { profitPerDay } from './cashRate';
 import { type GameSpeed, SPEED_LABEL, type Tab, store, useClock, useGame, useStore } from '../store';
@@ -31,20 +33,7 @@ import { ScreenHint } from '../components/ScreenHint';
 import { eventAction, isSaveCombo, KEY_EVENT, keyCapture, navTitle, normKey, pauseYields, speedHint, type KeyAction } from '../keymap';
 import { deviceNow } from '../device';
 
-export const NAV: { tab: Tab; label: string; short: string; icon: ReactNode }[] = [
-  { tab: 'map', label: 'Ops Map', short: 'Map', icon: <Globe2 /> },
-  // v0.27.4 the operations control centre and its maintenance tab (the player's "OCC" and "MCC").
-  { tab: 'ops', label: 'Ops', short: 'Ops', icon: <MonitorDot /> },
-  { tab: 'contracts', label: 'Contracts', short: 'Contracts', icon: <FileSignature /> },
-  // v0.23.1 our scheduled routes on their own screen, under Contracts (report bmwdolc94ctrb).
-  { tab: 'network', label: 'Network', short: 'Network', icon: <Route /> },
-  { tab: 'schedule', label: 'Schedule', short: 'Schedule', icon: <CalendarRange /> },
-  { tab: 'crew', label: 'Crew', short: 'Crew', icon: <Users /> },
-  { tab: 'fleet', label: 'Fleet', short: 'Fleet', icon: <Plane /> },
-  { tab: 'finance', label: 'Finance', short: 'Finance', icon: <Wallet /> },
-  { tab: 'company', label: 'Company', short: 'Company', icon: <Building2 /> },
-  { tab: 'inbox', label: 'Inbox', short: 'Inbox', icon: <InboxIcon /> },
-];
+export { NAV } from './nav';
 
 const count = (n: number) => (n > 99 ? '99+' : String(n));
 
@@ -53,12 +42,13 @@ function useNavBadges(): Partial<Record<Tab, string>> {
   const g = useGame();
   // v0.16.1 the badge counts what the Market tab lists: never an offer the player's filter hides.
   const offers = Object.values(g.offers).filter((o) => o.status === 'open' && !o.hidden).length;
-  const alerts = g.decisions.length + g.messages.filter((m) => !m.read && (m.tone === 'bad' || m.tone === 'warn')).length;
+  // v0.30.9 a number for red only (decisions and bad news); amber and the rest are a dot (amber coloured).
+  const red = g.decisions.length + g.messages.filter((m) => !m.read && m.tone === 'bad' && store.shows(m)).length;
   const b: Partial<Record<Tab, string>> = {};
   if (offers) b.contracts = count(offers);
-  if (alerts) b.inbox = count(alerts);
+  if (red) b.inbox = count(red);
   // v0.7: hidden market alerts don't light the dot.
-  else if (g.messages.some((m) => !m.read && store.shows(m))) b.inbox = '';
+  else if (g.messages.some((m) => !m.read && store.shows(m))) b.inbox = g.messages.some((m) => !m.read && m.tone === 'warn' && store.shows(m)) ? 'amber' : '';
   return b;
 }
 
@@ -139,15 +129,32 @@ function CashBlock() {
   );
 }
 
+/** v0.30.9 why is this red: a decision first, else the soonest red need, else the Inbox. */
+export function fixTop(): void {
+  const g = store.game;
+  if (!g) return;
+  if (g.decisions.length) return store.openModal({ kind: 'decision', decisionId: g.decisions[0].id });
+  const n = [...store.needs].filter((x) => x.tone === 'bad').sort((a, b) => a.when - b.when)[0] ?? [...store.needs].sort((a, b) => a.when - b.when)[0];
+  if (n) openNeed(n);
+  else store.navigate('inbox');
+}
+
 function Alerts() {
   const g = useGame();
-  const n = g.decisions.length + g.messages.filter((m) => !m.read && (m.tone === 'bad' || m.tone === 'warn')).length;
+  const n = g.decisions.length + g.messages.filter((m) => !m.read && m.tone === 'bad' && store.shows(m)).length;
+  const amber = !n && g.messages.some((m) => !m.read && m.tone === 'warn' && store.shows(m));
   return (
     <>
-      <button className="btn btn-ghost btn-icon bell" onClick={() => store.navigate('inbox')} aria-label={`Inbox${n ? `, ${n} alerts` : ''}`}>
-        <Bell />
-        {n > 0 && <span className="pip">{count(n)}</span>}
-      </button>
+      {/* v0.30.9 search everything (⌘K / Ctrl+K). */}
+      <button className="btn btn-ghost btn-icon" onClick={() => store.openModal({ kind: 'search' })} aria-label="Search" title="Search (⌘K)"><Search /></button>
+      <span className="bell-wrap">
+        <button className="btn btn-ghost btn-icon bell" onClick={() => store.navigate('inbox')} aria-label={`Inbox${n ? `, ${n} alerts` : amber ? ', heads-ups' : ''}`}>
+          <Bell />
+          {amber && <span className="pip dot amber" />}
+        </button>
+        {/* v0.30.9 the red count is its own button: straight to the most urgent fix. */}
+        {n > 0 && <button className="pip pip-go" onClick={fixTop} title="Fix the most urgent" aria-label={`${n} alerts: fix the most urgent`}>{count(n)}</button>}
+      </span>
       <button className="btn btn-ghost btn-icon" onClick={() => store.openModal({ kind: 'menu' })} aria-label="Menu"><Menu /></button>
     </>
   );
@@ -186,10 +193,10 @@ function Rail() {
         const active = s.nav.tab === n.tab;
         const b = badges[n.tab];
         return (
-          <button key={n.tab} className={`nav-item ${active ? 'active' : ''}`} onClick={() => s.navigate(n.tab)} data-nav={n.tab} title={keyTips ? navTitle(n.label, s.settings.keys, n.tab) : undefined} aria-current={active ? 'page' : undefined} aria-label={b ? `${n.label}, ${b}` : b === '' ? `${n.label}, unread` : n.label}>
+          <button key={n.tab} className={`nav-item ${active ? 'active' : ''}`} onClick={() => s.navigate(n.tab)} data-nav={n.tab} title={keyTips ? navTitle(n.label, s.settings.keys, n.tab) : undefined} aria-current={active ? 'page' : undefined} aria-label={b === 'amber' ? `${n.label}, heads-ups` : b ? `${n.label}, ${b}` : b === '' ? `${n.label}, unread` : n.label}>
             <span className="ico">
               {n.icon}
-              {b !== undefined && <span className={`nb ${b ? '' : 'dot'}`}>{b}</span>}
+              {b !== undefined && <span className={`nb ${b === 'amber' ? 'dot amber' : b ? (n.tab === 'contracts' ? 'info' : '') : 'dot'}`}>{b === 'amber' ? '' : b}</span>}
             </span>
             <span className="lbl">{n.short}</span>
           </button>
@@ -218,8 +225,20 @@ export function Shell() {
         store.toast(ok ? 'good' : 'bad', ok ? 'Saved' : 'Could not save', ok ? undefined : 'Browser storage is full or unavailable.');
         return;
       }
+      // v0.30.9 ⌘K / Ctrl+K: search.
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (!e.repeat && store.game && !store.game.gameOver) store.openModal({ kind: 'search' });
+        return;
+      }
       // v0.12 ⌘1 / Ctrl+1 belong to the browser (tabs).
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // v0.30.9 the arrow keys step the boards a day too.
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !store.modal && (store.nav.tab === 'schedule' || store.nav.tab === 'crew')) {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent(KEY_EVENT, { detail: e.key === 'ArrowLeft' ? 'boardBack' : 'boardFwd' }));
+        return;
+      }
       if (e.key === 'Escape') {
         if (!store.modal && !e.repeat) store.openModal({ kind: 'menu' });
         return;
@@ -256,7 +275,8 @@ export function Shell() {
     <div className={`shell acmi ${tier === 'compact' ? 'compact-acmi' : 'medium'} ${s.settings.opsLogOpen && tier !== 'compact' ? 'log-open' : ''}`}>
       <TopBar compact={tier === 'compact'} />
       <Rail />
-      <main className={`main ${tab === 'map' ? 'no-scroll' : ''}`}>
+      <main className={`main ${tab === 'map' ? 'no-scroll' : ''} ${s.settings.favs.length || s.settings.practice ? 'has-favs' : ''}`}>
+        <FavBar />
         {/* v0.14.1 (CODE-06) a screen that fails to draw shows a calm panel; the bar, the rail and the game go on. */}
         <ErrorBoundary scope="screen" resetKey={tab}>
         {tab === 'map' && <OpsMap />}

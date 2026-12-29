@@ -357,3 +357,16 @@ export const hm = (min: number) => `${Math.floor(min / 60)}:${String(Math.round(
 export function monthBounds(nowKey: number, back = 1, ahead = 2): [number, number] {
   return [nowKey - back, nowKey + ahead];
 }
+
+/** v0.30.9 the heat map: each day of the grid as duty hours (0 to 1 over 14 h), or leave, sick or off. Pure. */
+export interface HeatDay { k: number; date: number; inMonth: boolean; today: boolean; kind: 'work' | 'leave' | 'sick' | 'off' | 'none'; hours: number; heat: number }
+export function heatDays(cells: DayCell[], blocks: { kind: string; start: number; end: number }[]): HeatDay[] {
+  const WORK = new Set(['duty', 'positioning', 'deadhead', 'training', 'joining', 'standby']);
+  return cells.map((c) => {
+    let mins = 0;
+    for (const b of blocks) if (WORK.has(b.kind)) mins += Math.max(0, Math.min(b.end, c.end) - Math.max(b.start, c.start));
+    const hours = Math.round((mins / 60) * 10) / 10;
+    const kind: HeatDay['kind'] = hours > 0 ? 'work' : c.kind === 'leave' ? 'leave' : c.kind === 'sick' ? 'sick' : c.kind === 'none' ? 'none' : 'off';
+    return { k: c.k, date: c.date, inMonth: c.inMonth, today: c.today, kind, hours, heat: Math.min(1, mins / (14 * 60)) };
+  });
+}

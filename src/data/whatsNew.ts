@@ -16,6 +16,34 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.30.9',
+    name: 'Quicker every day',
+    features: [
+      'Search everything with the magnifier or ⌘K: a registration, a flight, a crew member, a client or a screen.',
+      'A morning brief when you open the game: cash, what needs you and the next 24 hours of flights.',
+      'Pin any screen to a favourites bar with the star.',
+      'Hold a flight on the Schedule to see its crew, cost and profit at a glance.',
+      'The Map shows the next 6 hours as a line of dots: green on time, amber late, red needs you.',
+      'Tick two or three offers and compare them side by side. Each offer shows its routes on a small map.',
+      'A client may ask to renew 60 days before a base contract ends. One tap renews it at the same terms.',
+      'Practice mode: the game pauses before every decision while you learn.',
+    ],
+    improvements: [
+      'Tap the red number on the bell to jump straight to the most urgent fix.',
+      'Tab badges count red items only. Amber shows as a dot.',
+      'The Inbox groups messages per flight or aircraft. Snooze one, or mute that kind of message.',
+      'Accept all head proposals or book every MEL fix in one tap. Reset a head\'s rules to the defaults.',
+      'Swipe between aircraft on the Fleet cards and between days on the Schedule. Arrow keys move the days too.',
+      'Filter the Schedule by contract, client or base. It is kept on this device.',
+      'Each Fleet card shows profit for the last 6 months as bars.',
+      'Crew Control shows each crew member\'s initials and a mood face. A crew month can show as a heat map.',
+      'Share last month\'s P&L as a picture from Finance.',
+      'A second autosave each game month. Load it from Load game as Start of the month.',
+      'Bigger touch targets on the Schedule on iPhone.',
+      'Company › Safety is fuller: what drives the risk, report trends, and the emergency drill beside peer support.',
+    ],
+  },
+  {
     version: 'v0.30.8',
     name: 'Safety, service and local markets',
     features: [

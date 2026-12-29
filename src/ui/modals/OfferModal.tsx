@@ -19,6 +19,7 @@ import {
   offerRestLine, paintQuote, paintTermsText, termsProduct, tourBizPct, tourCrew, tourSight, tourStops, type FeasibilityReport, typeMisfit,
 } from '../../engine/contracts';
 import { TourMap } from '../map/TourMap';
+import { RouteMap } from '../map/RouteMap';
 import { cabinCount, mixedCrewFlavour, mixedCrewText, scaleClientCabin } from '../../engine/crew';
 import { problemFor } from '../../engine/problems';
 import { LevelPill } from '../screens/Clients';
@@ -827,6 +828,8 @@ export function OfferModal({ offerId, neg }: { offerId: string; neg?: boolean })
           {/* A dry lease has no programme of ours: the dry panel shows ferry out · lease · ferry back. */}
           {o.product.kind !== 'dry' && <>
             <div className="upper dim">Programme</div>
+            {/* v0.30.9 the routes on a small map (a world tour has its own). */}
+            {o.archetype !== 'worldTour' && <RouteMap pattern={o.pattern} />}
             {restLine && <div className="small of-rest"><BedDouble /><span>{restLine}</span></div>}
             <Programme o={o} typeId={sel ? g.fleet[sel.aircraftId]?.typeId : null} />
           </>}

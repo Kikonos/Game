@@ -3,7 +3,7 @@
 // (money / passengers / lateness) and an Explain button that unfolds the four-line card in place.
 
 import type { RatingFamily } from '../../data/acmiTypes';
-import { Banknote, Briefcase, Building2, CheckCheck, ChevronDown, ChevronRight, ChevronUp, Flag, Globe2, HelpCircle, Hourglass, Inbox as InboxIcon, PencilLine, Plane, Route, ShieldAlert, Tag, TimerOff, TrendingUp, Trophy, Users, Wrench, X } from 'lucide-react';
+import { AlarmClock, Bell, BellOff, Layers, Banknote, Briefcase, Building2, CheckCheck, ChevronDown, ChevronRight, ChevronUp, Flag, Globe2, HelpCircle, Hourglass, Inbox as InboxIcon, PencilLine, Plane, RefreshCw, Route, ShieldAlert, Tag, TimerOff, TrendingUp, Trophy, Users, Wrench, X } from 'lucide-react';
 import { HEAD_DEFS } from '../../data/heads';
 import type { HeadId } from '../../engine/core/types';
 import { NamedIcon } from '../components/NamedIcon';
@@ -16,6 +16,8 @@ import { reopenLatePayment } from '../../engine/ops';
 import { AWARD_REF } from '../../engine/crew/crewMonth';
 import { HurtBadges, ProblemCardView } from '../components/ProblemCard';
 import { Empty, Tabs } from '../components/ui';
+import { groupMessages, muteKey } from '../qol';
+import { openRenewal, renewContract } from '../../engine/contracts/renewal';
 import { store, useGame } from '../store';
 import { Dot, ScreenHead, useRenderCount } from './common';
 import { expiryLabel, filterMessages, isOpportunity, isProblemMessage, messageGoLabel, MSG_CATS, offerModal, PROBLEM_RECENT, refTarget, type MsgFilter } from './screenLogic';
@@ -206,12 +208,19 @@ export function InboxScreen() {
   // v0.24 the message unfolded (one at a time).
   const [openId, setOpenId] = useState<string | null>(null);
   // v0.7: market alerts off hides their messages (they stay in the save).
-  const msgs = store.settings.marketAlerts ? g.messages : g.messages.filter((m) => store.shows(m));
+  // v0.30.9 snoozed messages wait out of sight until their time.
+  const msgs = g.messages.filter((m) => (m.topic !== 'market' || store.settings.marketAlerts || m.ref?.kind === 'rfp') && (!m.snooze || m.snooze <= g.now));
+  const [grouped, setGrouped] = useState(true);
+  const snoozed = g.messages.filter((m) => m.snooze && m.snooze > g.now).length;
   const hour = Math.floor(g.now / 60);
   // The problem filter asks the engine whether each message's problem is still live: once per hour / new message.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const list = useMemo(() => filterMessages(msgs, cat, g), [g, msgs, cat, hour, g.messages.length]);
-  const shown = more ? list : list.slice(0, PAGE);
+  // v0.30.9 one line per flight or aircraft: the newest, with the others folded under it.
+  const groups = useMemo(() => (grouped ? groupMessages(list) : list.map((m) => ({ key: m.id, msgs: [m], tone: m.tone, unread: m.read ? 0 : 1 }))), [list, grouped]);
+  const byLead = new Map(groups.map((x) => [x.msgs[0].id, x.msgs.slice(1)]));
+  const lead = groups.map((x) => x.msgs[0]);
+  const shown = more ? lead : lead.slice(0, PAGE);
   const unread = msgs.filter((m) => !m.read).length;
   const counts = new Map<string, number>();
   for (const m of msgs) if (!m.read) {
@@ -235,6 +244,8 @@ export function InboxScreen() {
   return (
     <div className="screen sc-inbox">
       <ScreenHead hint="inbox" title="Inbox" sub={`${g.decisions.length ? `${g.decisions.length} decision${g.decisions.length > 1 ? 's' : ''} waiting · ` : ''}${unread} unread`}>
+        <button className={`btn ${grouped ? 'btn-on' : ''}`} onClick={() => setGrouped(!grouped)} aria-pressed={grouped} title="One line per flight or aircraft"><Layers /> Group</button>
+        {snoozed > 0 && <span className="badge tiny row gap-4" title="Snoozed"><AlarmClock className="sc-ico-s" />{snoozed}</span>}
         <button className="btn" onClick={markAll} disabled={!unread}><CheckCheck /> Mark all read</button>
       </ScreenHead>
       <ScreenHint id="inbox" />
@@ -269,14 +280,27 @@ export function InboxScreen() {
                     <span className="grow col gap-4" style={{ minWidth: 0 }}>
                       {/* v0.12.1 title on its own line, badges and the date below it (iPad tiles showed 'C.'). */}
                       <b className={open ? 'sc-msg-title-open' : 'sc-tile-title'}>{m.title}</b>
-                      <span className="row gap-8 wrap"><MsgBadges m={m} />{m.checked && <span className="sc-checked tiny good nowrap" title={m.checked.join('\n')}>Checked ✓</span>}<span className="tiny dim nowrap">{fmtDateTime(m.t)}</span></span>
+                      <span className="row gap-8 wrap">{(byLead.get(m.id)?.length ?? 0) > 0 && <span className="badge tiny" title="More about the same flight or aircraft">+{byLead.get(m.id)!.length}</span>}<MsgBadges m={m} />{m.checked && <span className="sc-checked tiny good nowrap" title={m.checked.join('\n')}>Checked ✓</span>}<span className="tiny dim nowrap">{fmtDateTime(m.t)}</span></span>
                       <span className={`small muted ${open ? 'sc-msg-full' : 'sc-clamp'}`}>{m.body}</span>
                     </span>
                     {open ? <ChevronUp className="sc-ico-s dim" /> : <ChevronDown className="sc-ico-s dim" />}
                   </button>
                 </div>
-                {open && (go || prob || change) && (
+                {open && (byLead.get(m.id)?.length ?? 0) > 0 && (
+                  <div className="sc-msg-more">
+                    {byLead.get(m.id)!.map((x) => <div key={x.id} className={`tiny sc-msg-sub ${x.tone}`}><span className="dim nowrap">{fmtDateTime(x.t)}</span> <b>{x.title}</b></div>)}
+                  </div>
+                )}
+                {open && (
                   <div className="sc-msg-acts">
+                    {/* v0.30.9 a renewal: one tap signs it (same aircraft, same terms). */}
+                    {m.topic === 'renewal' && m.ref?.kind === 'offer' && g.offers[m.ref.id]?.repeatOf && openRenewal(g, g.offers[m.ref.id].repeatOf!) && <button className="btn btn-sm btn-good" onClick={() => store.act((gg) => renewContract(gg, gg.offers[(m.ref as { id: string }).id].repeatOf!))}><RefreshCw />Renew</button>}
+                    {/* v0.30.9 snooze it, or mute this kind of message (no sound, no badge; still listed here). */}
+                    <button className="btn btn-sm btn-ghost" onClick={() => store.update((gg) => { const x = gg.messages.find((y) => y.id === m.id); if (x) x.snooze = gg.now + 4 * 60; })} title="Back in 4 hours"><AlarmClock />4 h</button>
+                    <button className="btn btn-sm btn-ghost" onClick={() => store.update((gg) => { const x = gg.messages.find((y) => y.id === m.id); if (x) x.snooze = gg.now + 24 * 60; })} title="Back tomorrow"><AlarmClock />1 day</button>
+                    {store.settings.muted.includes(muteKey(m))
+                      ? <button className="btn btn-sm btn-ghost" onClick={() => store.setSettings({ muted: store.settings.muted.filter((k) => k !== muteKey(m)) })}><Bell />Unmute</button>
+                      : <button className="btn btn-sm btn-ghost" onClick={() => store.setSettings({ muted: [...store.settings.muted, muteKey(m)] })} title="No sound or badge for messages like this"><BellOff />Mute kind</button>}
                     {go && <button className="btn btn-primary btn-sm" onClick={() => openMessage(g, m)}>{go}<ChevronRight /></button>}
                     {prob && (
                       <button className={`btn btn-sm ${on ? 'btn-on' : ''}`} onClick={() => setExplain(on ? null : m.id)} aria-expanded={on}>

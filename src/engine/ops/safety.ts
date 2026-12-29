@@ -52,6 +52,16 @@ export function riskIndex(g: GameState, at: Minute = g.now): number {
   return Math.max(0, Math.min(100, Math.round((w / n) * 6)));
 }
 
+/** What drives the risk index: each kind's weighted share of the last 90 days (campaigns halving theirs). Pure. */
+export function riskDrivers(g: GameState): { kind: SafetyKind; w: number }[] {
+  const by = new Map<SafetyKind, number>();
+  for (const r of g.safety?.reports ?? []) {
+    if (r.t > g.now || r.t < g.now - SAFETY.window) continue;
+    by.set(r.kind, (by.get(r.kind) ?? 0) + SAFETY_WEIGHT[r.kind] * (campaignOn(g, r.kind) ? SAFETY.campaignCut : 1));
+  }
+  return [...by.entries()].map(([kind, w]) => ({ kind, w })).sort((a, b) => b.w - a.w);
+}
+
 /** The odds multiplier the risk index puts on defects and hard landings (0.8 calm to 1.4). Pure. */
 export const riskMult = (g: GameState): number => 0.8 + (riskIndex(g) / 100) * 0.6;
 

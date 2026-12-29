@@ -62,7 +62,9 @@ describe('v0.15 the store opens it once per new game', () => {
     store.quitToTitle();
     expect(scene).toHaveBeenLastCalledWith(false);
     store.loadGame(g);
-    expect(store.modal).toBeNull();
+    // v0.30.9 a load opens the morning brief instead (Settings can switch it off), never the welcome card.
+    expect(store.modal).toEqual({ kind: 'brief' });
+    store.closeModal();
     expect(chime).toHaveBeenCalledTimes(1);
     expect(scene).toHaveBeenLastCalledWith(true);
     store.quitToTitle();

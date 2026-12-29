@@ -273,6 +273,25 @@ const writeFold = (v: boolean) => {
 /** Up Next rows (a departures board). */
 const NEXT_ROWS = 5;
 
+/** v0.30.9 the next 6 hours as a line: one dot per departure (green on time, amber late, red needs you); tap: the leg. */
+function Next6({ g, now }: { g: GameState; now: number }) {
+  const span = 6 * 60;
+  const short = shortIndex(g).byFlight;
+  const legs = Object.values(g.flights).filter((f) => f.aircraftId && f.kind !== 'deadhead' && (f.status === 'scheduled' || f.status === 'enroute') && f.std + f.delay >= now - 30 && f.std + f.delay < now + span);
+  if (!legs.length) return null;
+  return (
+    <div className="nx6" aria-label={`${legs.length} departures in the next 6 hours`}>
+      <span className="nx6-line" aria-hidden>{[1, 2, 3, 4, 5].map((h) => <i key={h} style={{ left: `${(h / 6) * 100}%` }} />)}</span>
+      {legs.map((f) => {
+        const t = Math.max(0, f.std + f.delay - now);
+        const tone = short.has(f.id) ? 'bad' : f.delay > 15 ? 'warn' : f.status === 'enroute' ? 'air' : 'good';
+        return <button key={f.id} className={`nx6-dot ${tone}`} style={{ left: `${(t / span) * 100}%` }} onClick={() => store.openModal({ kind: 'leg', flightId: f.id })} title={`${f.no} ${f.from}→${f.to}${f.delay > 15 ? ` · ${f.delay} min late` : ''}`} aria-label={`${f.no} ${f.from} to ${f.to}`} />;
+      })}
+      <span className="nx6-l tiny dim">now</span><span className="nx6-r tiny dim">+6 h</span>
+    </div>
+  );
+}
+
 function UpNext({ g }: { g: GameState }) {
   // Steps with the clock label (10–30 game min), so a leg that has gone drops out between hourly emits.
   const now = useClock();
@@ -294,6 +313,7 @@ function UpNext({ g }: { g: GameState }) {
           {folded ? <ChevronDown /> : <ChevronUp />}
         </button>
       </div>
+      {!folded && <Next6 g={g} now={now} />}
       {!folded && (
         <div className="ops-next-grid" role="list">
           {list.map((r) => (

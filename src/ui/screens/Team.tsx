@@ -3,12 +3,13 @@
 // skill, On/Off, the rules (44 px rows), does / never does, proposals (Accept / Dismiss), the last 12 log lines and the
 // counters; Fire is a small text button with a confirm. Heads never take the big decisions. Static, no animation.
 
-import { CalendarClock, Check, Lock, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { CalendarClock, Check, CheckCheck, RotateCcw, Lock, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { C_HUBS } from '../../data/mro';
 import type { AlertRule, AlertRuleKind, GameState, HeadId, HeadProposal, HeadRules } from '../../engine/core/types';
 import { typeOf } from '../../engine/core/perf';
 import { fmtDay, fmtDateTime } from '../../engine/core/time';
 import { acceptProposal, dismissProposal, fireHead, headsView, hireHead, setHeadOn, setHeadRules, type HeadView } from '../../engine/ops';
+import { defaultRules } from '../../engine/ops/heads';
 import { NamedIcon } from '../components/NamedIcon';
 import { Bar, Seg, Stepper, Toggle } from '../components/ui';
 import { Help } from '../components/Help';
@@ -215,10 +216,15 @@ function Detail({ v, g }: { v: HeadView; g: GameState }) {
         <div className="col gap-4"><div className="upper dim">Never does</div><ul className="v8-lines">{v.never.map((d) => <li key={d}>{d}</li>)}</ul></div>
       </div>
       {v.unlocked && !v.person && <div className="col gap-8"><div className="upper dim">Candidates</div><Candidates v={v} /></div>}
-      {v.person && <div className="col gap-4"><div className="upper dim">Rules{v.id === 'watch' && <> <Help title="Watch desk rules">Each rule fires once per subject, then waits until it clears.</Help></>}</div><Rules v={v} /></div>}
+      {v.person && <div className="col gap-4"><div className="row gap-8"><span className="upper dim grow">Rules{v.id === 'watch' && <> <Help title="Watch desk rules">Each rule fires once per subject, then waits until it clears.</Help></>}</span>
+        {/* v0.30.9 back to the department's defaults. */}
+        {JSON.stringify(v.rules) !== JSON.stringify(defaultRules(v.id)) && <button className="btn btn-sm btn-ghost" onClick={() => store.act((gg) => setHeadRules(gg, v.id, defaultRules(v.id)), { toastOk: false })}><RotateCcw /> Defaults</button>}</div><Rules v={v} /></div>}
       {v.proposals.length > 0 && (
         <div className="col gap-8">
-          <div className="upper dim">Proposals</div>
+          <div className="row gap-8"><span className="upper dim grow">Proposals</span>
+            {/* v0.30.9 all at once (C-check slots open their planner one by one, so they stay). */}
+            {v.proposals.filter((p) => p.kind !== 'cSlot').length > 1 && <button className="btn btn-sm" onClick={() => store.act((gg) => { let n = 0; for (const p of v.proposals) if (p.kind !== 'cSlot' && acceptProposal(gg, v.id, p.id).ok) n++; return { ok: true, msg: `${n} accepted` }; })}><CheckCheck /> Accept all</button>}
+          </div>
           {v.proposals.map((p) => (
             <div key={p.id} className="v8-box">
               <span className="small">{p.text}</span>

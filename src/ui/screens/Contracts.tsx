@@ -1,8 +1,8 @@
 // Contracts (B5): Market (offer cards, urgent first), Active (MGH progress, next flight, crew problems,
 // cancel with penalty) and Missed. DESIGN.md §6.3.
 
-import { AlertTriangle, CalendarRange, ChevronRight, Clock, Crown, FileSearch, FileText, Inbox as InboxIcon, Medal, PhoneIncoming, Users } from 'lucide-react';
-import { useMemo } from 'react';
+import { AlertTriangle, CalendarRange, ChevronRight, Clock, Columns2, Crown, FileSearch, FileText, Inbox as InboxIcon, Medal, PhoneIncoming, Users } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { SummerChip } from '../components/SummerChip';
 import { flag } from '../../data/countries';
 import { contractProgress, counterView, idleWindows, type IdleWindow, leadDays, offerClientLine, offerCompetition, standing } from '../../engine/contracts';
@@ -60,7 +60,7 @@ function OfferCountdown({ o }: { o: ContractOffer }) {
   );
 }
 
-function OfferCard({ g, o, windows }: { g: GameState; o: ContractOffer; windows: IdleWindow[] }) {
+function OfferCard({ g, o, windows, cmp, onCmp }: { g: GameState; o: ContractOffer; windows: IdleWindow[]; cmp?: boolean; onCmp?: () => void }) {
   const hook = liveHook(g, o, windows);
   const cl = g.clients[o.clientId];
   const lead = leadDays(g, o.start);
@@ -82,6 +82,8 @@ function OfferCard({ g, o, windows }: { g: GameState; o: ContractOffer; windows:
       <div className="row between sc-offer-top">
         <span className="row gap-8 upper dim ellipsis"><ArchIcon a={o.archetype} />{archLabel(o)}</span>
         <span className="row gap-8 nowrap">
+          {/* v0.30.9 tick two or three to compare side by side. */}
+          {onCmp && <span role="checkbox" aria-checked={!!cmp} tabIndex={0} className={`of-cmp ${cmp ? 'on' : ''}`} title="Compare" aria-label="Compare" onClick={(e) => { e.stopPropagation(); onCmp(); }} onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onCmp(); } }}><Columns2 /></span>}
           {prob && <Why refs={{ kind: 'offer', id: o.id }} tone={prob.severity === 'red' ? 'bad' : 'warn'} label={`${prob.what}: why?`} />}
           {/* v0.16 a stretch offer: a client one level above ours. */}
           {o.stretch && <span className="badge pr-stretch" data-tip="A client with more stars than yours: a taste of what's to come">Stretch offer</span>}
@@ -144,6 +146,7 @@ function MarketSeg({ g, hub, counts }: { g: GameState; hub: Hub; counts: Record<
 
 function Market({ g }: { g: GameState }) {
   const list = marketOffers(g);
+  const [cmp, setCmp] = useState<string[]>([]);
   const rev = flightsRev(g);
   const day = Math.floor(g.now / DAY);
   // Follow-on hints are checked against today's idle windows (they go stale once the aircraft moves).
@@ -170,7 +173,11 @@ function Market({ g }: { g: GameState }) {
     );
   }
   // v0.16 "N offers hidden by your filter" (ui/screens/contracts/FilterView.tsx).
-  return <>{note}{quick}<div className="sc-offer-grid">{list.map((o) => <OfferCard key={o.id} g={g} o={o} windows={windows} />)}</div><HiddenOffersRow g={g} /></>;
+  const picked = cmp.filter((id) => list.some((o) => o.id === id));
+  const flip = (id: string) => setCmp((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id].slice(-3)));
+  return <>{note}{quick}
+    {picked.length > 0 && <div className="of-cmp-bar"><Columns2 /><span className="small grow">{picked.length} to compare</span><button className="btn btn-sm btn-ghost" onClick={() => setCmp([])}>Clear</button><button className="btn btn-sm btn-primary" disabled={picked.length < 2} onClick={() => store.openModal({ kind: 'compare', offerIds: picked })}>Compare</button></div>}
+    <div className="sc-offer-grid">{list.map((o) => <OfferCard key={o.id} g={g} o={o} windows={windows} cmp={picked.includes(o.id)} onCmp={list.length > 1 ? () => flip(o.id) : undefined} />)}</div><HiddenOffersRow g={g} /></>;
 }
 
 const STATUS_LABEL: Record<Contract['status'], string> = { signed: 'Signed', active: 'Flying', completed: 'Completed', cancelled: 'Cancelled' };

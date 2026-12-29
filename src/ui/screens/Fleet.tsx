@@ -5,7 +5,7 @@
 import { leavingSoon } from '../../engine/ops/leaving';
 import { BookedPill } from '../components/Booked';
 import { BadgeDollarSign, BedDouble, CalendarRange, FileBadge, HelpCircle, Lock, Palette, Pencil, Plane, Sofa, TimerOff, Undo2, Wrench, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { FinanceButtons } from './fleet/FinanceButtons';
 import { artFor } from '../../data/acmiTypes';
 import { enginesOf, variantOf } from '../../data/variants';
@@ -23,8 +23,11 @@ import { restRows } from '../components/RestLines';
 import { Bar, Empty, Seg, Stepper, Toggle } from '../components/ui';
 import { Help } from '../components/Help';
 import { DefectChips } from '../components/DefectChips';
+import { useSwipe } from '../useSwipe';
+import { aircraftProfit } from '../qol';
+import { bookDefectFix } from '../../engine/ops/defects';
 import { EXTRA_CREW_NOTE } from '../notes';
-import { money } from '../format';
+import { money, moneyDelta } from '../format';
 import { spanLabel } from './screenLogic';
 import { store, useGame } from '../store';
 import { KV, ScreenHead, useRenderCount } from './common';
@@ -178,6 +181,33 @@ function DryLeaseRow({ g, acId }: { g: GameState; acId: string }) {
   );
 }
 
+/** v0.30.9 profit per month, the last 6 (green above the line, red below); tap: Finance. */
+function ProfitBars({ g, ac }: { g: GameState; ac: Aircraft }) {
+  const xs = aircraftProfit(g, ac);
+  if (xs.every((v) => v === 0)) return null;
+  const top = Math.max(1, ...xs.map(Math.abs));
+  const sum = xs.reduce((a, b) => a + b, 0);
+  return (
+    <button className="pf-bars" onClick={() => store.navigate('finance')} title="Profit per month, last 6 months" aria-label={`Profit last 6 months ${money(sum)}`}>
+      <span className="pf-plot" aria-hidden>
+        {xs.map((v, i) => <i key={i} title={money(v)}><b className={v >= 0 ? 'up' : 'dn'} style={{ height: `${Math.max(3, (Math.abs(v) / top) * 50)}%` }} /></i>)}
+      </span>
+      <span className="col pf-sum"><b className={`num small ${sum >= 0 ? 'good' : 'bad'}`}>{moneyDelta(sum)}</b><span className="tiny dim">6 months</span></span>
+    </button>
+  );
+}
+
+/** v0.30.9 the aircraft beside this one in the fleet list, selected and scrolled to. */
+function swipeAircraft(g: GameState, id: string, dir: 1 | -1): void {
+  // The order on screen (the list's own sort).
+  const ids = [...document.querySelectorAll<HTMLElement>('.sc-ac[data-ac]')].map((e) => e.dataset.ac!).filter((x) => !!g.fleet[x]);
+  const i = ids.indexOf(id);
+  const next = ids[(i + dir + ids.length) % ids.length];
+  if (!next || next === id) return;
+  store.select({ kind: 'aircraft', id: next });
+  document.querySelector(`.sc-ac[data-ac="${next}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
 function AircraftCard({ g, ac, sel, least, onLeastClose }: { g: GameState; ac: Aircraft; sel: boolean; least?: LeastUsedRow; onLeastClose: () => void }) {
   const t = typeOf(ac.typeId);
   const cs = safeCheck(g, ac);
@@ -190,6 +220,9 @@ function AircraftCard({ g, ac, sel, least, onLeastClose }: { g: GameState; ac: A
     ? [['Owned', `book value ${money(o.bookValue)}`]]
     : [['Lease', `${money(o.rentPerMonth)}/month`]];
   const ds = deliveryStatus(g, ac.id);
+  // v0.30.9 a swipe on the card moves to the next or previous aircraft (touch).
+  const cardRef = useRef<HTMLDivElement>(null);
+  useSwipe(cardRef, (d) => swipeAircraft(g, ac.id, d === 'left' ? 1 : -1));
   // v0.17 (§N.1) 'Transition at Shannon: transition check · ready 14 Mar (UTC) · 15 Mar local'; 'Back to TUI fly 31 Mar'.
   const step = ac.induction && ac.status === 'delivering' ? inductionStep(ac.induction, g.now) : 'done';
   const trans = step !== 'done' ? transitionLine(ac, step) : null;
@@ -207,7 +240,7 @@ function AircraftCard({ g, ac, sel, least, onLeastClose }: { g: GameState; ac: A
   const canRereg = !rr && !out && ac.status !== 'delivering';
   const acProblem = (ac.status === 'aog' || ac.status === 'delivering' || cs?.grounded) ? problemAt(g, { kind: 'aircraft', id: ac.id }) : null;
   return (
-    <div className={`card sc-ac ${sel ? 'selected' : ''}`} data-ac={ac.id}>
+    <div ref={cardRef} className={`card sc-ac ${sel ? 'selected' : ''}`} data-ac={ac.id}>
       <div className="sc-ac-top">
         <div className="sc-ac-art"><AircraftArt typeId={artFor(ac.typeId, ac.variant)} livery={lv.livery} code={lv.code} name={lv.name} reg={ac.reg} acName={ac.name} /></div>
         <div className="grow" style={{ minWidth: 0 }}>
@@ -261,6 +294,7 @@ function AircraftCard({ g, ac, sel, least, onLeastClose }: { g: GameState; ac: A
       ]} />
       {!out && <CrewExtraRow g={g} ac={ac} />}
       {!out && <DefectChips g={g} ac={ac} />}
+      {!out && <ProfitBars g={g} ac={ac} />}
       {cs ? (
         <div className="col gap-8">
           {out ? <div className="fl-row small"><span className="upper dim nowrap">A-check</span><span className="muted">Line and A-checks by {lessee} during the lease; no crew from us</span></div>
@@ -405,6 +439,8 @@ export function FleetScreen() {
     <div className="screen sc-fleet">
       <ScreenHead hint="fleet" title={view === 'market' ? 'Aircraft market' : 'Fleet'} sub={view === 'market' ? `${offers.length} open offer${offers.length === 1 ? '' : 's'} · cash ${money(g.company.cash)}` : <span className="v24-fleet-sub"><span className="ellipsis">{fleet.length} aircraft · rent {money(monthly)}/month</span>{fleet.length > 0 && <BookedPill g={g} title="Fleet booked" />}</span>}>
         {view === 'fleet' && fleet.length > 0 && <Seg<FleetLook> value={look} onChange={setLook} options={[{ value: 'cards', label: 'Cards' }, { value: 'hangar', label: 'Hangar' }]} />}
+        {/* v0.30.9 every open MEL item booked for its next night stop in one tap. */}
+        {view === 'fleet' && fleet.some((a) => a.defects?.some((d) => !d.fixNext)) && <button className="btn" onClick={() => store.act((gg) => { let n = 0; for (const a of Object.values(gg.fleet)) for (const d of a.defects ?? []) if (!d.fixNext && bookDefectFix(gg, a.id, d.id).ok) n++; return { ok: true, msg: `${n} fix${n === 1 ? '' : 'es'} booked` }; })}><Wrench /> Book all fixes</button>}
         {view === 'fleet' && look === 'cards' && fleet.length > 1 && <button className="btn" onClick={pickLeast} aria-label="Which one? Show the least used aircraft"><HelpCircle /> Which one?</button>}
         <Seg<FleetView> value={view} onChange={setView} options={[
           { value: 'fleet', label: 'Fleet' },

@@ -4,7 +4,7 @@
 // v0.7.1: the decision carries its four-line card (crew shortage at the gate, AOG, a change request, a late
 // payment) and a crew-short decision adds 'Open Crew Control' (all nine solutions).
 
-import { AlertTriangle, Undo2, Users } from 'lucide-react';
+import { GraduationCap, AlertTriangle, Undo2, Users } from 'lucide-react';
 import { fmtDateTime, fmtDayRel } from '../../engine/core/time';
 import { earlyReturnQuote, leaseView, resolveDecision } from '../../engine/ops';
 import { problemAt } from '../../engine/problems';
@@ -67,6 +67,8 @@ export function DecisionModal({ decisionId }: { decisionId?: string }) {
         </>
       ) : undefined
     }>
+      {/* v0.30.9 practice mode: a word on how to read the card. */}
+      {store.settings.practice && <div className="practice-tip small"><GraduationCap aria-hidden />Practice: the game waits. Each choice shows its cost and effect as chips. Green helps, red hurts.</div>}
       {(() => { const tail = decisionBodyTail(d.body, card); return tail ? <p className="muted">{tail}</p> : null; })()}
       {card && <ProblemCardView card={card} g={g} hideActions />}
       {dspec && <DiversionMap spec={dspec} onPick={d.kind === 'divertOnward' ? undefined : pick} />}

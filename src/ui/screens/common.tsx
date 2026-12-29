@@ -1,5 +1,7 @@
 // Small shared pieces for the B5 screens and modals.
 
+import { PinButton } from '../shell/FavBar';
+import { NAV } from '../shell/nav';
 import { HintButton } from '../components/ScreenHint';
 import type { ScreenHintId } from '../screenHints';
 import {
@@ -63,11 +65,18 @@ export function LimitBar({ label, value, limit, unit = 'h', tone }: { label: str
 }
 
 /** v0.12 `hint`: the screen's first-time hint folds into a '?' here once seen (ScreenHint shows the strip before that). */
+/** v0.30.9 pin this screen to the favourites bar. */
+function ScreenPin() {
+  const tab = store.nav.tab;
+  const n = NAV.find((x) => x.tab === tab);
+  return n ? <PinButton fav={{ kind: 'tab', id: tab, label: n.short }} className="sc-pin" /> : null;
+}
+
 export function ScreenHead({ title, sub, children, hint }: { title: string; sub?: ReactNode; children?: ReactNode; hint?: ScreenHintId }) {
   return (
     <div className="screen-head sc-head">
       <div className="grow">
-        <h1>{title}</h1>
+        <h1 className="row gap-4">{title}<ScreenPin /></h1>
         {sub && <div className="subtitle">{sub}</div>}
       </div>
       {(children || hint) && <div className="sc-head-tools">{hint && <HintButton id={hint} />}{children}</div>}

@@ -868,6 +868,8 @@ export interface Contract {
   /** v0.8 the world event that created it; repeat-offer chance rolled. */
   eventId?: string;
   repeatRolled?: boolean;
+  /** v0.30.9 the renewal offer at the same terms (contracts/renewal.ts), once the 60-day reminder ran. */
+  renewalOffer?: string;
   /** v0.8 late legs that cost relation this month [month, n] (cap), and the deportation clean hit so far. */
   lateHits?: [MonthKey, number];
   cleanHit?: number;
@@ -1763,12 +1765,16 @@ export interface Message {
     /** v0.12 a scenario's own note (goals, script). */
     | 'scenario'
     /** v0.19 a scheduled route's note (launch stages, sales, passengers). */
-    | 'network';
+    | 'network'
+    /** v0.30.9 a contract renewal reminder. */
+    | 'renewal';
   /** v0.7.1 the problem this message is about, and its severity when posted (a snapshot for the badge once the problem is gone). */
   problem?: ProblemRef;
   hurt?: { money: number; pax: number; delayMin: number; level: 'none' | 'low' | 'high' };
   /** Alarm self-check: the alarm was re-checked on its own before it chimed; the evidence (who, which limit, value vs limit, when). */
   checked?: string[];
+  /** v0.30.9 snoozed in the Inbox until this time (it comes back unread). */
+  snooze?: Minute;
 }
 
 /** Alarm self-check: one alarm the check withheld (it disagreed): kept for the dev panel and filed into Bug reports. */

@@ -4,9 +4,10 @@
 // DESIGN.md §6.3.
 
 import { talkHolds } from '../../engine/contracts/talks';
-import { CalendarRange, ChevronLeft, ChevronRight, Crosshair } from 'lucide-react';
+import { CalendarRange, ChevronLeft, ChevronRight, Crosshair, Filter } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { KEY_EVENT } from '../keymap';
+import { useSwipe } from '../useSwipe';
 import { flightsRev } from '../../engine/core/entities';
 import { typeOf } from '../../engine/core/perf';
 import { DAY, dayStart, fmtDay, fmtDayRange, fmtTime, fromUTC, localOffset, toDate } from '../../engine/core/time';
@@ -226,6 +227,37 @@ function Legend({ g, win }: { g: GameState; win: [number, number] }) {
   );
 }
 
+/** v0.30.9 an aircraft with work for the filter's contract or client, or based at its base, in the next 4 weeks. Pure. */
+export function schedMatch(g: GameState, ac: Aircraft, f: { kind: 'all' | 'contract' | 'client' | 'base'; id: string }): boolean {
+  if (f.kind === 'all' || !f.id) return true;
+  if (f.kind === 'base') return ac.at === f.id || Object.values(g.contracts).some((k) => (k.status === 'active' || k.status === 'signed') && k.aircraftIds.includes(ac.id) && k.pattern.kind === 'base' && k.pattern.base === f.id);
+  return Object.values(g.contracts).some((k) => (k.status === 'active' || k.status === 'signed') && k.aircraftIds.includes(ac.id) && (f.kind === 'contract' ? k.id === f.id : k.clientId === f.id));
+}
+
+/** v0.30.9 the Schedule's filter: a contract, a client or a base (remembered on this device). */
+function SchedFilter({ g }: { g: GameState }) {
+  const f = store.settings.schedFilter;
+  const open = Object.values(g.contracts).filter((k) => k.status === 'active' || k.status === 'signed');
+  const clients = [...new Set(open.map((k) => k.clientId))];
+  const bases = [...new Set([g.company.homeBase, ...open.flatMap((k) => (k.pattern.kind === 'base' ? [k.pattern.base] : []))])];
+  const val = f.kind === 'all' ? '' : `${f.kind}:${f.id}`;
+  const set = (v: string) => {
+    const [kind, id] = v ? (v.split(':') as ['contract' | 'client' | 'base', string]) : (['all', ''] as const);
+    store.setSettings({ schedFilter: { kind, id } });
+  };
+  return (
+    <label className={`sch-filter ${val ? 'on' : ''}`} title="Show only">
+      <Filter aria-hidden />
+      <select value={val} onChange={(e) => set(e.target.value)} aria-label="Show only">
+        <option value="">All aircraft</option>
+        <optgroup label="Contract">{open.map((k) => <option key={k.id} value={`contract:${k.id}`}>{k.title}</option>)}</optgroup>
+        <optgroup label="Client">{clients.map((id) => <option key={id} value={`client:${id}`}>{g.clients[id]?.name ?? id}</option>)}</optgroup>
+        <optgroup label="Base">{bases.map((b) => <option key={b} value={`base:${b}`}>{b}</option>)}</optgroup>
+      </select>
+    </label>
+  );
+}
+
 export function ScheduleScreen() {
   useRenderCount('schedule');
   const g = useGame();
@@ -247,7 +279,12 @@ export function ScheduleScreen() {
   const pendingFrac = useRef(0.5);
   const sel = store.nav.sel?.kind === 'aircraft' ? store.nav.sel.id : null;
   // v0.8: an aircraft leased out dry keeps its row (the lease block sits between its two ferries).
-  const fleet = Object.values(g.fleet);
+  // v0.30.9 the filter on this device: one contract, client or base (aircraft flying it in the next 4 weeks).
+  const allFleet = Object.values(g.fleet);
+  const sf0 = store.settings.schedFilter;
+  // A contract that has ended or a client with nothing open: back to all.
+  const sf = (sf0.kind === 'contract' && !['active', 'signed'].includes(g.contracts[sf0.id]?.status ?? '')) || (sf0.kind === 'client' && !g.clients[sf0.id]) ? { kind: 'all' as const, id: '' } : sf0;
+  const fleet = sf.kind === 'all' ? allFleet : allFleet.filter((ac) => schedMatch(g, ac, sf));
 
   // v0.28.2 the first day on screen, for the date between the page arrows.
   const [leftDay, setLeftDay] = useState(() => Math.floor(g.now / DAY));
@@ -265,6 +302,9 @@ export function ScheduleScreen() {
     syncWin();
   });
   /** A page back or forward: the span on screen (3, 7 or 28 days), landing on the start of a day. */
+  // v0.30.9 a swipe on the dates pages like the arrows (touch).
+  const gnavRef = useRef<HTMLSpanElement>(null);
+  useSwipe(gnavRef, (d) => page(d === 'left' ? 1 : -1));
   const page = (dir: 1 | -1) => {
     const el = scroller.current;
     if (!el) return;
@@ -655,6 +695,12 @@ export function ScheduleScreen() {
       d.bubble?.remove();
       el.classList.remove('tm-drag', 'mm-drag');
       for (const x of el.querySelectorAll('.gb-picked')) x.classList.remove('gb-picked', 'mm-from');
+      // v0.30.9 a long press let go where it started: the leg at a glance (crew, cost, profit), no move.
+      if (drop && d.mode !== 'maint' && d.flightId && Math.hypot(d.x - d.x0, d.y - d.y0) < 12) {
+        for (const x of el.querySelectorAll('.tm-src, .tm-hover')) x.classList.remove('tm-src', 'tm-hover', 'tm-ok', 'tm-no');
+        store.openModal({ kind: 'leg', flightId: d.flightId });
+        return;
+      }
       if (d.mode === 'route') {
         for (const x of el.querySelectorAll('.tm-src, .tm-hover')) x.classList.remove('tm-src', 'tm-hover', 'tm-ok', 'tm-no');
         if (!drop) return;
@@ -787,13 +833,13 @@ export function ScheduleScreen() {
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('keydown', onKey);
     };
-  }, [fleet.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [allFleet.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const base = g.company.homeBase;
   const off = localOffset(base, g.now) / 60;
   const offLabel = off === 0 ? 'UTC' : `UTC${off > 0 ? '+' : '−'}${Math.abs(off)}`;
 
-  if (!fleet.length) {
+  if (!allFleet.length) {
     return (
       <div className="screen sc-schedule">
         <ScreenHead title="Schedule" />
@@ -808,7 +854,7 @@ export function ScheduleScreen() {
     <div className="screen sc-schedule">
       <ScreenHead title="Schedule" sub={<>Times in UTC · {base} local is {offLabel}</>}>
         {/* v0.28.2 page arrows by the span on screen, the dates shown between them (tap: pick a day). */}
-        <span className="gnav">
+        <span className="gnav" ref={gnavRef}>
           <button className="btn gnav-step" aria-label={`Back ${zoom} days`} onClick={() => page(-1)} disabled={leftDay * DAY <= from}><ChevronLeft /></button>
           <label className="gnav-date" title="Go to a day">
             <CalendarRange />
@@ -818,6 +864,7 @@ export function ScheduleScreen() {
           <button className="btn gnav-step" aria-label={`Forward ${zoom} days`} onClick={() => page(1)} disabled={(leftDay + zoom) * DAY >= to}><ChevronRight /></button>
         </span>
         <button className="btn" onClick={() => scrollTo(g.now)}><Crosshair /> Today</button>
+        <SchedFilter g={g} />
         <Seg<ZoomDays> value={zoom} onChange={setZoom} options={ZOOMS.map((z) => ({ value: z, label: `${z} days` }))} />
         <ColourLegend title="Schedule colours" hint="schedule" items={[
           { swatch: 'op', label: 'Solid block in a contract colour: a flight with passengers, flown by us' },

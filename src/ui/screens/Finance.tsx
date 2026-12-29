@@ -1,7 +1,8 @@
 // Finance (B5): KPIs, monthly statement (current month + last 5 closed), 90-day cash forecast and
 // receivables by due date. DESIGN.md §6.3.
 
-import { Banknote, Clock, Landmark, Ticket, TrendingUp, Wallet, X } from 'lucide-react';
+import { Banknote, Clock, Landmark, Share, Ticket, TrendingUp, Wallet, X } from 'lucide-react';
+import { sharePnl } from '../pnlImage';
 import { lazy, memo, Suspense, useMemo, useState } from 'react';
 import { statementTotals } from '../../engine/core/ledger';
 import { DAY, fmtDay, fmtMonth } from '../../engine/core/time';
@@ -166,7 +167,10 @@ export function FinanceScreen() {
   const showLoss = loss && loss.subject.kind === 'lossMonth' && showLossMonth(g) && lossHidden !== loss.subject.ref.id;
   return (
     <div className="screen sc-finance">
-      <ScreenHead hint="finance" title="Finance" sub={`${fmtMonth(g.finance.current.month)} so far`} />
+      <ScreenHead hint="finance" title="Finance" sub={`${fmtMonth(g.finance.current.month)} so far`}>
+        {/* v0.30.9 last month's P&L as a picture (share sheet or a PNG). */}
+        {g.finance.history.length > 0 && <button className="btn" onClick={() => { const st = g.finance.history[g.finance.history.length - 1]; void sharePnl(g, st).then((r) => r === 'saved' && store.toast('good', 'Picture saved', `${fmtMonth(st.month)} P&L`)); }} title="Share last month as a picture"><Share /> {fmtMonth(g.finance.history[g.finance.history.length - 1].month)}</button>}
+      </ScreenHead>
       <ScreenHint id="finance" />
       {cash && <div className="fin-card"><ProblemCardView card={cash} g={g} /></div>}
       {showLoss && (

@@ -18,7 +18,7 @@ const CrewMonthModal = lazy(() => import('../modals/CrewMonthModal'));
 // v0.19 the Network dialogs (route page, launch wizard, rotation move) in their own chunk.
 const NetworkModals = lazy(() => import('../screens/network/modals'));
 import { DAY, fmtDate } from '../../engine/core/time';
-import { AUTOSAVE_SLOT, SCENARIO_SLOT, SLOTS, autosaveSlot, deleteSlot, deserialize, listSaves, loadFromSlot, serialize } from '../../engine/save';
+import { AUTOSAVE_SLOT, MONTH_SLOT, SCENARIO_SLOT, SLOTS, autosaveSlot, deleteSlot, deserialize, listSaves, loadFromSlot, serialize } from '../../engine/save';
 import { SCENARIO_BY_ID } from '../../engine/scenario';
 import { ScenarioModal, ScenarioResultModal } from '../modals/ScenarioModals';
 import { Modal, Seg, Toggle } from '../components/ui';
@@ -77,6 +77,8 @@ function spellText(g: GameState): string {
 import { int, money } from '../format';
 import { offline, promptInstall } from '../offline';
 import { store, useStore } from '../store';
+import { defaultRules, headsView, setHeadRules } from '../../engine/ops/heads';
+import { BriefModal, CompareModal, LegModal, SearchModal } from '../modals/QolModals';
 
 function GameOverModal() {
   const s = useStore();
@@ -112,6 +114,20 @@ export function GameModals() {
   // (the amber pause badge re-opens it); otherwise the Inbox pins them.
   if (!s.modal && s.decisionOpen) return <DecisionModal />;
   return null;
+}
+
+/** v0.30.9 Settings: each hired head's rules back to the defaults (Company › Team keeps the details). */
+function HeadRulesReset({ g }: { g: GameState }) {
+  const changed = headsView(g).filter((h) => h.person && JSON.stringify(h.rules) !== JSON.stringify(defaultRules(h.id)));
+  if (!changed.length) return null;
+  return (
+    <div className="set-row"><div><b>Department rules</b><div className="tiny dim">{changed.map((h) => h.title).join(', ')} changed</div></div>
+      <div className="row gap-4 wrap">
+        {changed.map((h) => <button key={h.id} className="btn btn-sm" onClick={() => store.act((gg) => setHeadRules(gg, h.id, defaultRules(h.id)), { toastOk: false })} title={`Reset ${h.title}`}>{h.title}</button>)}
+        {changed.length > 1 && <button className="btn btn-sm btn-ghost" onClick={() => store.act((gg) => { for (const h of changed) setHeadRules(gg, h.id, defaultRules(h.id)); return { ok: true }; }, { toastOk: false })}>Reset all</button>}
+      </div>
+    </div>
+  );
 }
 
 const SAVE_NOTE = 'The game saves itself at each month end, when you pause and when you leave. Saves live in this browser: export a file to back up or move devices.';
@@ -182,14 +198,15 @@ function importFile(file?: File) {
 }
 
 /** 'Autosave', 'Scenario autosave', 'Slot 2'. */
-const slotName = (slot: string): string => (slot === AUTOSAVE_SLOT ? 'Autosave' : slot === SCENARIO_SLOT ? 'Scenario autosave' : `Slot ${slot}`);
+const slotName = (slot: string): string => (slot === AUTOSAVE_SLOT ? 'Autosave' : slot === SCENARIO_SLOT ? 'Scenario autosave' : slot === MONTH_SLOT ? 'Start of the month' : `Slot ${slot}`);
 
 function SavesModal({ mode }: { mode: 'save' | 'load' }) {
   const [, force] = useState(0);
   const saves = listSaves();
   const fileRef = useRef<HTMLInputElement>(null);
-  const slots = mode === 'save' ? SLOTS : [AUTOSAVE_SLOT, ...(saves.some((x) => x.slot === SCENARIO_SLOT) ? [SCENARIO_SLOT] : []), ...SLOTS];
-  const auto = (slot: string) => slot === AUTOSAVE_SLOT || slot === SCENARIO_SLOT;
+  // v0.30.9 the monthly backup sits under the autosave ("load last month").
+  const slots = mode === 'save' ? SLOTS : [AUTOSAVE_SLOT, ...(saves.some((x) => x.slot === MONTH_SLOT) ? [MONTH_SLOT] : []), ...(saves.some((x) => x.slot === SCENARIO_SLOT) ? [SCENARIO_SLOT] : []), ...SLOTS];
+  const auto = (slot: string) => slot === AUTOSAVE_SLOT || slot === SCENARIO_SLOT || slot === MONTH_SLOT;
   const back = () => store.openModal({ kind: 'saves', mode });
   const save = (slot: string) => {
     const name = store.game?.company.name;
@@ -341,6 +358,10 @@ function SettingsModal() {
         <div className="set-head upper dim">Gameplay</div>
         <div className="set-row sc-pace"><div><b>Pace</b><div className="tiny dim">{PACE_HINT[st.pace]}</div>{s.game && !s.game.gameOver && <div className="tiny dim">Now: {spellText(s.game)}</div>}</div><Seg value={st.pace} onChange={(v) => store.setSettings({ pace: v })} options={PACES.map((p) => ({ value: p, label: PACE_LABEL[p] }))} /></div>
         <div className="set-row"><div><b>Autosave</b><div className="tiny dim">At each month end, when you pause and when you leave</div></div><Toggle on={st.autosave} onChange={(v) => store.setSettings({ autosave: v })} /></div>
+        <div className="set-row"><div><b>Practice mode</b> <Help title="Practice mode">Every event pauses the game, so you can look at each one and learn what it means.</Help></div><Toggle on={st.practice} onChange={(v) => store.setSettings({ practice: v })} /></div>
+        <div className="set-row"><div><b>Morning brief</b><div className="tiny dim">When a game opens</div></div><Toggle on={st.brief} onChange={(v) => store.setSettings({ brief: v })} /></div>
+        {s.game && !s.game.gameOver && <HeadRulesReset g={s.game} />}
+        {st.muted.length > 0 && <div className="set-row"><div><b>Muted messages</b><div className="tiny dim">{st.muted.length} kind{st.muted.length === 1 ? '' : 's'}, still in the Inbox</div></div><button className="btn btn-sm" onClick={() => store.setSettings({ muted: [] })}>Unmute all</button></div>}
         <div className="set-row"><div><b>Pause for decisions</b></div><Toggle on={st.autoPause.decision} onChange={(v) => store.setSettings({ autoPause: { ...st.autoPause, decision: v } })} /></div>
         <div className="set-row"><div><b>Pause for urgent offers</b><div className="tiny dim">AOG cover, repatriation and other short-notice work</div></div><Toggle on={st.autoPause.urgentOffer} onChange={(v) => store.setSettings({ autoPause: { ...st.autoPause, urgentOffer: v } })} /></div>
         <div className="set-row"><div><b>Pause for AOG</b></div><Toggle on={st.autoPause.aog} onChange={(v) => store.setSettings({ autoPause: { ...st.autoPause, aog: v } })} /></div>
@@ -398,6 +419,10 @@ export function GlobalModals() {
     case 'menu': return <MenuModal />;
     // v0.27.7 the phone's Ops log, full screen.
     case 'opsLog': return s.game ? <OpsLogSheet /> : null;
+    case 'search': return s.game ? <SearchModal /> : null;
+    case 'brief': return s.game ? <BriefModal /> : null;
+    case 'leg': return s.game ? <LegModal flightId={m.flightId} /> : null;
+    case 'compare': return s.game ? <CompareModal offerIds={m.offerIds} /> : null;
     case 'bugReports': return <BugReportsModal />;
     case 'scenario': return s.game ? <ScenarioModal /> : null;
     case 'saves': return <SavesModal mode={m.mode} />;

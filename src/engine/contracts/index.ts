@@ -18,6 +18,7 @@ import { repairLostLegs } from './lostLegs';
 import { dailySummerLift } from './summerLift';
 import { loadRivals, onRivalBid, refreshRivals } from './rivals';
 import { dailyDryLease, dailyFarRoute, dailyRepeats, dailySubIn, dailyWorldTour } from './missions';
+import { dailyRenewals } from './renewal';
 
 export { acceptOffer, askingPrice, cancelByClient, cancelContract, cancelCost, cancelPenalty, contractProgress, counterOffer, declineOffer, isTenderOffer, jobDayRange, leadDays, setPrice, type ContractProgress, type SignOpts } from './accept';
 export { fitShift, origStart, SHIFT_MAX, shiftCost, shiftNow, shiftRange, withShift } from './dateShift';
@@ -56,6 +57,8 @@ function daily(g: GameState) {
   if (!g.gameOver) {
     dailySubIn(g);
     dailyDryLease(g);
+    // v0.30.9 the 60-day renewal reminder (takes the repeat roll for base programmes).
+    dailyRenewals(g);
     dailyRepeats(g);
     // v0.27 a short-notice 'rest of summer' wet lease now and then, late June to July.
     dailySummerLift(g);
