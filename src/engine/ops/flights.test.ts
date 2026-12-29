@@ -1,5 +1,6 @@
 // Flight execution state machine, ripple and recovery, AOG, cancellations and pruning (B3). DESIGN.md §5.5.
 
+import { onboardSales } from './service';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BAL } from '../core/balance';
 import { AOG_FAULTS } from '../../data/opsData';
@@ -142,7 +143,8 @@ describe('departure and arrival', () => {
     const fuel = g.finance.receivables.find((r) => r.contractId === c.id && r.desc === `Fuel re-billed: ${a.no}`)!;
     expect(fuel).toBeTruthy();
     expect(fuel.amount).toBeGreaterThan(0);
-    expect(line(g, 'otherRevenue')).toBe(other0 + fuel.amount);
+    // v0.30.8 a holiday charter also sells drinks and snacks on board.
+    expect(line(g, 'otherRevenue')).toBe(other0 + fuel.amount + onboardSales(g, a));
     // Cancelled after one leg: the charter's own excess is voided or refunded; the fuel debt stays as it was.
     const amount = fuel.amount;
     const openCharter = g.finance.receivables.filter((r) => r.contractId === c.id && r.paid === null && r.cat === 'charterRevenue').reduce((s, r) => s + r.amount, 0);

@@ -3,6 +3,7 @@
 // late-notice changes, missions, extra crew, careers and late salaries. Low morale brings sick calls, worse
 // service and resignations with notice. Daily from the crew module; read APIs are pure.
 
+import { cateringService, defectService } from '../ops/serviceTables';
 import { BAL } from '../core/balance';
 import { bumpClient } from '../contracts/relations';
 import { pushMessage } from '../core/messages';
@@ -103,6 +104,8 @@ export function resignChance(g: GameState, c: CrewMember): number {
 /** Adds a morale change to a crew member and to their 30-day "why" (no change while on notice). */
 export function moraleShock(_g: GameState, c: CrewMember | undefined, key: MoraleDriver, delta: number): void {
   if (!c || c.notice || !delta) return;
+  // v0.30.8 peer support (Company › Safety) softens every blow by 30 %.
+  if (delta < 0 && _g.safety?.peer) delta *= 0.7;
   c.morale = r1(clamp(c.morale + delta, 0, 100));
   const why = (c.moraleWhy ??= {});
   why[key] = r1((why[key] ?? 0) + delta);
@@ -160,7 +163,9 @@ export function legService(g: GameState, f: Flight): number | null {
   const d = f.dutyId ? g.duties[f.dutyId] : undefined;
   const legal = complement(ac.typeId, ac.cabin.total, { augment: d?.augment, restCabin: d?.restExtra }).filter((r) => !isPilot(r)).length;
   const above = Math.max(0, cabin.length - legal);
-  return clamp((avg - 60) / 30, -1, 1) * S.moraleW + Math.min(S.extraMax, S.extraPer * above);
+  // v0.30.8 the catering we load (charters) and open defects (entertainment, lavatory, oven) count too.
+  const k = f.contractId ? g.contracts[f.contractId] : undefined;
+  return clamp((avg - 60) / 30, -1, 1) * S.moraleW + Math.min(S.extraMax, S.extraPer * above) + cateringService(k) - defectService(ac);
 }
 
 /** Revenue leg landed: its service score joins the contract's accumulator. */
@@ -172,6 +177,10 @@ export function noteService(g: GameState, f: Flight): void {
   const acc = (k.service ??= { sum: 0, n: 0 });
   acc.sum = Math.round((acc.sum + s) * 1000) / 1000;
   acc.n++;
+  // v0.30.8 the last 20 leg scores (the service line on the contract sheet).
+  const log = (k.serviceLog ??= []);
+  log.push(Math.round(s * 100) / 100);
+  if (log.length > 20) log.splice(0, log.length - 20);
 }
 
 const vipLike = (g: GameState, k: Contract) => k.archetype === 'sports' || k.archetype === 'vip' || ['sports', 'music', 'corporate'].includes(g.clients[k.clientId]?.kind ?? '');

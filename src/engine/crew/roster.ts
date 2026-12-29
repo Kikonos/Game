@@ -1,5 +1,6 @@
 // Auto-roster, change sync and disruption APIs (B2). DESIGN.md §4.2, §5.3.
 
+import { fileReport } from '../ops/safetyLog';
 import type { RatingFamily } from '../../data/acmiTypes';
 import { BAL } from '../core/balance';
 import { addDeadhead, deadheadFlights, flightsOf, flightsRev, markFlightsChanged, removeFlights, retimeFlight, touchTickets } from '../core/entities';
@@ -3916,6 +3917,8 @@ export function applyDiscretion(g: GameState, dutyId: string, fdp?: number, opts
   }
   d.discretion = chk.addMin;
   st.discretionUsed++;
+  // v0.30.8 the commander files a discretion report (the safety office counts them).
+  { const f0 = g.flights[d.flightIds[0]]; fileReport(g, 'discretion', `${f0 ? `${f0.no}: ` : ''}commander's discretion, +${Math.round(chk.addMin)} min`, f0 ? { kind: 'flight', id: f0.id } : undefined); }
   st.legalStreak = 0;
   if (plannedFdpOf(g, d) > d.maxFdp || d.report > g.now) st.discretionPlanned = (st.discretionPlanned ?? 0) + 1;
   d.legality = dutyLegality(d);
@@ -3984,7 +3987,16 @@ export function removeCrew(g: GameState, crewId: string, from: Minute, to: Minut
   // v0.9 standby planned inside the block goes too (the day plan re-picks cover for those days).
   dropStandby(g, c, from, to);
   const hit: Pairing[] = [];
-  for (const p of (crewIx(g).pairingsOf.get(crewId) ?? []).filter((x) => x.status !== 'done' && x.status !== 'broken' && x.start < to && x.end > from)) {
+  // v0.30.8 (bot seed 1) a trip that starts after the block but whose ticket out leaves inside it goes to others too:
+  // a captain grounded after a failed check still flew out to Jeddah on the ticket for his next trip.
+  const mine = (crewIx(g).pairingsOf.get(crewId) ?? []).filter((x) => x.status !== 'done' && x.status !== 'broken' && x.end > from);
+  const viaTicket = new Set<string>();
+  for (const f of crewIx(g).tickets.get(crewId) ?? []) {
+    if (f.status !== 'scheduled' || f.std < from || f.std >= to || f.to === c.base) continue;
+    const next = mine.filter((x) => x.start >= f.std).sort((a, b) => a.start - b.start)[0];
+    if (next) viaTicket.add(next.id);
+  }
+  for (const p of mine.filter((x) => x.start < to || viaTicket.has(x.id))) {
     // Duties before `from` keep the crew member: the trip is split and only the later part is re-crewed.
     const q = openDuties(g, p).some((d) => d.report < from) ? splitPairing(g, p, from) : null;
     hit.push(q ?? p);

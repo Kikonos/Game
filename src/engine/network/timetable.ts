@@ -24,6 +24,7 @@ import { pushRouteNote } from './notes';
 import { setRouteCabin } from './cabin';
 import { chosenTails, reclaimTail, refundSub } from './tail';
 import type { Rotation, Route, RouteSeries, SectorLoad } from './types';
+import { rivalById } from '../ops/localCharter';
 
 const HORIZON = () => BAL.v019.ops.horizonDays * DAY;
 
@@ -355,7 +356,7 @@ export function subcharterRotation(g: GameState, route: Route, rot: Rotation, ri
   post(g, 'subcharter', -(cost - pre));
   cashOnly(g, -pre, 'bills');
   g.network!.stats.subs++;
-  const name = g.rivals.find((r) => r.id === rv)?.name ?? 'another operator';
+  const name = rivalById(g, rv)?.name ?? 'another operator';
   pushRouteNote(g, route, 'info', `${name} flies ${fmtDay(rot.dep)} for us`, `Sub-chartered for ${usd(cost)}: the passengers keep their tickets, no penalty.`, null);
   touchFlights(g);
   return cost;

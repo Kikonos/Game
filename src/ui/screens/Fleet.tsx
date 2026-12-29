@@ -22,6 +22,7 @@ import { Why } from '../components/Why';
 import { restRows } from '../components/RestLines';
 import { Bar, Empty, Seg, Stepper, Toggle } from '../components/ui';
 import { Help } from '../components/Help';
+import { DefectChips } from '../components/DefectChips';
 import { EXTRA_CREW_NOTE } from '../notes';
 import { money } from '../format';
 import { spanLabel } from './screenLogic';
@@ -115,6 +116,14 @@ function CrewExtraRow({ g, ac }: { g: GameState; ac: Aircraft }) {
       <div className="row between small">
         <span><span className="upper dim">Crew</span> <Help title="Extra crew">{EXTRA_CREW_NOTE.map((t) => <p key={t}>{t}</p>)}</Help> <span className="muted">Legal minimum {q.minimum.pilots} pilots + {q.minimum.cabin} cabin · {cabinCrewSeats(ac.typeId)} cabin crew seats</span></span>
         {ac.crewExtra ? <button className="btn btn-sm btn-ghost" onClick={() => set(null)}>Reset</button> : <span className="tiny dim">company default</span>}
+      </div>
+      {/* v0.30.8 the reinforced presets of a cabin manual (+25 %, +50 % on the minimum) and one square per cabin crew. */}
+      <div className="row gap-8 wrap">
+        <Seg<number> value={Math.min(x.cabin, xMax)} onChange={(v) => set({ cabin: v, pilot: x.pilot })} options={[...new Map([['Minimum', 0], ['+25 %', Math.min(xMax, Math.ceil(q.minimum.cabin * 0.25))], ['+50 %', Math.min(xMax, Math.ceil(q.minimum.cabin * 0.5))]] as [string, number][]).entries()].filter(([, v], i, a) => a.findIndex(([, w]) => w === v) === i).map(([label, value]) => ({ value, label }))} />
+        <span className="crew-squares" aria-label={`${q.minimum.cabin} minimum and ${x.cabin} extra cabin crew`}>
+          {Array.from({ length: q.minimum.cabin }, (_, i) => <i key={`m${i}`} className="sq min" />)}
+          {Array.from({ length: Math.min(x.cabin, xMax) }, (_, i) => <i key={`x${i}`} className="sq extra" />)}
+        </span>
       </div>
       <div className="row gap-12 wrap">
         <span className="row gap-8"><span className="small">Extra cabin</span><Stepper value={Math.min(x.cabin, xMax)} min={0} max={xMax} onChange={(v) => set({ cabin: v, pilot: x.pilot })} /></span>
@@ -251,6 +260,7 @@ function AircraftCard({ g, ac, sel, least, onLeastClose }: { g: GameState; ac: A
         ...restRows(g, restOf(g, ac.id), ac.typeId),
       ]} />
       {!out && <CrewExtraRow g={g} ac={ac} />}
+      {!out && <DefectChips g={g} ac={ac} />}
       {cs ? (
         <div className="col gap-8">
           {out ? <div className="fl-row small"><span className="upper dim nowrap">A-check</span><span className="muted">Line and A-checks by {lessee} during the lease; no crew from us</span></div>

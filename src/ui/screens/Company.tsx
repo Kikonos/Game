@@ -21,6 +21,7 @@ import { store, useGame } from '../store';
 import { ScreenHead, useRenderCount } from './common';
 import { LadderCard } from './Ladder';
 import { SafetyCard } from './Safety';
+import { SafetyOffice } from './company/SafetyOffice';
 import { RivalsView } from './Rivals';
 import { TeamView } from './Team';
 import { AchievementsView } from './Achievements';
@@ -30,7 +31,7 @@ import { PrestigeCard } from './company/PrestigeCard';
 import { FactChips, Ring, StatTile, TickChips } from '../components/Visual27';
 import { goalOrder, type GoalTile } from './company/companyVisual';
 
-type View = 'overview' | 'team' | 'rivals' | 'achievements';
+type View = 'overview' | 'team' | 'safety' | 'rivals' | 'achievements';
 
 /** v0.8 company standing (§1.6): three static steps, what this one brings, what is missing for the next. */
 export function StandingCard({ g }: { g: GameState }) {
@@ -272,7 +273,7 @@ export function CompanyScreen() {
   const fleet = Object.values(g.fleet).length;
   // v0.8: Overview · Rivals (Clients moved to Contracts in v0.11) (older deep links such as 'ladder' land on the overview).
   const nv = store.nav.view;
-  const view: View = nv === 'rivals' || nv === 'team' || nv === 'achievements' ? nv : 'overview';
+  const view: View = nv === 'rivals' || nv === 'team' || nv === 'achievements' || nv === 'safety' ? nv : 'overview';
   const heads = headsView(g);
   const waiting = heads.filter((h) => h.unlocked && !h.person).length + heads.reduce((n, h) => n + h.proposals.length, 0);
   const got = achievementsView(g).filter((a) => a.at !== null).length;
@@ -282,6 +283,7 @@ export function CompanyScreen() {
         <Tabs<View> value={view} onChange={(v) => store.navigate('company', { view: v })} tabs={[
           { id: 'overview', label: 'Overview' },
           { id: 'team', label: 'Team', count: waiting || undefined },
+          { id: 'safety', label: 'Safety' },
           { id: 'rivals', label: 'Rivals', count: g.rivals.filter((r) => (r.status ?? 'active') === 'active').length || undefined },
           { id: 'achievements', label: 'Achievements', count: got || undefined },
         ]} />
@@ -289,6 +291,7 @@ export function CompanyScreen() {
       {(view === 'team' || view === 'overview') && <ScreenHint id={view === 'team' ? 'team' : 'company'} />}
       {view === 'team' && <TeamView g={g} />}
       {view === 'achievements' && <AchievementsView g={g} />}
+      {view === 'safety' && <SafetyOffice g={g} />}
       {view === 'rivals' && <RivalsView g={g} />}
       {view === 'overview' && <Overview g={g} fleet={fleet} />}
     </div>

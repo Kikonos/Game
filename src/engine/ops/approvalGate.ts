@@ -20,6 +20,7 @@ import { cancelCost, cancelLegs, moveFlight, noticeText, pickRival, rivalFactor,
 import { contractOf, isRevenue, usd } from './util';
 import { aocMiss } from '../leasing/aoc';
 import type { RatingFamily } from '../../data/acmiTypes';
+import { rivalById } from './localCharter';
 
 /** Why an approval is not ours at a time: never applied for, stuck waiting at the authority, or due after it. */
 export type GateState = 'missing' | 'waiting' | 'late';
@@ -175,7 +176,7 @@ export function dailyApprovalGate(g: GameState): void {
       body: `${gateWhy(g, f, m)} ${n} for ${who} from ${fmtDay(f.std)} need it. Without it on the day, a rival flies them if one can, else they are cancelled.`,
       options: [
         { id: 'wait', label: 'Wait for the grant', desc: 'If it is still missing at the gate, a rival flies the leg if one can, else it is cancelled.', chips: [n] },
-        ...(rivalId ? [{ id: 'subcharter', label: `Sub-charter to ${g.rivals.find((r) => r.id === rivalId)?.name ?? 'a rival'}`, desc: 'A rival flies them at our cost; we still bill the client.', tone: 'warn' as const, chips: [usd(-sub), n] }] : []),
+        ...(rivalId ? [{ id: 'subcharter', label: `Sub-charter to ${rivalById(g, rivalId)?.name ?? 'a rival'}`, desc: 'A rival flies them at our cost; we still bill the client.', tone: 'warn' as const, chips: [usd(-sub), n] }] : []),
         { id: 'cancel', label: 'Cancel those legs', desc: 'Our fault: we signed the job. Compensation, and reliability falls.', tone: 'bad', chips: [pen ? usd(-pen) : 'No compensation', n] },
       ],
       defaultOption: 'wait', expires: Math.max(g.now + 60, Math.min(f.std - 3 * 60, g.now + 12 * 60)), ref: { kind: 'flight', id: f.id },
@@ -197,7 +198,7 @@ export function resolveApprovalLate(g: GameState, d: Decision, opt: string): Act
     if (!rival) return { ok: false, error: 'No rival can take them' };
     const n = subcharterLegs(g, legs, rival, subcharterCost(g, legs, 1.5 * rivalFactor(g, rival)));
     if (ac) rerosterFrom(g, ac.id, g.now);
-    return { ok: true, msg: `${g.rivals.find((r) => r.id === rival)?.name ?? 'A rival'} flies ${plural(n, 'leg')} for us` };
+    return { ok: true, msg: `${rivalById(g, rival)?.name ?? 'A rival'} flies ${plural(n, 'leg')} for us` };
   }
   if (opt === 'cancel') {
     const rev = legs.filter(isRevenue).length;
@@ -246,7 +247,7 @@ function stopUnit(g: GameState, ac: Aircraft, legs: Flight[], miss: GateMiss[], 
     subcharterLegs(g, live, rivalId, cost, out);
     pushMessage(g, {
       tone: 'warn', cat: 'company', title: `${rev[0].no} sub-chartered${rev.length > 1 ? ` with ${rev.length - 1} more` : ''}: no ${name}`,
-      body: `${why} ${g.rivals.find((r) => r.id === rivalId)?.name ?? 'A rival'} flies ${rev.map((x) => `${x.no} ${x.from}–${x.to}`).join(', ')} for us (${usd(cost)}); the client is billed as usual.${noticeText(g, rev[0], out.hit)}`,
+      body: `${why} ${rivalById(g, rivalId)?.name ?? 'A rival'} flies ${rev.map((x) => `${x.no} ${x.from}–${x.to}`).join(', ')} for us (${usd(cost)}); the client is billed as usual.${noticeText(g, rev[0], out.hit)}`,
       ref: { kind: 'flight', id: rev[0].id },
     });
   } else {

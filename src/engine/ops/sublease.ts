@@ -12,6 +12,7 @@ import type { Flight, GameState, Minute } from '../core/types';
 import { SUB_LEAD, subcharterQuotes, type SubcharterQuote } from './subcharter';
 import { tripOf } from './tripMove';
 import { isRevenue } from './util';
+import { rivalById } from './localCharter';
 
 export interface SubleaseView {
   ok: boolean;
@@ -41,7 +42,7 @@ const no = (reason: string, f?: Flight, label?: string): SubleaseView => ({
 export function subleaseTrip(g: GameState, flightId: string): SubleaseView {
   const f = g.flights[flightId];
   if (!f) return no('Flight not found');
-  if (f.operatedBy) return no(`${g.rivals.find((r) => r.id === f.operatedBy)?.name ?? 'Another operator'} already flies it for us`, f);
+  if (f.operatedBy) return no(`${rivalById(g, f.operatedBy)?.name ?? 'Another operator'} already flies it for us`, f);
   if (f.kind === 'deadhead') return no('Crew tickets are airline flights, not ours', f);
   if (f.status === 'cancelled') return no('This leg is cancelled', f);
   if (f.status === 'done') return no('This leg has already flown', f);

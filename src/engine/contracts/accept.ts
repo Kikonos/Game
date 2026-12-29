@@ -27,6 +27,7 @@ import { bookPaint, cancelPaintFor } from '../ops/paint';
 import { paintWindow, type PaintSlot } from './paintTerms';
 import { termsProduct } from './cabinTerms';
 import { bookClientCabin, cancelClientCabinFor } from '../ops/clientCabin';
+import { cabinCount, scaleClientCabin } from '../crew/clientCrew';
 import { counterBase, replyTime } from './counter';
 import { canCounterAgain, hurryReply, MAX_ROUNDS, negBasis, proposalRatio, threatCountered, type NegTerms } from './negotiation';
 import { bumpClient, markMet, noteJobDone, statsV08 } from './relations';
@@ -170,6 +171,9 @@ export function acceptOffer(g: GameState, offerId: string, aircraftIds: string[]
     use: {}, billedMonths: [], color, balanceAt: null,
     invoiced: 0, accrued: 0, legsFlown: 0, legsOnTime: 0,
   };
+  // v0.30.8 the client's cabin crew share on the aircraft we fly (the biggest cabin crew among them).
+  const cc0 = c.requirements.clientCabin;
+  if (cc0?.n && ids.length) c.requirements.clientCabin = scaleClientCabin(cc0, Math.max(...ids.map((id) => cabinCount(g.fleet[id].typeId, g.fleet[id].cabin.total))));
   if (o.paint) c.paint = { ...structuredClone(o.paint), accepted: paint, inMx: {}, outMx: {} };
   if (o.cabin) {
     c.cabin = { ...structuredClone(o.cabin), accepted: cabinOn, from: {}, inMx: {}, outMx: {} };

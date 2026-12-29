@@ -1,0 +1,49 @@
+/* v0.30.8 crew squares, defect chips, service stars, safety gauges. */
+.crew-squares { display: inline-flex; gap: 3px; flex-wrap: wrap; align-items: center; }
+.crew-squares .sq { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.crew-squares .sq.min { background: rgba(var(--line-rgb), 0.55); }
+.crew-squares .sq.extra { background: var(--accent); }
+
+/* v0.30.8 Company › Safety */
+.sf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.sf-dial { width: 160px; height: 94px; }
+.sf-dial .trk, .sf-dial .val { fill: none; stroke-width: 10; stroke-linecap: round; }
+.sf-dial .trk { stroke: rgba(var(--line-rgb), .14); }
+.sf-dial.good .val { stroke: var(--good); }
+.sf-dial.warn .val { stroke: var(--warn); }
+.sf-dial.bad .val { stroke: var(--bad); }
+.sf-dial text { font-size: 22px; font-weight: 700; fill: currentColor; }
+.sf-spark { width: 160px; height: 40px; }
+.sf-spark polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.sf-spark .lim { stroke: var(--bad); stroke-dasharray: 3 3; stroke-width: 1; opacity: .6; }
+.sf-bars { display: flex; flex-direction: column; gap: 6px; }
+.sf-bar { display: grid; grid-template-columns: 96px 1fr 28px 92px; align-items: center; gap: 8px; min-height: 32px; }
+.sf-track { position: relative; height: 10px; border-radius: 5px; background: rgba(var(--line-rgb), .08); overflow: hidden; }
+.sf-track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
+.sf-track .prev { background: rgba(var(--line-rgb), .22); }
+.sf-track .cur { background: var(--accent); top: 2px; bottom: 2px; }
+.sf-recent { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; max-height: 140px; overflow-y: auto; }
+.sf-life { height: 6px; border-radius: 3px; background: rgba(var(--line-rgb), .1); overflow: hidden; }
+.sf-life i { display: block; height: 100%; background: var(--good); }
+
+/* v0.30.8 deferred defects (aircraft card) */
+.df-row { align-items: flex-start; }
+.df-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.df-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 6px 8px; border-radius: 8px; border: 1px solid rgba(var(--line-rgb), .18); background: var(--panel); overflow: hidden; }
+.df-chip > svg { width: 14px; height: 14px; }
+.df-chip.warn > svg { color: var(--warn); }
+.df-chip.bad > svg { color: var(--bad); }
+.df-chip .df-d { font-weight: 600; }
+.df-bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--good); }
+.df-chip.warn .df-bar { background: var(--warn); }
+.df-chip.bad .df-bar { background: var(--bad); }
+
+/* v0.30.8 service on board (contract sheet) */
+.sv-stars { display: inline-flex; gap: 2px; }
+.sv-stars svg { width: 18px; height: 18px; color: rgba(var(--line-rgb), .3); }
+.sv-stars svg.on { color: #f5b301; fill: #f5b301; }
+.sv-stars svg.half { color: #f5b301; fill: rgba(245, 179, 1, .4); }
+.sv-line { width: 100px; height: 24px; }
+.sv-line line { stroke: rgba(var(--line-rgb), .2); stroke-width: 1; }
+.sv-line polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+@media (max-width: 600px) { .sf-bar { grid-template-columns: 80px 1fr 24px 88px; } }

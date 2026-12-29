@@ -18,6 +18,7 @@ import { dirSectors, fareFor, payloadMax, seriesOf } from './sales';
 import { netRoll } from './side';
 import { subCapJ } from './tail';
 import type { Rotation, Route, RoutePnl, SectorLoad } from './types';
+import { rivalById } from '../ops/localCharter';
 
 const EMPTY: RoutePnl = { rev: 0, tickets: 0, cargo: 0, ancillary: 0, direct: 0, acTime: 0, result: 0, pax: 0, seats: 0, bh: 0, sectors: 0, onTime: 0, cargoKg: 0, launch: 0, paxSec: 0 };
 export const pnlOf = (route: Route, t: number): RoutePnl => (route.pnl[monthKey(t)] ??= { ...EMPTY });
@@ -152,7 +153,7 @@ export function onSectorDep(g: GameState, f: Flight, rot: Rotation, idx: number)
       (route.dents ??= []).push({ cls: 'J', x: 1 - P.jDent, until: g.now + P.jDentDays * DAY });
       g.network!.stats.downgrades++;
       route.consistent = 0;
-      pushRouteNote(g, route, 'warn', `${f.no}: ${down} business passenger${down === 1 ? '' : 's'} downgraded`, `${ac?.reg ?? (rot.operatedBy ? `${g.rivals.find((r) => r.id === rot.operatedBy)?.name ?? 'The sub-charter'}'s aircraft` : 'The aircraft')} has ${capJ ? `only ${capJ}` : 'no'} business seats. Each was refunded ${Math.round(downgradeShare(route) * 100)} % of the fare (EU261) and given a voucher; business bookings on this route dip for two months.`, `down:${rot.id}`);
+      pushRouteNote(g, route, 'warn', `${f.no}: ${down} business passenger${down === 1 ? '' : 's'} downgraded`, `${ac?.reg ?? (rot.operatedBy ? `${rivalById(g, rot.operatedBy)?.name ?? 'The sub-charter'}'s aircraft` : 'The aircraft')} has ${capJ ? `only ${capJ}` : 'no'} business seats. Each was refunded ${Math.round(downgradeShare(route) * 100)} % of the fare (EU261) and given a voucher; business bookings on this route dip for two months.`, `down:${rot.id}`);
     }
     let denied = 0;
     if (y > capY) {

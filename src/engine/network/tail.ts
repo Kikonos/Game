@@ -22,6 +22,7 @@ import { pushRouteNote } from './notes';
 import { releasableRouteFlight, releaseRouteRotations } from './release';
 import { candidates, flyRotation, freeBetween, noticeBand, rotationSchedule, subCost, subcharterRotation, subRival, jSold, windowOn } from './timetable';
 import type { Rotation, Route, RouteSeries } from './types';
+import { rivalById } from '../ops/localCharter';
 
 /** Inside this many minutes of departure a rotation keeps its aircraft and crew (ops control's day-of-operation lock). */
 export const TAIL_LOCK_MIN = 48 * 60;
@@ -78,7 +79,7 @@ export function jShort(g: GameState, rot: Rotation): number {
  * passengers on it are downgraded (EU261 Art. 10); a widebody operator's aircraft has a business cabin. Pure.
  */
 export function subCapJ(g: GameState, rot: Rotation): number {
-  const rv = g.rivals.find((r) => r.id === rot.operatedBy);
+  const rv = rivalById(g, rot.operatedBy);
   const route = g.network?.routes[rot.routeId];
   const s = route ? seriesOf(route, rot) : undefined;
   const body = typeOf(s?.typeId ?? '')?.body;

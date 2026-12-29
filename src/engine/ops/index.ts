@@ -10,8 +10,8 @@ import { dailyApprovals, loadApprovals, onApprovalDone, setGrantHook } from './c
 import { dailyEvents, onDecisionExpire, paceDecisions } from './events';
 import { dailyFinance, onMonthEnd, onPayment, settleDeparture } from './finance';
 import { checkAchievements, loadAchievements, ON_ARRIVAL, ON_DEPARTURE } from './achievements';
-import { announceBackfill, dailyHeads, dropMootFerries, loadHeads, monthlyHeads } from './heads';
-import { onFlightArr, onFlightDep, pruneFlights } from './flights';
+import { announceBackfill, dailyHeads, dropMootFerries, loadHeads, monthlyHeads, setDefectDelay } from './heads';
+import { delayChain, onFlightArr, onFlightDep, pruneFlights } from './flights';
 import { checkGoals, ladderGrant, syncGoals } from './goals';
 import { onMaintEnd, onMaintStart, planChecks, setMaintHooks, setRestFitHook } from './maintenance';
 import { dailyDelivery, loadEtopsFerries, onDeliveryArr, onDeliveryDep } from './delivery';
@@ -30,6 +30,9 @@ import { retireTypes } from './retired';
 import { registerResolvers, repairRescue } from './events';
 import { monthEndBill, seedCashSplit } from './finance';
 import { dailyApprovalGate, resolveApprovalLate } from './approvalGate';
+
+// v0.30.8 a rushed MEL repair holds the next leg (heads.ts runs the hourly defects check).
+setDefectDelay((g, f, std, why) => void delayChain(g, f, std, why));
 export { atRiskLine, gateMisses, jobsAtRisk, legApprovals, legsAtRisk } from './approvalGate';
 import { DISRUPT_RESOLVERS, holdingForDecision, onDivertedArrival, onOpsEvent, opsState, rollBirdStrike, rollSickAway } from './disrupt';
 import { dailyDirector, newDirector } from './director';
@@ -87,6 +90,9 @@ export { opsStripFacts, type OpsStripFacts } from './strip';
 export { BOOK_KEEP_DAYS, bookedPct, bookedPeriods, isSoldLeg, type BookedPeriod, type BookedPeriodId } from './booked';
 export { cancelSale, leastUsed, saleQuote, sellAircraft, type LeastUsedRow, type SaleQuote } from './sale';
 import { onSaleClose } from './sale';
+import { defectDepCost, rollDefect } from './defects';
+import { serviceArr, serviceDep } from './service';
+import { monthlySafety } from './safety';
 export { bookCCheck, cCheckOptions, cCheckSlots, checkLogistics, type CCheckOption, type CheckTicket } from './cHub';
 export { C_HUBS, type CHub } from '../../data/mro';
 export { deliveryQuote, deliveryStatus, ferryRoute, ticketPurpose, type DeliveryLeg, type DeliveryQuote, type DeliveryStatus, type FerryBlock } from './delivery';
@@ -268,6 +274,7 @@ export const opsModule: SimModule = {
     month: (g, ev) => {
       refreshMarket(g);
       monthlyHeads(g);
+      monthlySafety(g);
       // v0.16 the compliance manager's pay; interest, fees, covenants, loan instalments and the money market, into the
       // closing month (engine/finance).
       monthlyCompliance(g);
@@ -278,6 +285,11 @@ export const opsModule: SimModule = {
     'flight.dep': (g, ev) => {
       onFlightDep(g, ev);
       const f = g.flights[ev.id];
+      // v0.30.8 open defects (ground power, fuel, brakes) and the catering bill, once per departure.
+      if (f?.status === 'enroute' && f.ev === ev.v && f.aircraftId && g.fleet[f.aircraftId]) {
+        defectDepCost(g, f, g.fleet[f.aircraftId]);
+        serviceDep(g, f);
+      }
       if (f?.purpose) onDeliveryDep(g, f);
       if (f?.status === 'enroute') checkAchievements(g, { ids: ON_DEPARTURE });
     },
@@ -293,6 +305,9 @@ export const opsModule: SimModule = {
         if (f.div && f.to !== f.div.to0 && !f.contOf) onDivertedArrival(g, f);
         else rollBirdStrike(g, f, ac);
         rollRamp(g, f, ac);
+        // v0.30.8 a defect written up, onboard sales, a hard landing.
+        rollDefect(g, f, ac);
+        serviceArr(g, f, ac);
       }
       if (f?.status === 'done') checkAchievements(g, { ids: ON_ARRIVAL });
       if (f?.purpose && f.status === 'done') onDeliveryArr(g, f);

@@ -11,6 +11,7 @@ import { flightType, type FlightType } from '../../engine/ops/flightType';
 import { dryLeaseView } from '../../engine/ops/dryLease';
 import { tourSight } from '../../engine/contracts/missions';
 import { talkHolds } from '../../engine/contracts/talks';
+import { rivalById } from '../../engine/ops/localCharter';
 
 export type ZoomDays = 3 | 7 | 28;
 /** Pixels per hour at each zoom preset when the view width is unknown (the screen fits the preset to the width). */
@@ -276,7 +277,7 @@ export function rowBlocks(g: GameState, aircraftId: string, from: Minute, to: Mi
     const s = startOf(f);
     const e = endOf(f);
     if (e < from || s > to) continue;
-    const rival = g.rivals.find((r) => r.id === f.operatedBy)?.name ?? 'rival';
+    const rival = rivalById(g, f.operatedBy)?.name ?? 'rival';
     out.push({ key: f.id, kind: 'sub', start: s, end: e, color: colorOf(g, f), label: `${f.no} by ${rival}`, short: 'SUB', refs: [{ kind: 'flight', id: f.id }], done: f.status === 'done' });
   }
   // v0.8 dry lease out: one block at the lessee between the delivery and the return ferries.

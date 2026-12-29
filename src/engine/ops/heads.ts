@@ -38,6 +38,13 @@ import { hireCrew, hireQuote } from '../crew/hr';
 import { restOf } from '../crew/restPlan';
 import { crewPlan, roundTargets, roundUpQuote, type FamilyPlan } from '../crew/sets';
 import { offerPackage, packageQuote } from '../crew/exits';
+import { defectsHour } from './defects';
+
+/** v0.30.8 the late departure after a rushed MEL repair (set by ops/index.ts: flights is not imported here). */
+let defectDelay: ((g: GameState, f: Flight, std: number, why: string) => void) | undefined;
+export function setDefectDelay(f: typeof defectDelay): void {
+  defectDelay = f;
+}
 import { crewHoldCard, crewUtilisation, heldHires } from '../crew/utilisation';
 import { bestSlip } from '../crew/slip';
 import { cardMeta, checkCard, checkClashCard } from '../problems';
@@ -1127,6 +1134,9 @@ setDeskHook((g, ids) => {
 });
 
 setHourlyHook((g) => {
+  // v0.30.8 deferred defects: booked fixes on the night stop, the maintenance planner books every one, due ones rushed.
+  const mp = g.heads ? active(g, 'maintPlanner') : null;
+  defectsHour(g, () => !!mp, defectDelay && ((f, std, why) => defectDelay!(g, f, std, why)));
   if (!g.heads) return;
   acting = true;
   try {

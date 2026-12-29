@@ -40,12 +40,13 @@ import { mghFor } from '../contracts/billing';
 import { cancelForceMajeure, closureCause, resolveAirspace, resolveFarStranded, resolveStranded, resolveUninsurable, setFindSwap } from './world';
 import { optionalFactor } from './director';
 import { resolveTourStop } from './tourStop';
+import { rivalById } from './localCharter';
 
 type Data = Record<string, string | number | boolean>;
 const num = (d: Data | undefined, k: string) => Number(d?.[k] ?? 0);
 const str = (d: Data | undefined, k: string) => String(d?.[k] ?? '');
 const city = (code: string) => AIRPORT_BY_CODE[code]?.city ?? code;
-const rivalName = (g: GameState, id: string) => g.rivals.find((r) => r.id === id)?.name ?? 'a rival operator';
+const rivalName = (g: GameState, id: string) => rivalById(g, id)?.name ?? 'a rival operator';
 const revCount = (legs: Flight[]) => legs.filter(isRevenue).length;
 const legsChip = (legs: Flight[]) => `${revCount(legs)} leg${revCount(legs) === 1 ? '' : 's'}`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;

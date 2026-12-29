@@ -19,6 +19,7 @@ import { downgradeShare } from './revenue';
 import { candidates, cancelRotation, findRotation, moveRotation, quoteCancelRotation, quoteMoveRotation, rotationSchedule, jSold, subCost, subRival } from './timetable';
 import type { RouteChoice, Rotation, Route } from './types';
 import { BAL } from '../core/balance';
+import { rivalById } from '../ops/localCharter';
 
 export interface RouteConflict {
   rotId: string;
@@ -143,7 +144,7 @@ export function rotationChoices(g: GameState, rotId: string, opts: { aircraftId?
     const blk = times.reduce((a, x) => a + (x.sta - x.std), 0);
     const cost = subCost(g, s.typeId, blk, rot.dep);
     const saved = flyingCost(g, rot);
-    out.push({ choice: 'sub', ok: true, net: saved - cost, why: `${g.rivals.find((r) => r.id === rv)?.name ?? 'A rival'} flies it for ${usd(cost)}; no penalty` });
+    out.push({ choice: 'sub', ok: true, net: saved - cost, why: `${rivalById(g, rv)?.name ?? 'A rival'} flies it for ${usd(cost)}; no penalty` });
   } else out.push({ choice: 'sub', ok: false, net: 0, why: 'No operator has a suitable aircraft.' });
   // Move: clear of the job, later or earlier, within a few days.
   const times = rotationSchedule(g, route, rot);

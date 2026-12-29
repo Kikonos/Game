@@ -31,6 +31,7 @@ import { subcharter, subcharterQuotes } from './subcharter';
 import { contractOf, isRevenue, turnOf, usd } from './util';
 import { tourStopAsk } from './tourStop';
 import { onSupplyEvent } from '../leasing/tightness';
+import { rivalById } from './localCharter';
 
 export type { WorldEvent, WorldEventKind };
 
@@ -774,7 +775,7 @@ export function strandedAsk(g: GameState, f: Flight, e: WorldEvent, at: Minute, 
     kind: 'stranded', title: `${ac.reg} can't reach ${where} for ${who}: sub-charter or swap aircraft`,
     body: `${ac.reg} is held at ${city(f.from)} until about ${fmtDay(at)} (${e.title}). ${legs} for ${who} from ${fmtDay(lost[0].std)} can't be flown in time.`,
     options: [
-      { id: 'subcharter', label: `Sub-charter to ${g.rivals.find((r) => r.id === rivalId)?.name ?? 'a rival'}`, desc: 'A rival flies them; we still bill the client.', tone: 'warn', chips: [usd(-sub), ...subcharterLateChip(g, lost, rivalId), legs] },
+      { id: 'subcharter', label: `Sub-charter to ${rivalById(g, rivalId)?.name ?? 'a rival'}`, desc: 'A rival flies them; we still bill the client.', tone: 'warn', chips: [usd(-sub), ...subcharterLateChip(g, lost, rivalId), legs] },
       swap
         ? { id: 'swap', label: `Swap in ${swap.ac.reg}`, desc: `${swap.ac.reg} takes over the legs${swap.from === lost[0].from ? '' : ` (ferry ${swap.from}–${lost[0].from})`}.`, tone: 'good', chips: [`First leg ${fmtDay(swap.moves[0]?.std ?? swap.arrive)}`, legs] }
         : { id: 'swap', label: 'Swap aircraft', desc: 'No other aircraft of the type is free for them.', tone: 'bad', chips: ['Unavailable'] },
@@ -874,7 +875,7 @@ export function farStrandedAsk(g: GameState, f: Flight, arrive: Minute): void {
     kind: 'farStranded', title: `${ac.reg} can't reach ${city(end.to)} for ${who} before ${fmtDay(arrive)}: sub-charter or swap aircraft`,
     body: `${ac.reg} is at ${city(f.from)} with no crew, ${Math.round(ticketBlock(g.company.homeBase, f.from) / 60)} h from home by airline. A crew flies out and rests first: the ferry ${f.from}–${end.to} leaves ${fmtDay(f.std)} (${days} day${days > 1 ? 's' : ''}, crew-change nights on the way). ${legs} for ${who} from ${fmtDay(lost[0].std)} can't be flown by ${ac.reg}.`,
     options: [
-      { id: 'subcharter', label: `Sub-charter to ${g.rivals.find((r) => r.id === rivalId)?.name ?? 'a rival'}`, desc: 'A rival flies them meanwhile; we still bill the client.', tone: 'warn', chips: [usd(-sub), ...subcharterLateChip(g, lost, rivalId), legs] },
+      { id: 'subcharter', label: `Sub-charter to ${rivalById(g, rivalId)?.name ?? 'a rival'}`, desc: 'A rival flies them meanwhile; we still bill the client.', tone: 'warn', chips: [usd(-sub), ...subcharterLateChip(g, lost, rivalId), legs] },
       swap
         ? { id: 'swap', label: `Swap in ${swap.ac.reg}`, desc: `${swap.ac.reg} takes over the legs${swap.from === lost[0].from ? '' : ` (ferry ${swap.from}–${lost[0].from})`}.`, tone: 'good', chips: [`First leg ${fmtDay(swap.moves[0]?.std ?? swap.arrive)}`, legs] }
         : { id: 'swap', label: 'Swap aircraft', desc: 'No other aircraft of the type is free for them.', tone: 'bad', chips: ['Unavailable'] },
@@ -896,7 +897,7 @@ export function resolveFarStranded(g: GameState, d: Decision, opt: string): Acti
   if (opt === 'subcharter') {
     const rival = String(d.data?.rivalId ?? '') || pickRival(g, ac.typeId, lost);
     const n = subcharterLegs(g, lost, rival, subcharterCost(g, lost, 1.5 * rivalFactor(g, rival)));
-    return { ok: true, msg: `${g.rivals.find((r) => r.id === rival)?.name ?? 'A rival'} flies ${n} leg${n === 1 ? '' : 's'} for us` };
+    return { ok: true, msg: `${rivalById(g, rival)?.name ?? 'A rival'} flies ${n} leg${n === 1 ? '' : 's'} for us` };
   }
   if (opt === 'swap') {
     const sw = findSwapHook?.(g, ac, lost, lost[0].from);
@@ -925,7 +926,7 @@ export function resolveStranded(g: GameState, d: Decision, opt: string): ActionR
   if (opt === 'subcharter') {
     const rival = String(d.data?.rivalId ?? '') || pickRival(g, ac.typeId, lost);
     const n = subcharterLegs(g, lost, rival, subcharterCost(g, lost, 1.5 * rivalFactor(g, rival)));
-    return { ok: true, msg: `${g.rivals.find((r) => r.id === rival)?.name ?? 'A rival'} flies ${n} leg${n === 1 ? '' : 's'} for us` };
+    return { ok: true, msg: `${rivalById(g, rival)?.name ?? 'A rival'} flies ${n} leg${n === 1 ? '' : 's'} for us` };
   }
   if (opt === 'swap') {
     const sw = findSwapHook?.(g, ac, lost, lost[0].from);

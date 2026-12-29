@@ -1057,7 +1057,7 @@ export const crewModule: SimModule = {
 };
 
 // v0.8 mixed-crew contracts (UPDATE-0.8.md §7).
-export { clientCrewOf, clientCrewRows, mixedCrewFlavour, mixedCrewText } from './clientCrew';
+export { cabinCount, clientCrewOf, clientCrewRows, mixedCrewFlavour, mixedCrewText, scaleClientCabin } from './clientCrew';
 // v0.7.4 crew planning by type family (crew sets) and the round-up hire.
 export { ceilDay, courseLeaveLine, courseStartLine, courseWindow, leaveIn, tripEnd, type CourseWindow } from './courseStart';
 export { cancelCourse, cancelPlan, courseRefundShare, crewPlans, planCancelQuote, plansAttention, type PlanCancel, type PlanKind, type PlanRow, type PlanStatus } from './plans';

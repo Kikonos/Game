@@ -30,6 +30,7 @@ import { Dot, KV } from '../screens/common';
 import { contractColor } from '../screens/palette';
 import { durLabel, maintLabel, paintLabel } from '../screens/scheduleLogic';
 import { store, useGame } from '../store';
+import { rivalById } from '../../engine/ops/localCharter';
 
 const STATUS: Record<Flight['status'], string> = { scheduled: 'Scheduled', enroute: 'En route', done: 'Landed', cancelled: 'Cancelled' };
 const LEVEL_TONE = { ok: 'good', tight: 'warn', missing: 'bad', illegal: 'bad' } as const;
@@ -153,7 +154,7 @@ function FlightDetail({ g, f }: { g: GameState; f: Flight }) {
   // v0.10.1 a crew member who is not at the departure airport reads as where they are ('FO Teresa Martins is in Lisbon, not Antalya').
   const away = w0?.crewId && w0.reason?.code === 'place' ? g.crew[w0.crewId] : undefined;
   const why = away ? `${view?.slots.find((x) => x.crewId === away.id)?.role ?? away.role} ${crewName(away)} is ${w0!.reason!.text}` : w0?.text;
-  const rival = f.operatedBy ? g.rivals.find((r) => r.id === f.operatedBy)?.name : undefined;
+  const rival = f.operatedBy ? rivalById(g, f.operatedBy)?.name : undefined;
   const [hold, setHold] = useState(0);
   const [moving, setMoving] = useState(false);
   const moveRef = useRef<HTMLDivElement>(null);

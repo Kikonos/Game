@@ -1,5 +1,6 @@
 // Hiring, training, staffing, capacity and sickness (B2). DESIGN.md §5.4, §5.1.5 check 11.
 
+import { fatigueCallMult, fileReport } from '../ops/safetyLog';
 import { CAT_C_QUAL, isCatC } from '../../data/catC';
 import { usd } from '../ops/util';
 import { airportQualified, catCCity, grantAirport } from './airportQual';
@@ -14,7 +15,7 @@ import { schedule } from '../core/queue';
 import { chance, int } from '../core/rng';
 import { DAY, dayStart, fmtDate, fmtDateTime, monthKey, monthStart, yearOf, joinDays } from '../core/time';
 import type { ActionResult, CrewExtra, CrewMember, GameState, Minute, Role, SimEvent, TrainingKind } from '../core/types';
-import { hashUnit } from '../core/util';
+import { hash, hashUnit } from '../core/util';
 import { classOf, conversionClasses, conversionEarliest, onClassItemDone, ratingsLost, startConversion } from './conversion';
 import { crewExtraFor, rolesWithExtra } from './extraSeats';
 import { farBase, patternSets, reserveCarrier, reserveRoles, setsStaying } from './farBase';
@@ -856,6 +857,9 @@ export function dailyPay(g: GameState): number {
   return up + down + scale;
 }
 
+/** v0.30.8 fatigue calls: from this fatigue score the odds rise to `max` a day at 100; a call resets it to `after`. */
+export const FATIGUE_CALL = { from: 55, max: 0.04, after: 30 };
+
 /**
  * Daily sickness roll: p = 0.04/30 × (1 + max(0, 65 − morale)/50) (v0.6 morale.sickMult); sick for 2–5 days, taken off rostered work.
  * A slot that can't be refilled becomes a B3 'sickCrew' decision.
@@ -870,16 +874,29 @@ export function dailySickness(g: GameState): void {
     if (c.status === 'sick' || c.status === 'joining' || (c.status === 'training' && !checkDay) || c.status === 'leave' || c.status === 'onDuty') continue;
     if (c.blocks?.some((b) => b.why === 'sick' && b.to > g.now)) continue;
     const p = (BAL.sickPerMonth / 30) * sickMult(c.morale);
-    if (!chance(g, p)) continue;
-    const days = chance(g, BAL.sickLong.share) ? int(g, BAL.sickLong.days[0], BAL.sickLong.days[1]) : int(g, BAL.sickDays[0], BAL.sickDays[1]);
+    // v0.30.8 a fatigue call (side stream: the game's own draws stay as they were): a tired crew member calls off for
+    // 1 or 2 days, as a sick call, and the safety office gets a report.
+    let fatigued = 0;
+    if (c.fatigue >= FATIGUE_CALL.from) {
+      const fr = { rng: hash(`${g.seed}:fatigue:${c.id}:${Math.floor(g.now / DAY)}`) | 0 };
+      if (chance(fr, ((c.fatigue - FATIGUE_CALL.from) / (100 - FATIGUE_CALL.from)) * FATIGUE_CALL.max * fatigueCallMult(g))) fatigued = int(fr, 1, 2);
+    }
+    // The game's own draws as before (a sick call wins over a fatigue call on the same day).
+    const sick = chance(g, p);
+    if (!sick && !fatigued) continue;
+    if (sick) fatigued = 0;
+    const days = fatigued || (chance(g, BAL.sickLong.share) ? int(g, BAL.sickLong.days[0], BAL.sickLong.days[1]) : int(g, BAL.sickDays[0], BAL.sickDays[1]));
     // A sick call covers the coming days (crew call in the evening before): today's duties stay, tomorrow's are
     // re-crewed with a day's notice for a replacement to position.
     let from = dayStart(g.now) + DAY;
     for (const d of rosterOf(g, c.id, g.now, from)) if (d.report < from) from = Math.max(from, d.release);
     const to = from + days * DAY;
-    c.blocks = [...(c.blocks ?? []), { from, to, why: 'sick' }];
-    // Records round: the sick call on their record (crew/record.ts).
-    noteSick(c, g.now, days);
+    c.blocks = [...(c.blocks ?? []), { from, to, why: 'sick', ...(fatigued ? { fatigue: true as const } : {}) }];
+    // Records round: the sick call on their record (crew/record.ts). A fatigue call is not held against them.
+    if (fatigued) {
+      c.fatigue = Math.min(c.fatigue, FATIGUE_CALL.after);
+      fileReport(g, 'fatigue', `${crewName(c)} (${c.role}) called in fatigued`, { kind: 'crew', id: c.id });
+    } else noteSick(c, g.now, days);
     const spares = g.stats.sparesCovered ?? 0;
     const res = removeCrew(g, c.id, from, to);
     // Crew-planning round: the legs left without crew carry who fell sick (the shortage notices say so plainly).
@@ -888,8 +905,8 @@ export function dailySickness(g: GameState): void {
     if (f) {
       pushDecision(g, {
         kind: 'sickCrew',
-        title: `${crewName(c)} called in sick`,
-        body: `${crewName(c)} (${c.role}) is off sick from tomorrow for ${days} days and nobody legal can take ${f.no} ${f.from}–${f.to} on ${fmtDateTime(f.std)}.`,
+        title: `${crewName(c)} called in ${fatigued ? 'fatigued' : 'sick'}`,
+        body: `${crewName(c)} (${c.role}) is off ${fatigued ? 'fatigued' : 'sick'} from tomorrow for ${days} day${days === 1 ? '' : 's'} and nobody legal can take ${f.no} ${f.from}–${f.to} on ${fmtDateTime(f.std)}.`,
         options: [
           { id: 'callIn', label: 'Call in standby crew', desc: 'No overtime; a day off costs morale.', tone: 'warn' },
           { id: 'subcharter', label: 'Sub-charter the flight', desc: 'A rival operates the legs; we still bill the client.', tone: 'warn' },
@@ -903,7 +920,7 @@ export function dailySickness(g: GameState): void {
     } else {
       // v0.12.1 a spare with their crew (a far base's reserve, a tour's spare) took the seat: said so.
       if ((g.stats.sparesCovered ?? 0) > spares) spareCover = true;
-      covered.push(`${crewName(c)} (${c.role}, ${days} day${days === 1 ? '' : 's'})`);
+      covered.push(`${crewName(c)} (${c.role}, ${days} day${days === 1 ? '' : 's'}${fatigued ? ', fatigued' : ''})`);
     }
   }
   if (covered.length) {

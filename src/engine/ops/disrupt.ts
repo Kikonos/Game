@@ -7,6 +7,7 @@
 // the main random sequence is untouched. Money goes through the ledger ('disruption'); crew limits stay with the crew
 // engine (holds at the gate run through fdpOver / crewProblem; continuation legs are crewed by the roster).
 
+import { drillCurrent, fileReport } from './safety';
 import { AIRPORTS, AIRPORT_BY_CODE } from '../../data/airports';
 import { CTOT_CAUSES, CURFEWS, DISRUPT, ISLAND, MAINLAND_EU, MEDICAL_EVENTS, TECH_CAUSES, TURN_CAUSES, UNRULY_EVENTS, weatherCausesAt } from '../../data/opsData';
 import { authorityName } from './audit';
@@ -34,6 +35,7 @@ import { excusedLate, latePenalty } from './latePolicy';
 import { aogDecision, ask, autoDecide } from './events';
 import { engineersAt } from './maintenance';
 import { bumpReliable, contractOf, isRevenue, turnOf, usd } from './util';
+import { rivalById } from './localCharter';
 
 // ---------- rates (per leg; yearly ≈ rate × ~2,000 legs for a three-aircraft fleet) ----------
 // The ATC slot and the slow turnaround are not extra delays: they are the existing operational delay roll (ops/flights.ts
@@ -594,6 +596,7 @@ export function onOpsEvent(g: GameState, ev: SimEvent): void {
 }
 
 function diversionCard(g: GameState, f: Flight, ac: Aircraft, cause: 'weather' | 'technical'): void {
+  if (cause === 'technical') fileReport(g, 'incident', `${f.no}: technical diversion`, { kind: 'flight', id: f.id });
   const key = `div:${f.id}`;
   const P = legPos(f, g.now);
   const D = AIRPORT_BY_CODE[f.to];
@@ -620,6 +623,7 @@ function diversionCard(g: GameState, f: Flight, ac: Aircraft, cause: 'weather' |
 }
 
 function medicalCard(g: GameState, f: Flight, ac: Aircraft): void {
+  fileReport(g, 'medical', `${f.no}: medical case on board`, { kind: 'flight', id: f.id });
   const key = `med:${f.id}`;
   const ev = pickOf(g, `${key}:e`, MEDICAL_EVENTS);
   const P = legPos(f, g.now);
@@ -650,6 +654,7 @@ function medicalCard(g: GameState, f: Flight, ac: Aircraft): void {
  * and offload them (handling and fuel now; half is billed back to the passenger later). Modelled on medicalCard.
  */
 function unrulyCard(g: GameState, f: Flight, ac: Aircraft): void {
+  fileReport(g, 'unruly', `${f.no}: unruly passenger`, { kind: 'flight', id: f.id });
   const key = `unruly:${f.id}`;
   const ev = pickOf(g, `${key}:e`, UNRULY_EVENTS);
   const P = legPos(f, g.now);
@@ -960,7 +965,8 @@ function resolveOnward(g: GameState, d: Decision, opt: string): ActionResult {
     if (cause !== 'technical') return 0;
     const v = pax * eu261(f.from, to0);
     if (charter) post(g, 'penalties', -v);
-    else bumpClient(g, c?.clientId, -2, `${f.no}: their passengers' compensation after our technical diversion`);
+    // v0.30.8 a current emergency response drill: the client is handled well, half the hit.
+    else bumpClient(g, c?.clientId, drillCurrent(g) ? -1 : -2, `${f.no}: their passengers' compensation after our technical diversion`);
     return charter ? v : 0;
   };
   switch (opt) {
@@ -1001,8 +1007,8 @@ function resolveOnward(g: GameState, d: Decision, opt: string): ActionResult {
       const cost = subcharterCost(g, [f], 1.3 * rivalFactor(g, rival));
       post(g, 'subcharter', -cost);
       afterDiversion(g, f, null);
-      bumpClient(g, c?.clientId, -1, `${f.no}: passengers flown on by ${g.rivals.find((r) => r.id === rival)?.name ?? 'a rival'}`);
-      return { ok: true, msg: `${g.rivals.find((r) => r.id === rival)?.name ?? 'A rival'} flies the passengers on` };
+      bumpClient(g, c?.clientId, -1, `${f.no}: passengers flown on by ${rivalById(g, rival)?.name ?? 'a rival'}`);
+      return { ok: true, msg: `${rivalById(g, rival)?.name ?? 'A rival'} flies the passengers on` };
     }
   }
   return { ok: false, error: 'Unknown option' };
@@ -1015,6 +1021,7 @@ export function rollBirdStrike(g: GameState, f: Flight, ac: Aircraft): void {
   if (f.kind === 'deadhead' || ((!OPS_LIVE.on || !OPS_LIVE.disrupt) && !forcing)) return;
   const key = `bird:${f.id}:${f.std}`;
   if (!hit(g, key, RATES.birdStrike * emergencyFactor(g))) return;
+  fileReport(g, 'incident', `${f.no}: bird strike at ${f.to}`, { kind: 'flight', id: f.id });
   const at = f.to;
   const own = engineersAt(g, ac.id, at);
   const ownMin = own ? span(g, `${key}:o`, [90, 150]) : span(g, `${key}:o`, DISRUPT.birdOwn.min);
@@ -1181,7 +1188,7 @@ function resolveSickAway(g: GameState, d: Decision, opt: string): ActionResult {
       const legs = unitOf(g, ac, f);
       const rival = pickRival(g, ac.typeId, legs);
       const n = subcharterLegs(g, legs, rival, subcharterCost(g, legs, 1.5 * rivalFactor(g, rival)));
-      return { ok: true, msg: `${g.rivals.find((r) => r.id === rival)?.name ?? 'A rival'} flies ${n} leg${n === 1 ? '' : 's'}` };
+      return { ok: true, msg: `${rivalById(g, rival)?.name ?? 'A rival'} flies ${n} leg${n === 1 ? '' : 's'}` };
     }
   }
   return { ok: false, error: 'Unknown option' };

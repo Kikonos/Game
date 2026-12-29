@@ -10,6 +10,7 @@ import { crewExtraFor, extraCabinMax, setCrewExtra } from '../../engine/crew';
 import { cancelWarning, lockOf } from '../../engine/scenario';
 import { LockNote, lockedProps } from '../components/Locked';
 import { Help } from '../components/Help';
+import { ServicePanel } from '../components/ServicePanel';
 import { Stepper, Toggle } from '../components/ui';
 import { money } from '../format';
 import { flag } from '../../data/countries';
@@ -126,6 +127,8 @@ export function ContractModal({ contractId }: { contractId: string }) {
         {open && c.product.kind !== 'dry' && <>
           <div className="upper dim">Crew</div>
           <ContractExtra g={g} c={c} />
+          <div className="upper dim">Service</div>
+          <ServicePanel g={g} c={c} />
         </>}
         <div className="of-shape-head">{routeSummary(c.pattern) && <span className="small muted mono">{routeSummary(c.pattern)}</span>}<ShapeTags s={shapeOf(c, (id) => g.fleet[id]?.typeId)} /></div>
         <DurationStrip now={g.now} first={days[0]} last={c.pattern.kind === 'base' ? days[1] : Math.max(c.start, c.end - 1)} className="of-dur" />

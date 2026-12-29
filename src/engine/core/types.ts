@@ -403,6 +403,8 @@ export interface Aircraft {
   paintedFor?: string;
   /** v0.6: extra crew above the legal minimum (unset = company default). */
   crewExtra?: CrewExtra;
+  /** v0.30.8 deferred defects flying under the MEL (ops/defects.ts). */
+  defects?: Defect[];
   /** v0.23.3 the airport the player positioned the aircraft to and where it still stands (cleared when it next leaves): it waits there, no ferry home. */
   parked?: string;
   /** v0.7: handover abroad and the delivery ferry (unset on v0.6 deliveries: handover at base, no ferry). */
@@ -847,6 +849,10 @@ export interface Contract {
   crewExtra?: CrewExtra;
   /** v0.6: service score accumulator over revenue legs (morale + extra crew). */
   service?: { sum: number; n: number };
+  /** v0.30.8 the catering we load on a charter (ops/service.ts; unset = basic). */
+  catering?: CateringTier;
+  /** v0.30.8 the last 20 leg scores (the service sparkline). */
+  serviceLog?: number[];
   /** v0.6: the client pays for extra cabin crew (accepted at signing). */
   extraPaid?: boolean;
   /** v0.7.2 std of legs handed to rivals (90-day reliability cost). */
@@ -1200,7 +1206,7 @@ export interface CrewMember {
   /** Rotations round: why this crew member leaves a trip or tour early (sendHome writes it on the ticket home, then clears it). */
   homeWhy?: { why: string; at: Minute };
   /** B2: unavailable windows (sick, leave, training, joining); pruned once past. */
-  blocks?: { from: Minute; to: Minute; why: 'sick' | 'leave' | 'training' | 'joining'; /** v0.9 planned annual leave. */ annual?: true; /** v0.16.3 unpaid leave (furlough): no salary over the block. */ furlough?: true; /** A recurrent check day or a grounding until one (crew/recurrent.ts). */ rc?: true; /** Exits round: on strike (crew/union.ts). */ strike?: true }[];
+  blocks?: { from: Minute; to: Minute; why: 'sick' | 'leave' | 'training' | 'joining'; /** v0.9 planned annual leave. */ annual?: true; /** v0.16.3 unpaid leave (furlough): no salary over the block. */ furlough?: true; /** A recurrent check day or a grounding until one (crew/recurrent.ts). */ rc?: true; /** Exits round: on strike (crew/union.ts). */ strike?: true; /** v0.30.8 a fatigue call (off as a sick call, not on their sick record). */ fatigue?: true }[];
   /** B2: calendar year that blockYear counts. */
   blockYearOf?: number;
   /** v0.6: resigned; keeps flying until `leaves` (then removed from g.crew). */
@@ -2453,6 +2459,8 @@ export interface GameState {
   };
   /** v0.9 department heads (ops/heads.ts). load: ??= all locked */
   heads?: Record<HeadId, Head>;
+  /** v0.30.8 the safety office: reports filed, the emergency response drill, campaigns (ops/safety.ts). */
+  safety?: SafetyState;
   /** v0.11 the event director (ops/director.ts): busy and quiet spells. load: ??= a fresh director (Normal pace). */
   director?: DirectorState;
   /** v0.11 Operations: disruptions, ramp inspections and the yearly audit (ops/ramp.ts, ops/audit.ts). load: ??= opsDefaults */
@@ -3063,3 +3071,23 @@ export interface ExoticPath {
   /** Who can supply one now: lessor ids / an airline retiring them / a sale. */
   sources: string[];
 }
+
+/** v0.30.8 a safety report filed by crew or engineering (ops/safety.ts). */
+export type SafetyKind = 'fatigue' | 'defect' | 'discretion' | 'hardLanding' | 'unruly' | 'medical' | 'incident';
+export interface SafetyReport { t: Minute; kind: SafetyKind; text: string; ref?: Ref }
+export interface SafetyState {
+  /** Newest first, the last 400. */
+  reports: SafetyReport[];
+  /** When the last emergency response drill was held. */
+  drillAt?: Minute;
+  /** Peer support programme on (a monthly fee). */
+  peer?: boolean;
+  /** Safety campaigns run (each lowers the risk for 90 days). */
+  campaigns?: { t: Minute; kind: SafetyKind }[];
+}
+
+/** v0.30.8 a defect deferred under the MEL: it flies with a limit until fixed or due (ops/defects.ts). */
+export type DefectItem = 'apu' | 'pack' | 'ife' | 'lav' | 'oven' | 'reverser';
+export interface Defect { id: string; item: DefectItem; cat: 'B' | 'C' | 'D'; found: Minute; due: Minute; at: string; fixNext?: true }
+/** v0.30.8 charter catering: basic (what the price covers), standard, premium. */
+export type CateringTier = 'basic' | 'standard' | 'premium';

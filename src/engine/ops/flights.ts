@@ -48,6 +48,7 @@ import { delayOf, excusedLate, latePenalty } from './latePolicy';
 import { pmCostX, pmFactors } from './pm';
 import { countPax } from './milestones';
 import { passengerLetter } from './letters';
+import { continentAt, localCharterOf, rivalById } from './localCharter';
 
 /** v0.7.1: the problem ref and hurt snapshot of a message about legs lost or handed over (after the fact). */
 function penaltyMeta(g: GameState, rev: Flight[], money: number): Pick<Message, 'problem' | 'hurt'> {
@@ -699,17 +700,25 @@ export function subcharterCost(g: GameState, legs: Flight[], factor: number): nu
 }
 
 /** A rival's price level (its priceFactor; 1 when unknown). */
-export const rivalFactor = (g: GameState, rivalId: string): number => g.rivals.find((r) => r.id === rivalId)?.priceFactor ?? 1;
+export const rivalFactor = (g: GameState, rivalId: string): number => rivalById(g, rivalId)?.priceFactor ?? 1;
 
 /** v0.8 rivals that can take legs of ours: active, never the contract's own client (a rival we fly for), same family when any. Pure. */
 export function rivalsFor(g: GameState, typeId: string | null, legs: Flight[] = []): Rival[] {
   const c = legs.length ? contractOf(g, legs[0]) : undefined;
   const cl = c ? g.clients[c.clientId] : undefined;
   const ok = g.rivals.filter((r) => isActive(r) && (!c || (r.clientId !== c.clientId && r.id !== cl?.rivalId)));
-  if (!typeId) return ok;
+  // v0.30.8 outside Europe the local charter market first: its own operators and any rival based on that continent
+  // (was: the same European operators for a leg out of Sydney as out of Lisbon).
+  const cont = continentAt(legs[0]?.from);
+  const local = cont && cont !== 'EU' ? [...localCharterOf(cont), ...ok.filter((r) => continentAt(r.base) === cont)] : [];
+  if (!typeId) return local.length ? local : ok;
   const fam = typeOf(typeId).family;
-  const fit = ok.filter((r) => r.fleet.some((x) => x.count > 0 && typeOf(x.typeId).family === fam));
-  return fit.length ? fit : ok;
+  const fits = (xs: Rival[]) => xs.filter((r) => r.fleet.some((x) => x.count > 0 && typeOf(x.typeId).family === fam));
+  // The same family locally, else a body as big locally, else the same family anywhere, else anyone.
+  const body = typeOf(typeId).body;
+  const big = local.filter((r) => r.fleet.some((x) => x.count > 0 && typeOf(x.typeId).body === body));
+  for (const xs of [fits(local), big, fits(ok)]) if (xs.length) return xs;
+  return local.length ? local : ok;
 }
 
 /** v0.8 what a rival charges to position to the first leg and home from the last (ferry hours at 40 % of its type's rate). Pure. */
@@ -745,7 +754,7 @@ export function subcharterTimes(g: GameState, legs: Flight[], rivalId: string): 
   const out = new Map<string, Minute>();
   const rev = legs.filter((f) => f.status === 'scheduled' && f.purpose !== 'delivery' && isRevenue(f)).sort((a, b) => a.std - b.std);
   if (!rev.length) return out;
-  const r = g.rivals.find((x) => x.id === rivalId);
+  const r = rivalById(g, rivalId);
   const typeId = rev[0].aircraftId && g.fleet[rev[0].aircraftId] ? g.fleet[rev[0].aircraftId].typeId : 'a320ceo';
   const pos = r && AIRPORT_BY_CODE[r.base] && AIRPORT_BY_CODE[rev[0].from] && r.base !== rev[0].from ? 120 + blockMinutes(typeId, r.base, rev[0].from) : 0;
   let t = g.now + Math.max(SUB_LEAD, pos);
@@ -781,7 +790,7 @@ export function subcharterLegs(g: GameState, legs: Flight[], rivalId: string, co
   // v0.7.2 the client notices (F3): reliability and relation, worse when hand-overs become a habit.
   const hit = subHit(g, rev);
   // v0.8 a prestige operator embarrasses us less with the client: relation × (1.5 − quality).
-  const rival = g.rivals.find((r) => r.id === rivalId);
+  const rival = rivalById(g, rivalId);
   if (rival) {
     const k = 1.5 - rival.quality;
     hit.relation = Math.round(hit.relation * k * 10) / 10;
@@ -1397,7 +1406,7 @@ export function subcharterInstead(g: GameState, ac: Aircraft, legs: Flight[], wh
   if (!rivalId) return false;
   const cost = subcharterCost(g, live, range(g, BAL.subcharterFactor[0], BAL.subcharterFactor[1]) * rivalFactor(g, rivalId));
   if (cost >= cancelCost(g, live) + subcharterCost(g, live, 1)) return false;
-  const name = g.rivals.find((r) => r.id === rivalId)?.name ?? 'A rival operator';
+  const name = rivalById(g, rivalId)?.name ?? 'A rival operator';
   const out: { hit?: SubHit } = {};
   subcharterLegs(g, live, rivalId, cost, out);
   pushMessage(g, {

@@ -3,6 +3,7 @@
 // leads. The rest plan and cabin legality still count the full complement. Pure.
 
 import { BAL } from '../core/balance';
+import { complement } from '../core/perf';
 import { fmtDateTime } from '../core/time';
 import type { Contract, ContractOffer, GameState, Minute, Requirements, Role } from '../core/types';
 import type { CalBlock } from './calendar';
@@ -86,10 +87,26 @@ export function clientCrewRows(g: GameState, from: Minute, to: Minute): { key: s
   return out;
 }
 
+/**
+ * v0.30.8 the client's share on an aircraft whose cabin crew number differs from the offer's reference (player report
+ * bmy7r3yjs8tr4: 'TAAG provides four of six' on an A380 that needs 16). Their senior leading: all of them; otherwise
+ * the same share, at least one and always leaving our purser. Pure.
+ */
+export function scaleClientCabin(cc: NonNullable<Requirements['clientCabin']>, of: number): NonNullable<Requirements['clientCabin']> {
+  if (of <= 0 || of === cc.of) return cc;
+  if (cc.leads) return { n: of, of, leads: true };
+  return { n: Math.max(1, Math.min(of - 1, Math.round((cc.n / Math.max(1, cc.of)) * of))), of, leads: false };
+}
+
+/** The cabin crew an aircraft flies with (purser and cabin crew of its own layout). Pure. */
+export const cabinCount = (typeId: string, seats: number): number => complement(typeId, seats).filter((r) => r === 'PUR' || r === 'CC').length;
+
 /** 'Air Sénégal provides 6 of 8 cabin crew; we fly the purser and one cabin crew. −$450 a block hour.' Pure. */
-export function mixedCrewText(g: GameState, offerOrContractId: string): string | null {
+export function mixedCrewText(g: GameState, offerOrContractId: string, aircraftId?: string): string | null {
   const x: ContractOffer | Contract | undefined = g.offers[offerOrContractId] ?? g.contracts[offerOrContractId];
-  const cc = x?.requirements.clientCabin;
+  const ac = aircraftId ? g.fleet[aircraftId] : undefined;
+  const cc0 = x?.requirements.clientCabin;
+  const cc = cc0 && ac ? scaleClientCabin(cc0, cabinCount(ac.typeId, ac.cabin.total)) : cc0;
   if (!x || !cc || cc.n <= 0) return null;
   const name = g.clients[x.clientId]?.name ?? 'The client';
   const ours = cc.of - cc.n;

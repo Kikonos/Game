@@ -19,7 +19,7 @@ import {
   offerRestLine, paintQuote, paintTermsText, termsProduct, tourBizPct, tourCrew, tourSight, tourStops, type FeasibilityReport, typeMisfit,
 } from '../../engine/contracts';
 import { TourMap } from '../map/TourMap';
-import { mixedCrewFlavour, mixedCrewText } from '../../engine/crew';
+import { cabinCount, mixedCrewFlavour, mixedCrewText, scaleClientCabin } from '../../engine/crew';
 import { problemFor } from '../../engine/problems';
 import { LevelPill } from '../screens/Clients';
 import { dryMoney, ourCabin } from '../screens/v08Logic';
@@ -490,9 +490,11 @@ function DryPanel({ g, o, aircraftId }: { g: GameState; o: ContractOffer; aircra
 }
 
 /** Mixed crew: one square per cabin seat (ours with roles, theirs grey), the sentence and the flavour. */
-function MixedPanel({ g, o }: { g: GameState; o: ContractOffer }) {
-  const cc = o.requirements.clientCabin;
-  const text = mixedCrewText(g, o.id);
+function MixedPanel({ g, o, aircraftId }: { g: GameState; o: ContractOffer; aircraftId?: string }) {
+  const ac = aircraftId ? g.fleet[aircraftId] : undefined;
+  const cc0 = o.requirements.clientCabin;
+  const cc = cc0 && ac ? scaleClientCabin(cc0, cabinCount(ac.typeId, ac.cabin.total)) : cc0;
+  const text = mixedCrewText(g, o.id, aircraftId);
   if (!cc || !text) return null;
   const name = g.clients[o.clientId]?.name ?? 'Client';
   return (
@@ -545,7 +547,7 @@ function ArchPanel({ g, o, aircraftId }: { g: GameState; o: ContractOffer; aircr
   if (o.product.kind === 'dry') return <DryPanel g={g} o={o} aircraftId={aircraftId} />;
   if (o.archetype === 'worldTour') return <TourPanel g={g} o={o} aircraftId={aircraftId} />;
   if (o.archetype === 'deportation') return <MoralPanel o={o} />;
-  const mixed = o.requirements.clientCabin?.n ? <MixedPanel g={g} o={o} /> : null;
+  const mixed = o.requirements.clientCabin?.n ? <MixedPanel g={g} o={o} aircraftId={aircraftId} /> : null;
   if (o.archetype === 'hajj') return <>{<HajjPanel o={o} />}{mixed}</>;
   return mixed;
 }

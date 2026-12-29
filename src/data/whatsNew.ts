@@ -16,6 +16,24 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.30.8',
+    name: 'Safety, service and local markets',
+    features: [
+      'Company › Safety: a risk dial, report bars and a 90-day trend. Run campaigns, a yearly emergency drill and peer support.',
+      'Deferred defects: an aircraft can fly a few days with a fault like a broken APU or lavatory. Book the fix for a night stop before its limit.',
+      'Service on board: stars and a line per contract. Pick the catering on a charter. Holiday and fan charters sell drinks and snacks on board.',
+      'Tired crew may call in fatigued, like a sick call. It is not held against them.',
+      'Sub-charters far from Europe now go to local operators, like Network Aviation in Australia or JetSMART in Chile.',
+    ],
+    improvements: [
+      'Extra cabin crew: quick picks for minimum, +25 % and +50 %, with a row of seats to show it.',
+      'Hard landings, discretion, medical and unruly cases now reach the safety office.',
+    ],
+    fixes: [
+      'A client sharing cabin crew now gives the same share on any aircraft size. Four of six on a 777 becomes eleven of sixteen on an A380.',
+    ],
+  },
+  {
     version: 'v0.30.7',
     name: 'A team that gets things done',
     features: [

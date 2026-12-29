@@ -27,6 +27,7 @@ import {
 import { routeCabin } from '../../../engine/network/cabin';
 import { confirmCancelRotation } from './live';
 import { RouteActionButtons } from './RouteActions';
+import { rivalById } from '../../../engine/ops/localCharter';
 
 type Tab = 'overview' | 'timetable' | 'sales' | 'costs';
 
@@ -42,7 +43,7 @@ function Kpi({ label, value, sub, dir, tone }: { label: string; value: string; s
 
 function RotationLoads({ g, rot, from }: { g: GameState; rot: Rotation; from: string }) {
   const ac = rot.aircraftId ? g.fleet[rot.aircraftId] : undefined;
-  const rival = rot.operatedBy ? g.rivals.find((x) => x.id === rot.operatedBy)?.name : undefined;
+  const rival = rot.operatedBy ? rivalById(g, rot.operatedBy)?.name : undefined;
   return (
     <div className={`nw-rot ${rot.status}`}>
       <div className="nw-rot-head">
@@ -218,7 +219,7 @@ function TimetableTab({ g, r }: { g: GameState; r: Route }) {
         {rots.map((rot) => {
           const a = rotActions(g, r, rot);
           const ac = rot.aircraftId ? g.fleet[rot.aircraftId] : undefined;
-          const rival = rot.operatedBy ? g.rivals.find((x) => x.id === rot.operatedBy)?.name : undefined;
+          const rival = rot.operatedBy ? rivalById(g, rot.operatedBy)?.name : undefined;
           const l = rotationLoad(rot);
           const off = offTail(g, r, rot);
           return (
