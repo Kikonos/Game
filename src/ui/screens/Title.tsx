@@ -4,7 +4,9 @@ import { ACMI_TYPES_LIST } from '../../data/acmiTypes';
 import { AIRCRAFT_BY_ID } from '../../data/aircraft';
 import { AIRPORTS } from '../../data/airports';
 import { BRAND_LIVERY } from '../../data/livery';
-import { latestSave, loadFromSlot } from '../../engine/save';
+import { latestSave, listSaves, loadFromSlot, type SaveMeta } from '../../engine/save';
+import { idbSaveMetas, loadIdbSave, moveSlotsToIdb } from '../idbSaves';
+import { newestSave } from '../saveList';
 import { AircraftArt } from '../components/AircraftArt';
 import { LogoMark } from '../components/Logo';
 import { GlobalModals } from '../game/Modals';
@@ -34,7 +36,13 @@ function useOffline() {
 export function Title() {
   useStore();
   useOffline();
-  const save = useMemo(() => latestSave(), []);
+  const first = useMemo(() => latestSave(), []);
+  // v0.30.10 save slots live in IndexedDB: old ones move there now (freeing localStorage for the autosave), and
+  // Continue picks the newest save from either place.
+  const [idb, setIdb] = useState<SaveMeta[] | null>(null);
+  useEffect(() => { void moveSlotsToIdb().then(idbSaveMetas).then(setIdb); }, []);
+  const save = idb ? newestSave(listSaves(), idb) : first;
+  const fromIdb = !!save && !!idb?.some((m) => m.slot === save.slot && m.savedAt === save.savedAt);
   const [show, setShow] = useState(0);
   // "What's new" once per version, after the loading screen (never over another dialog).
   useEffect(() => {
@@ -60,6 +68,10 @@ export function Title() {
 
   const cont = () => {
     if (!save) return;
+    if (fromIdb) {
+      void loadIdbSave(save.slot).then((g) => g && store.loadGame(g)).catch((e) => store.toast('bad', 'Could not load save', (e as Error).message));
+      return;
+    }
     try {
       const g = loadFromSlot(save.slot);
       if (g) store.loadGame(g);

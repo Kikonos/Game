@@ -18,8 +18,37 @@ export const SCENARIO_SLOT = 'scenario';
 /** The autosave slot of a game: its own for a scenario. */
 export const autosaveSlot = (g: GameState) => (g.scen ? SCENARIO_SLOT : AUTOSAVE_SLOT);
 export const SLOTS = ['1', '2', '3', '4', '5'];
-/** v0.30.9 a second automatic slot written once per game month ("load last month"). */
+/**
+ * v0.30.9 a second automatic slot written once per game month ("load last month"). v0.30.10 it lives in IndexedDB
+ * (ui/monthBackup.ts): in localStorage it doubled a big airline's footprint past Safari's 5 MB and stopped every
+ * save (report bmy97uaj84zgo). A copy left in localStorage by v0.30.9 is removed (dropLegacyMonth).
+ */
 export const MONTH_SLOT = 'month';
+
+/** v0.30.10 frees the localStorage copy v0.30.9 kept of the monthly backup. True when there was one. */
+export function dropLegacyMonth(): boolean {
+  const s = storage();
+  if (!s?.getItem(PREFIX + MONTH_SLOT)) return false;
+  s.removeItem(PREFIX + MONTH_SLOT);
+  s.removeItem(META + MONTH_SLOT);
+  return true;
+}
+
+/** setItem; on a full storage the legacy monthly copy is freed and the write tried once more. */
+function setRoomy(s: Storage, key: string, value: string): boolean {
+  try {
+    s.setItem(key, value);
+    return true;
+  } catch {
+    if (!dropLegacyMonth()) return false;
+    try {
+      s.setItem(key, value);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
 
 export interface SaveMeta {
   slot: string;
@@ -104,11 +133,7 @@ export function saveToSlot(g: GameState, slot: string): boolean {
   if (!s) return false;
   const meta = metaFor(g, slot);
   const value = LZ_MARK + LZString.compressToUTF16(serialize(g, slot, meta));
-  try {
-    s.setItem(PREFIX + slot, value);
-  } catch {
-    return false;
-  }
+  if (!setRoomy(s, PREFIX + slot, value)) return false;
   writeMeta(s, slot, meta, value);
   return true;
 }
@@ -121,11 +146,7 @@ export function writeCompressedSlot(slot: string, compressed: string, meta: Save
   const s = storage();
   if (!s) return false;
   const value = LZ_MARK + compressed;
-  try {
-    s.setItem(PREFIX + slot, value);
-  } catch {
-    return false;
-  }
+  if (!setRoomy(s, PREFIX + slot, value)) return false;
   writeMeta(s, slot, meta, value);
   return true;
 }
@@ -168,6 +189,16 @@ export function loadFromSlot(slot: string): GameState | null {
   return text ? deserialize(text) : null;
 }
 
+/** v0.30.10 a slot's stored value as it is (compressed or not), for moving it to IndexedDB. */
+export function rawSlot(slot: string): string | null {
+  return storage()?.getItem(PREFIX + slot) ?? null;
+}
+
+/** v0.30.10 the save text of a stored value (rawSlot). */
+export function textOfRaw(raw: string): string | null {
+  return raw.startsWith(LZ_MARK) ? LZString.decompressFromUTF16(raw.slice(LZ_MARK.length)) : raw;
+}
+
 export function deleteSlot(slot: string): void {
   storage()?.removeItem(PREFIX + slot);
   storage()?.removeItem(META + slot);
@@ -178,7 +209,9 @@ export function listSaves(): SaveMeta[] {
   const s = storage();
   if (!s) return [];
   const out: SaveMeta[] = [];
-  for (const slot of [AUTOSAVE_SLOT, MONTH_SLOT, SCENARIO_SLOT, ...SLOTS]) {
+  // v0.30.10 the monthly backup is in IndexedDB now; a v0.30.9 copy here only takes room.
+  dropLegacyMonth();
+  for (const slot of [AUTOSAVE_SLOT, SCENARIO_SLOT, ...SLOTS]) {
     const raw = s.getItem(PREFIX + slot);
     if (!raw) continue;
     try {
@@ -204,5 +237,5 @@ export function listSaves(): SaveMeta[] {
 }
 
 export function latestSave(): SaveMeta | null {
-  return listSaves().filter((m) => m.slot !== MONTH_SLOT).sort((a, b) => b.savedAt - a.savedAt)[0] ?? null;
+  return listSaves().sort((a, b) => b.savedAt - a.savedAt)[0] ?? null;
 }

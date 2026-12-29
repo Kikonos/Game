@@ -16,6 +16,19 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: 'v0.30.10',
+    name: 'Room to save',
+    features: [],
+    improvements: [
+      'Save slots and the start of the month backup now use the browser\'s larger storage. Old slots move there by themselves.',
+      'If saving fails, the message says to delete an old save slot.',
+    ],
+    fixes: [
+      'A big airline could not use Save game ("Could not save"). It saves again, with room for all five slots.',
+      'The crew unions now match your home country. A Maltese airline talks to ALPA Malta and the Union of Cabin Crew.',
+    ],
+  },
+  {
     version: 'v0.30.9',
     name: 'Quicker every day',
     features: [

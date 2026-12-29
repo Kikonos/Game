@@ -30,7 +30,8 @@ import { addTechRepsToInduction, cashToSign, meetConditions, signLease, walkAway
 import type { ProblemAction } from '../engine/problems/types';
 import { money } from './format';
 import { createGame, type NewGameOptions } from '../engine/newGame';
-import { autosaveSlot, deleteSlot, listSaves, metaFor, MONTH_SLOT, saveToSlot, serialize } from '../engine/save';
+import { autosaveSlot, metaFor, MONTH_SLOT, saveToSlot, serialize, type SaveMeta } from '../engine/save';
+import { hasIdb, monthBackupMeta, writeIdbSave } from './idbSaves';
 import { createScenario, scenarioOutcome } from '../engine/scenario';
 import { advanceTo, settle } from '../engine/sim';
 import { fileCrewAlarms, fileSelfChecks } from './selfCheckFiler';
@@ -729,6 +730,7 @@ class GameStore {
     this.ladderSeen = new Set();
     this.hintShown = new Set();
     this.welcomed = new Set();
+    this.monthSaved = null;
     this.exact = this.game?.now ?? 0;
     this.paused = true;
     // v0.15 a pause the game made before the save carries over (with its speed); otherwise the load is the player's pause.
@@ -791,14 +793,11 @@ class GameStore {
     // Round 4: settled first (statuses, re-plans), so the saved state is the one the next frame would start from and a
     // reload serializes identically.
     if (!g.gameOver) settle(g);
-    let ok = saveToSlot(g, autosaveSlot(g));
-    // v0.30.9 storage full: the monthly backup gives way to the autosave.
-    if (!ok && listSaves().some((m) => m.slot === MONTH_SLOT)) {
-      deleteSlot(MONTH_SLOT);
-      ok = saveToSlot(g, autosaveSlot(g));
-    }
+    // v0.30.10 a full storage first frees the v0.30.9 monthly copy (engine/save.ts setRoomy).
+    const ok = saveToSlot(g, autosaveSlot(g));
     if (ok) {
-      this.monthBackup(g);
+      // The game was settled just above: the same state as the autosave.
+      this.monthBackup(g, g.now, () => { const meta = metaFor(g, MONTH_SLOT); return { text: serialize(g, MONTH_SLOT, meta), meta }; });
       this.savedNow = g.now;
       this.savedMark = mark;
     } else this.saveFailed();
@@ -807,23 +806,29 @@ class GameStore {
   }
 
   /**
-   * v0.30.9 once per game month (never in a scenario), after a good autosave: the month slot gets a copy, so a bad
-   * month can be undone from Load game. Best effort: a full storage skips it silently.
+   * v0.30.9 once per game month (never in a scenario), after a good autosave: a copy for Load game › Start of the
+   * month. v0.30.10 in IndexedDB (ui/monthBackup.ts), never in localStorage. The text is the autosave's own (taken
+   * when it was settled), so the backup never touches the game. Best effort.
    */
-  private monthBackup(g: GameState): void {
-    if (g.scen || g.gameOver) return;
-    const mk = monthKey(g.now);
+  private monthBackup(g: GameState, at: number, saved: () => { text: string; meta: SaveMeta }): void {
+    if (g.scen || g.gameOver || this.monthBusy) return;
     if (this.monthSaved === null) {
-      const m = listSaves().find((x) => x.slot === MONTH_SLOT);
-      this.monthSaved = m && m.company === g.company.name ? monthKey(m.now) : -1;
+      // First good autosave of a session: learn the backup's month; the next autosave writes it if needed.
+      this.monthBusy = true;
+      void monthBackupMeta().then((m) => {
+        this.monthSaved = m && m.company === g.company.name ? monthKey(m.now) : -1;
+      }).finally(() => { this.monthBusy = false; });
+      return;
     }
+    const mk = monthKey(at);
     if (this.monthSaved === mk) return;
-    this.monthSaved = mk;
-    settle(g);
-    const meta = metaFor(g, MONTH_SLOT);
-    // Off the main thread; a failure (storage full) is let go.
-    saveTextAsync(serialize(g, MONTH_SLOT, meta), MONTH_SLOT, meta, () => {});
+    const { text, meta } = saved();
+    this.monthBusy = true;
+    void writeIdbSave(MONTH_SLOT, text, meta).then((ok) => {
+      if (ok) this.monthSaved = mk;
+    }).finally(() => { this.monthBusy = false; });
   }
+  private monthBusy = false;
   private monthSaved: number | null = null;
 
   /** Autosave off the main thread (pause, month end): serialize here, compress in a worker. */
@@ -839,9 +844,10 @@ class GameStore {
     if (!g.gameOver) settle(g);
     const slot = autosaveSlot(g);
     const meta = metaFor(g, slot);
-    const sent = saveTextAsync(serialize(g, slot, meta), slot, meta, (ok, latest) => {
+    const text = serialize(g, slot, meta);
+    const sent = saveTextAsync(text, slot, meta, (ok, latest) => {
       if (ok && latest) {
-        if (this.game === g) this.monthBackup(g);
+        if (this.game === g) this.monthBackup(g, now, () => ({ text, meta }));
         this.savedNow = now;
         this.savedMark = mark;
       } else if (!ok && this.game === g) this.saveAuto();
@@ -858,6 +864,16 @@ class GameStore {
     if (!g) return done(false);
     const meta = metaFor(g, slot);
     const text = serialize(g, slot, meta);
+    // v0.30.10 save slots go to IndexedDB (ui/idbSaves.ts): localStorage holds one big airline at most. Without it
+    // (or on a failure) the old way below.
+    if (hasIdb()) {
+      void writeIdbSave(slot, text, meta).then((ok) => (ok ? done(true) : this.saveToStorageSoon(g, slot, meta, text, done)));
+      return;
+    }
+    this.saveToStorageSoon(g, slot, meta, text, done);
+  }
+
+  private saveToStorageSoon(g: GameState, slot: string, meta: SaveMeta, text: string, done: (ok: boolean) => void): void {
     const sync = () => {
       supersedeAsyncSave(slot);
       done(saveToSlot(g, slot));

@@ -1,4 +1,4 @@
-// Exits round: union talks and strikes. Every two years the crew unions (SPAC for pilots, SNPVAC for cabin crew) and
+// Exits round: union talks and strikes. Every two years the crew unions (by the home country: data/unions.ts) and
 // the company sit down for a new company agreement. A decision card offers a rise across the pay scales, a smaller
 // rise traded for more annual leave, or a refusal. A refusal raises the strike risk and goes to a ballot; a strike is
 // announced with the legal notice and lasts a day, when half the cabin crew at base stay home: their trips are crewed
@@ -11,6 +11,8 @@
 // API: ensureUnion, unionView, dailyUnion, monthlyUnion, resolveUnion (decision resolver), settleUnion,
 // bumpUnionRisk, payScaleOnLoad, cabinFlatOnLoad, unionPayroll.
 
+import { AIRPORT_BY_CODE } from '../../data/airports';
+import { homeUnions } from '../../data/unions';
 import { BAL } from '../core/balance';
 import { pushDecision, pushMessage } from '../core/messages';
 import { isPilot } from '../core/perf';
@@ -35,6 +37,10 @@ export function ensureUnion(g: GameState): UnionState {
 }
 
 /** Monthly payroll with on-costs (crew on the books, joiners aside): what a rise is a share of. Pure. */
+/** v0.30.10 the player's unions [pilots, cabin crew], by the home base's country. */
+export const unionNames = (g: GameState): [string, string] => homeUnions(AIRPORT_BY_CODE[g.company.homeBase]?.country);
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export function unionPayroll(g: GameState): number {
   let s = 0;
   for (const c of Object.values(g.crew)) if (c.status !== 'joining') s += c.salary;
@@ -117,7 +123,7 @@ function openTalks(g: GameState): void {
   const d = pushDecision(g, {
     kind: 'unionTalks',
     title: 'Union talks: new company agreement',
-    body: `SPAC and SNPVAC want a new agreement for the next two years. Answer by ${fmtDate(expires)}.`,
+    body: `${cap(unionNames(g)[0])} and ${unionNames(g)[1]} want a new agreement for the next two years. Answer by ${fmtDate(expires)}.`,
     options: opts.map((o) => ({
       id: o.id, label: o.label,
       desc: o.id === 'rise' ? 'On every pay scale and cabin rate from next month.' : o.id === 'trade' ? 'A smaller rise, more leave from next year.' : 'No deal. The unions may ballot for a strike.',
@@ -236,7 +242,7 @@ function callStrike(g: GameState): void {
   const s = unionOptions(g)[0];
   pushMessage(g, {
     tone: 'bad', cat: 'crew', title: `Cabin crew strike on ${fmtDate(from)}`,
-    body: `SNPVAC called a ${U().strikeDays * 24}-hour strike. ${ids.length} cabin crew stay home. Trips are crewed again where possible${short ? `. ${short} leg${short === 1 ? '' : 's'} still short: sub-charter or cancel them` : ''}. Settle to call it off.`,
+    body: `${cap(unionNames(g)[1])} called a ${U().strikeDays * 24}-hour strike. ${ids.length} cabin crew stay home. Trips are crewed again where possible${short ? `. ${short} leg${short === 1 ? '' : 's'} still short: sub-charter or cancel them` : ''}. Settle to call it off.`,
   });
   pushDecision(g, {
     kind: 'unionStrike', title: `Strike on ${fmtDate(from)}`,

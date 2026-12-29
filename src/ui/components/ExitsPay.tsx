@@ -12,6 +12,7 @@ import {
   costMeter, crewRev, crewUtilisation, EXIT_LABEL, EXIT_ORDER, exitOptions, flatPay, letGo, noticeMeter, payScaleTable, scaleBase, scaleSteps, settleUnion, stepIndex, teamMeter, unionMeter, unionPayroll, unionView, yearsServed, type ExitOption, type UnionOption,
 } from '../../engine/crew';
 import { Help } from './Help';
+import { unionNames } from '../../engine/crew/union';
 import { RankMark } from './RankMark';
 import { store } from '../store';
 
@@ -237,6 +238,7 @@ const PHASE: Record<string, string> = { calm: 'Agreement in force', talks: 'Talk
 /** The union card: the agreement, the next talks, the risk, settle when it is open. */
 export function UnionCard({ g }: { g: GameState }) {
   const v = unionView(g);
+  const unions = unionNames(g);
   const u = v.state;
   const hot = v.phase !== 'calm';
   const when = v.phase === 'calm' ? `Talks ${fmtDay(v.next)}` : v.phase === 'talks' ? `Answer by ${fmtDay(v.next)}` : v.phase === 'ballot' ? `Ballot ${fmtDay(v.next)}` : v.phase === 'strikeCalled' ? `Strike ${fmtDay(v.next)}` : `Back ${fmtDay(v.next)}`;
@@ -249,7 +251,7 @@ export function UnionCard({ g }: { g: GameState }) {
         <span className={`badge ${v.phase === 'calm' ? '' : v.phase === 'talks' ? 'warn' : 'bad'}`}>{PHASE[v.phase]}</span>
         <span className="grow" />
         <Help title="Union talks">
-          <p>Pilots (SPAC) and cabin crew (SNPVAC) agree pay with the company every two years.</p>
+          <p>Pilots ({unions[0]}) and cabin crew ({unions[1]}) agree pay with the company every two years.</p>
           <p>A deal raises the pilot scales and the cabin's two flat rates.</p>
           <p>A refusal can lead to a strike ballot. A strike is announced two weeks ahead and lasts a day. Half the cabin crew at base stay home.</p>
           <p>Redundancies and dismissals raise the risk. It eases each month.</p>

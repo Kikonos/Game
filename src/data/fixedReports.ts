@@ -13,6 +13,8 @@ export interface FixedReport {
 }
 
 export const FIXED_REPORTS: Record<string, FixedReport> = {
+  bmy97uaj84zgo: { version: 'v0.30.10', what: 'the game saves again: the monthly backup no longer fills the browser storage.' },
+  bmxlmwonu9ov8: { version: 'v0.30.10', what: 'the crew unions now match your home country.' },
   bmw43m7ejicd6: { version: 'v0.16.4', what: 'an offer for an A320-size aircraft only lets you pick aircraft of that size, not the A330.' },
   bmw441ihle8id: { version: 'v0.16.4', what: 'the in-flight rest plan covers only the flight it is for, not an earlier leg in the same duty.' },
   bmw44a4117o4o: { version: 'v0.16.4', what: 'standby no longer counts against morale, and the resignation line reads properly.' },

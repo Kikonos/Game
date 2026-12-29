@@ -6,6 +6,7 @@
 // receivables: unpaid invoices are written off ('badDebt') and a claim in the administration pays a share months
 // later. Crises start only on the event director's busy days, one at a time, weeks apart (the pace setting).
 
+import { UNIONS } from '../../data/unions';
 import { AIRPORT_BY_CODE } from '../../data/airports';
 import { BAL } from '../core/balance';
 import { nextId } from '../core/entities';
@@ -48,12 +49,6 @@ export const CRISIS = {
 const city = (code: string) => AIRPORT_BY_CODE[code]?.city ?? code;
 const WORLD_KIND: Record<CrisisKind, WorldEventKind> = { strike: 'strike', bankruptcy: 'airlineFailure', grounding: 'engineCrisis' };
 
-/** Unions by country: who walks out (pilots, cabin crew). */
-const UNIONS: Record<string, [string, string]> = {
-  DE: ['Vereinigung Cockpit', 'UFO'], PT: ['SPAC', 'SNPVAC'], ES: ['SEPLA', 'USO'], IE: ['IALPA', 'Fórsa'], FR: ['SNPL', 'SNPNC'],
-  IT: ['ANPAC', 'Filt-CGIL'], GB: ['BALPA', 'Unite'], NL: ['VNV', 'FNV Cabine'], BE: ['BeCA', 'CNE'], SE: ['the Swedish pilots\' union', 'Unionen'],
-  DK: ['the Danish pilots\' union', 'CAU'], NO: ['Norsk Flygerforbund', 'Parat'], GR: ['the pilots\' union', 'the cabin crew union'], PL: ['ZZPK', 'the cabin crew union'],
-};
 
 /** Engine programmes that ground fleets, and the airlines that fly them (first that exists in the game). */
 const ENGINES: { engine: string; why: string; wide: boolean; clients: string[] }[] = [

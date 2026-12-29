@@ -18,7 +18,7 @@ const CrewMonthModal = lazy(() => import('../modals/CrewMonthModal'));
 // v0.19 the Network dialogs (route page, launch wizard, rotation move) in their own chunk.
 const NetworkModals = lazy(() => import('../screens/network/modals'));
 import { DAY, fmtDate } from '../../engine/core/time';
-import { AUTOSAVE_SLOT, MONTH_SLOT, SCENARIO_SLOT, SLOTS, autosaveSlot, deleteSlot, deserialize, listSaves, loadFromSlot, serialize } from '../../engine/save';
+import { AUTOSAVE_SLOT, MONTH_SLOT, SCENARIO_SLOT, SLOTS, autosaveSlot, deleteSlot, deserialize, listSaves, loadFromSlot, serialize, type SaveMeta } from '../../engine/save';
 import { SCENARIO_BY_ID } from '../../engine/scenario';
 import { ScenarioModal, ScenarioResultModal } from '../modals/ScenarioModals';
 import { Modal, Seg, Toggle } from '../components/ui';
@@ -77,6 +77,8 @@ function spellText(g: GameState): string {
 import { int, money } from '../format';
 import { offline, promptInstall } from '../offline';
 import { store, useStore } from '../store';
+import { deleteIdbSave, idbSaveMetas, loadIdbSave, moveSlotsToIdb } from '../idbSaves';
+import { mergeSaves } from '../saveList';
 import { defaultRules, headsView, setHeadRules } from '../../engine/ops/heads';
 import { BriefModal, CompareModal, LegModal, SearchModal } from '../modals/QolModals';
 
@@ -202,7 +204,13 @@ const slotName = (slot: string): string => (slot === AUTOSAVE_SLOT ? 'Autosave' 
 
 function SavesModal({ mode }: { mode: 'save' | 'load' }) {
   const [, force] = useState(0);
-  const saves = listSaves();
+  // v0.30.10 slots 1-5 and the monthly backup live in IndexedDB (ui/idbSaves.ts): old slots move there first, then
+  // their lines arrive a moment later. A slot in both places shows its newer copy.
+  const [idb, setIdb] = useState<SaveMeta[]>([]);
+  const refresh = () => void moveSlotsToIdb().then(idbSaveMetas).then(setIdb);
+  useEffect(refresh, []);
+  const saves = mergeSaves(listSaves(), idb);
+  const inIdb = (slot: string) => { const m = saves.find((x) => x.slot === slot); return !!m && idb.includes(m); };
   const fileRef = useRef<HTMLInputElement>(null);
   // v0.30.9 the monthly backup sits under the autosave ("load last month").
   const slots = mode === 'save' ? SLOTS : [AUTOSAVE_SLOT, ...(saves.some((x) => x.slot === MONTH_SLOT) ? [MONTH_SLOT] : []), ...(saves.some((x) => x.slot === SCENARIO_SLOT) ? [SCENARIO_SLOT] : []), ...SLOTS];
@@ -214,11 +222,16 @@ function SavesModal({ mode }: { mode: 'save' | 'load' }) {
     store.saveToSlotSoon(slot, (ok) => {
       if (ok) {
         store.toast('good', 'Game saved', `${name} · ${slotName(slot)}`);
+        refresh();
         force((x) => x + 1);
-      } else store.toast('bad', 'Could not save', 'Browser storage is unavailable or full.');
+      } else store.toast('bad', 'Could not save', 'Storage is full. Delete an old save slot, then try again.');
     });
   };
   const load = (slot: string) => {
+    if (inIdb(slot)) {
+      void loadIdbSave(slot).then((g) => g && store.loadGame(g)).catch((e) => store.toast('bad', 'Could not load', (e as Error).message));
+      return;
+    }
     try {
       const g = loadFromSlot(slot);
       if (g) store.loadGame(g);
@@ -235,7 +248,7 @@ function SavesModal({ mode }: { mode: 'save' | 'load' }) {
   };
   const del = (slot: string) => {
     const m = saves.find((x) => x.slot === slot);
-    store.openModal({ kind: 'confirm', title: `Delete ${m?.company ?? `slot ${slot}`}?`, confirm: 'Delete', danger: true, body: m ? `${m.company} on ${m.date} will be deleted. This cannot be undone.` : 'This cannot be undone.', onConfirm: () => { deleteSlot(slot); back(); } });
+    store.openModal({ kind: 'confirm', title: `Delete ${m?.company ?? `slot ${slot}`}?`, confirm: 'Delete', danger: true, body: m ? `${m.company} on ${m.date} will be deleted. This cannot be undone.` : 'This cannot be undone.', onConfirm: () => { deleteSlot(slot); void deleteIdbSave(slot).then(() => { refresh(); back(); }); } });
   };
   return (
     <Modal title={mode === 'save' ? 'Save game' : 'Load game'} icon={mode === 'save' ? <Save className="accent" /> : <FolderOpen className="accent" />} onClose={() => store.closeModal()} footer={

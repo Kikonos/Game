@@ -1064,7 +1064,7 @@ export const BAL = {
   },
   /**
    * Union talks (crew/union.ts): a company agreement every `everyMonths` (the first `firstMonths` after a save first
-   * meets it). Pilots sit with SPAC and cabin crew with SNPVAC, Portugal's crew unions. The offer on the table:
+   * meets it). Pilots and cabin crew sit with the home country's unions (data/unions.ts). The offer on the table:
    * - rise: `rise` % across the scales (Portuguese agreements of 2024–25 settled 2–4 %), morale `moraleRise`;
    * - trade: `tradeRise` % and `tradeLeave` more days of annual leave a year, morale `moraleTrade`;
    * - refuse: nothing now, morale `moraleRefuse`, strike risk +`refuseRisk`. Talks open again in `refuseMonths`.
